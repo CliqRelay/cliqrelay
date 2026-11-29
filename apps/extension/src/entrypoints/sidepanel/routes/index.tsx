@@ -176,7 +176,6 @@ function Home() {
           onDeleteGuide={handleDeleteGuide}
         />
         <DeleteStepDialog
-          step={deletingStep}
           open={deleteDialogOpen}
           onOpenChange={setDeleteDialogOpen}
           onConfirm={handleDeleteConfirm}
@@ -216,7 +215,6 @@ function Home() {
         </button>
       )}
       <DeleteStepDialog
-        step={deletingStep}
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
         onConfirm={handleDeleteConfirm}
