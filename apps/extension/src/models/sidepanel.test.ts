@@ -59,9 +59,21 @@ describe("sidepanel model mapping", () => {
       actionText: 'Click "Save"',
       url: "https://app.example.com",
       capturedAt: "2026-11-24T09:00:00.000Z",
-      phase: "persisting",
+      phase: "queued",
+      screenshotPending: false,
       screenshotUrl: "blob:screenshot",
       thumbnail: "blob:thumbnail",
+    });
+  });
+
+  test("flags a step whose screenshot is still pending", () => {
+    expect(
+      toStepJobProgress(makeStep({ screenshotState: "pending", syncStatus: "pending" }), {
+        screenshotUrl: "blob:stale",
+      }),
+    ).toMatchObject({
+      phase: "queued",
+      screenshotPending: true,
     });
   });
 

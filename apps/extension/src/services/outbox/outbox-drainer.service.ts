@@ -49,7 +49,9 @@ const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
 const isSyncableStep = (step: LocalStep): boolean =>
-  step.syncStatus !== "synced" && step.syncStatus !== "deleted";
+  step.syncStatus !== "synced" &&
+  step.syncStatus !== "deleted" &&
+  step.screenshotState !== "pending";
 
 export const findInsertAfterStepId = (
   steps: readonly LocalStep[],
@@ -97,6 +99,7 @@ export const createOutboxDrainer = ({
   log = console.info,
 }: OutboxDrainerDeps) => {
   const queuedSessionIds = new Set<string>();
+  const dirtySessionIds = new Set<string>();
   let isPaused = false;
   let lastError: string | null = null;
   let lastRunDidWork = false;
@@ -149,109 +152,120 @@ export const createOutboxDrainer = ({
       return;
     }
 
-    const allSteps = await repository.listSteps(sessionId);
-    const steps = allSteps.filter(isSyncableStep);
-    const deletions = allSteps.filter(
-      (step) => step.syncStatus === "deleted" && step.serverStepId !== undefined,
-    );
+    const attempted = new Set<string>();
+    let resolvedGuideId: string | undefined;
 
-    if (steps.length === 0 && deletions.length === 0) {
-      return;
-    }
+    while (!isPaused) {
+      const allSteps = await repository.listSteps(sessionId);
+      const steps = allSteps.filter((step) => !attempted.has(step.id) && isSyncableStep(step));
+      const deletions = allSteps.filter(
+        (step) =>
+          !attempted.has(step.id) &&
+          step.syncStatus === "deleted" &&
+          step.serverStepId !== undefined,
+      );
 
-    lastRunDidWork = true;
-    let transientFailure: Error | undefined;
-
-    if (steps.length > 0) {
-      let guideId: string;
-      try {
-        guideId = await pusher.ensureGuide(session);
-      } catch (error) {
-        const kind = classifyOutboxError(error);
-        if (kind === "auth") {
-          await handleAuthLost(error);
-          return;
-        }
-        if (kind === "guide-gone") {
-          await handleGuideGone(session, error);
-          return;
-        }
-        if (kind === "guide-required") {
-          lastError = toError(error).message;
-          await markStepsFailed(steps, lastError);
-          return;
-        }
-
-        await markStepsFailed(steps, toError(error).message);
-        throw error;
+      if (steps.length === 0 && deletions.length === 0) {
+        return;
       }
 
-      for (const step of steps) {
+      lastRunDidWork = true;
+      let transientFailure: Error | undefined;
+
+      if (steps.length > 0) {
+        if (resolvedGuideId === undefined) {
+          try {
+            resolvedGuideId = await pusher.ensureGuide(session);
+          } catch (error) {
+            const kind = classifyOutboxError(error);
+            if (kind === "auth") {
+              await handleAuthLost(error);
+              return;
+            }
+            if (kind === "guide-gone") {
+              await handleGuideGone(session, error);
+              return;
+            }
+            if (kind === "guide-required") {
+              lastError = toError(error).message;
+              await markStepsFailed(steps, lastError);
+              return;
+            }
+
+            await markStepsFailed(steps, toError(error).message);
+            throw error;
+          }
+        }
+
+        const guideId = resolvedGuideId;
+
+        for (const step of steps) {
+          if (isPaused) {
+            return;
+          }
+
+          attempted.add(step.id);
+
+          try {
+            await pusher.pushStep({
+              step,
+              guideId,
+              insertAfterStepId: insertAfterStepIdFor(allSteps, step),
+            });
+          } catch (error) {
+            const kind = classifyOutboxError(error);
+            if (kind === "auth") {
+              await handleAuthLost(error);
+              return;
+            }
+            if (kind === "guide-gone") {
+              await handleGuideGone(session, error);
+              return;
+            }
+            if (kind === "step-conflict") {
+              lastError = toError(error).message;
+              await markStepsFailed([step], lastError);
+              continue;
+            }
+
+            transientFailure = toError(error);
+            lastError = transientFailure.message;
+            await markStepsFailed([step], transientFailure.message);
+          }
+        }
+      }
+
+      for (const step of deletions) {
         if (isPaused) {
           return;
         }
 
+        attempted.add(step.id);
+
         try {
-          await pusher.pushStep({
-            step,
-            guideId,
-            insertAfterStepId: insertAfterStepIdFor(allSteps, step),
-          });
+          const outcome = await deleter.pushDeletion(step);
+          if (outcome === "retrying") {
+            lastError = `Step ${step.id} delete failed; retrying on the next drain`;
+          }
         } catch (error) {
-          const kind = classifyOutboxError(error);
-          if (kind === "auth") {
+          if (classifyOutboxError(error) === "auth") {
             await handleAuthLost(error);
             return;
           }
-          if (kind === "guide-gone") {
-            await handleGuideGone(session, error);
-            return;
-          }
-          if (kind === "step-conflict") {
-            lastError = toError(error).message;
-            await markStepsFailed([step], lastError);
-            continue;
-          }
 
-          transientFailure = toError(error);
-          lastError = transientFailure.message;
-          await markStepsFailed([step], transientFailure.message);
+          lastError = toError(error).message;
         }
       }
-    }
 
-    for (const step of deletions) {
-      if (isPaused) {
-        return;
+      if (transientFailure) {
+        throw transientFailure;
       }
-
-      try {
-        const outcome = await deleter.pushDeletion(step);
-        if (outcome === "retrying") {
-          lastError = `Step ${step.id} delete failed; retrying on the next drain`;
-        }
-      } catch (error) {
-        if (classifyOutboxError(error) === "auth") {
-          await handleAuthLost(error);
-          return;
-        }
-
-        lastError = toError(error).message;
-      }
-    }
-
-    if (transientFailure) {
-      throw transientFailure;
     }
   };
 
   const queue = new AsyncQueuer<QueueItem>(
     async (item) => {
-      try {
-        await drainSession(item.sessionId);
-      } finally {
-        queuedSessionIds.delete(item.sessionId);
-      }
+      await drainSession(item.sessionId);
     },
     {
       concurrency: 1,
@@ -267,7 +281,14 @@ export const createOutboxDrainer = ({
       onError: (error) => {
         lastError = toError(error).message;
       },
-      onSettled: () => {
+      onSettled: (item) => {
+        queuedSessionIds.delete(item.sessionId);
+
+        if (dirtySessionIds.delete(item.sessionId)) {
+          enqueue(item.sessionId);
+          return;
+        }
+
         if (isPaused || !lastRunDidWork) {
           return;
         }
@@ -288,12 +309,19 @@ export const createOutboxDrainer = ({
   );
 
   const enqueue = (sessionId: string) => {
-    if (isPaused || queuedSessionIds.has(sessionId)) {
+    if (isPaused) {
+      return;
+    }
+
+    if (queuedSessionIds.has(sessionId)) {
+      dirtySessionIds.add(sessionId);
       return;
     }
 
     queuedSessionIds.add(sessionId);
-    queue.addItem({ sessionId });
+    if (!queue.addItem({ sessionId })) {
+      queuedSessionIds.delete(sessionId);
+    }
   };
 
   const resume = async () => {

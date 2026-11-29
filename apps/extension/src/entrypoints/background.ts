@@ -33,7 +33,7 @@ import {
   createRecordingStateMachine,
   recordingStatusStore,
 } from "@/services/recording";
-import { screenshotService } from "@/services/screenshot";
+import { screenshotFrameBuffer } from "@/services/screenshot";
 import { getSettings, updateSettings } from "@/services/settings";
 import { isDeveloperBuild } from "@/utils/diagnostics";
 import { isMessageOfType, isSidePanelCommand } from "@/utils/message";
@@ -90,6 +90,31 @@ export default defineBackground(() => {
     onMaintenance: () => badge.refresh(),
   });
 
+  const resolveActiveTab = async () => {
+    try {
+      const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+      if (tab?.id == null) {
+        return undefined;
+      }
+      return { tabId: tab.id, title: tab.title ?? "", url: tab.url ?? "" };
+    } catch {
+      return undefined;
+    }
+  };
+
+  const isPinnedTabActive = async (tabId: number): Promise<boolean> => {
+    try {
+      const tab = await browser.tabs.get(tabId);
+      if (!tab.windowId) {
+        return false;
+      }
+      const tabs = await browser.tabs.query({ active: true, windowId: tab.windowId });
+      return tabs.some((entry) => entry.id === tabId);
+    } catch {
+      return false;
+    }
+  };
+
   const sessionManager = createSessionManager({
     recording,
     lifecycleStore: recordingLifecycleStore,
@@ -102,6 +127,8 @@ export default defineBackground(() => {
     auth,
     stepState,
     badge,
+    getActiveTab: resolveActiveTab,
+    screenshotBuffer: screenshotFrameBuffer,
   });
 
   const diagnostics = createOutboxDiagnostics({ repository: outboxRepository, drainer });
@@ -109,16 +136,23 @@ export default defineBackground(() => {
   const outboxWriter = createOutboxWriter({
     repository: outboxRepository,
     lifecycleStore: recordingLifecycleStore,
-    screenshotService,
+    screenshotBuffer: screenshotFrameBuffer,
   });
 
   const captureHandler = createCaptureHandler({
     writer: outboxWriter,
     recording,
+    lifecycleStore: recordingLifecycleStore,
+    screenshotBuffer: screenshotFrameBuffer,
+    isPinnedTabActive,
     onStateChanged: () => drainer.kick(),
   });
 
-  const navigationListener = createNavigationListener(recording, outboxWriter);
+  const navigationListener = createNavigationListener(recording, outboxWriter, {
+    getLifecycle: () => recordingLifecycleStore.get(),
+    isActiveTab: isPinnedTabActive,
+    onStateChanged: () => drainer.kick(),
+  });
 
   const { clearDedupe, clearPendingActivations } = navigationListener.start();
   sessionManager.setClearDedupe(clearDedupe);
@@ -153,8 +187,8 @@ export default defineBackground(() => {
       return bootGate.run(() => diagnostics.getState());
     }
 
-    return bootGate.run(() => {
-      if (captureHandler.handleCapture(message, sender)) {
+    return bootGate.run(async () => {
+      if (await captureHandler.handleCapture(message, sender)) {
         return;
       }
 
@@ -218,4 +252,28 @@ export default defineBackground(() => {
       handleAlarm: (alarm) => scheduler.handleAlarm(alarm),
     }),
   );
+
+  browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    void bootGate
+      .run(() => sessionManager.handlePinnedTabUpdated(tabId, changeInfo))
+      .catch((error: unknown) => {
+        console.warn("[background] Failed to update the pinned tab:", error);
+      });
+  });
+
+  browser.tabs.onActivated.addListener((activeInfo) => {
+    void bootGate
+      .run(() => sessionManager.handleTabActivated(activeInfo.tabId))
+      .catch((error: unknown) => {
+        console.warn("[background] Failed to update the pinned tab state:", error);
+      });
+  });
+
+  browser.tabs.onRemoved.addListener((tabId) => {
+    void bootGate
+      .run(() => sessionManager.handlePinnedTabRemoved(tabId))
+      .catch((error: unknown) => {
+        console.warn("[background] Failed to handle a closed pinned tab:", error);
+      });
+  });
 });

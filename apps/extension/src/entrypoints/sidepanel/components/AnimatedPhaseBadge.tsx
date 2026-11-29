@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Loader2, Upload, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Upload, XCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -31,21 +31,20 @@ export function AnimatedPhaseBadge({ phase, error }: Props) {
   const showDot = phase === "completed" && dotShown;
 
   switch (phase) {
-    case "persisting":
+    case "queued":
       return (
         <Tooltip>
           <TooltipTrigger asChild>
             <Badge variant="secondary" className="h-4.5 gap-1 px-1.5 text-[9px] font-normal">
-              <Loader2 className="size-2.5 animate-spin" />
-              Creating
+              <Clock className="size-2.5" />
+              Queued
             </Badge>
           </TooltipTrigger>
           <TooltipContent side="left" className="text-[11px]">
-            Creating step...
+            Saved locally. Waiting to upload.
           </TooltipContent>
         </Tooltip>
       );
-    case "upload_init":
     case "uploading":
       return (
         <Tooltip>
@@ -57,20 +56,6 @@ export function AnimatedPhaseBadge({ phase, error }: Props) {
           </TooltipTrigger>
           <TooltipContent side="left" className="text-[11px]">
             Uploading screenshot...
-          </TooltipContent>
-        </Tooltip>
-      );
-    case "completing":
-      return (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Badge variant="secondary" className="h-4.5 gap-1 px-1.5 text-[9px] font-normal">
-              <Loader2 className="size-2.5 animate-spin" />
-              Finalizing
-            </Badge>
-          </TooltipTrigger>
-          <TooltipContent side="left" className="text-[11px]">
-            Finalizing upload...
           </TooltipContent>
         </Tooltip>
       );

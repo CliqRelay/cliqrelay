@@ -3,7 +3,8 @@ import { describe, expect, test, vi } from "vitest";
 import { CliqRelayEvents } from "@repo/data-commons";
 
 import { createCaptureHandler } from "./capture-handler";
-import type { RecordingStateMachine } from "@/models";
+import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
+import type { OutboxLifecycle, RecordingStateMachine } from "@/models";
 import { createRecordingStateMachine } from "@/services/recording/recording.service";
 
 const TAB_ID = 5;
@@ -30,63 +31,147 @@ const typingMessage = {
   },
 };
 
-const setup = (recording: RecordingStateMachine = createRecordingStateMachine("recording")) => {
+type SetupOptions = {
+  recording?: RecordingStateMachine;
+  lifecycle?: OutboxLifecycle;
+  isPinnedTabActive?: (tabId: number) => Promise<boolean>;
+};
+
+const setup = ({
+  recording = createRecordingStateMachine("recording"),
+  lifecycle = { status: "recording", isSignedOut: false, sessionId: "session-1", tabId: TAB_ID },
+  isPinnedTabActive = async () => true,
+}: SetupOptions = {}) => {
   const writer = {
     writeCapture: vi.fn().mockResolvedValue(null),
     writeTyping: vi.fn().mockResolvedValue(null),
     writeNavigation: vi.fn().mockResolvedValue(null),
+    updateNavigationUrl: vi.fn().mockResolvedValue(undefined),
+    enrichNavigationScreenshot: vi.fn().mockResolvedValue(undefined),
+    abandonNavigationScreenshot: vi.fn().mockResolvedValue(0),
   };
+  const screenshotBuffer = { prime: vi.fn().mockResolvedValue(undefined) };
+  const lifecycleStore = { get: vi.fn().mockResolvedValue(lifecycle) };
   const onStateChanged = vi.fn().mockResolvedValue(undefined);
 
-  const { handleCapture } = createCaptureHandler({ writer, recording, onStateChanged });
+  const { handleCapture } = createCaptureHandler({
+    writer,
+    recording,
+    lifecycleStore,
+    screenshotBuffer,
+    isPinnedTabActive,
+    onStateChanged,
+  });
 
-  return { handleCapture, writer, onStateChanged };
+  return { handleCapture, writer, screenshotBuffer, lifecycleStore, onStateChanged };
 };
+
+const sender = (tabId = TAB_ID) => ({ tab: { id: tabId, url: "https://angular.dev" } }) as never;
 
 describe("capture handler", () => {
   describe("handleCapture", () => {
-    test("writes a click through the local outbox writer", async () => {
+    test("writes a click through the local outbox writer with the tab URL", async () => {
       const { handleCapture, writer, onStateChanged } = setup();
 
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
+      await handleCapture(clickMessage, sender());
 
-      await vi.waitFor(() => expect(onStateChanged).toHaveBeenCalled());
       expect(writer.writeCapture).toHaveBeenCalledTimes(1);
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, TAB_ID);
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, TAB_ID, "https://angular.dev");
       expect(writer.writeTyping).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(onStateChanged).toHaveBeenCalledTimes(1), { timeout: 2000 });
     });
 
     test("writes free typing through the typing upsert path", async () => {
       const { handleCapture, writer } = setup();
 
-      handleCapture(typingMessage, { tab: { id: TAB_ID } } as never);
+      await handleCapture(typingMessage, sender());
 
-      await vi.waitFor(() => expect(writer.writeTyping).toHaveBeenCalled());
-      expect(writer.writeTyping).toHaveBeenCalledWith(typingMessage, TAB_ID);
+      expect(writer.writeTyping).toHaveBeenCalledWith(typingMessage, TAB_ID, "https://angular.dev");
       expect(writer.writeCapture).not.toHaveBeenCalled();
     });
 
-    test("does not write when recording is paused", () => {
-      const { handleCapture, writer } = setup(createRecordingStateMachine("paused"));
+    test("ignores captures from tabs other than the pinned tab", async () => {
+      const { handleCapture, writer } = setup();
 
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
+      await handleCapture(clickMessage, sender(6));
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(writer.writeTyping).not.toHaveBeenCalled();
     });
 
-    test("warns at most once when captures arrive without a recording session", () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const { handleCapture, writer } = setup(createRecordingStateMachine("idle"));
+    test("does not write when recording is paused", async () => {
+      const { handleCapture, writer } = setup({
+        recording: createRecordingStateMachine("paused"),
+      });
 
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
+      await handleCapture(clickMessage, sender());
+
+      expect(writer.writeCapture).not.toHaveBeenCalled();
+      expect(writer.writeTyping).not.toHaveBeenCalled();
+    });
+
+    test("warns at most once when captures arrive without a recording session", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { handleCapture, writer } = setup({
+        recording: createRecordingStateMachine("idle"),
+      });
+
+      await handleCapture(clickMessage, sender());
+      await handleCapture(clickMessage, sender());
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith("[background] Dropped capture: status=idle action=click");
 
       warn.mockRestore();
+    });
+
+    test("coalesces a burst of writes into one state change", async () => {
+      const { handleCapture, writer, onStateChanged } = setup();
+
+      await Promise.all([
+        handleCapture(clickMessage, sender()),
+        handleCapture(clickMessage, sender()),
+        handleCapture(clickMessage, sender()),
+      ]);
+
+      expect(writer.writeCapture).toHaveBeenCalledTimes(3);
+
+      await vi.waitFor(() => expect(onStateChanged).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    });
+  });
+
+  describe("prime screenshot", () => {
+    test("primes the screenshot buffer without touching the writer", async () => {
+      const { handleCapture, writer, screenshotBuffer } = setup();
+
+      const handled = await handleCapture(
+        { type: RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT },
+        sender(),
+      );
+
+      expect(handled).toBe(true);
+      expect(screenshotBuffer.prime).toHaveBeenCalledWith(TAB_ID);
+      expect(writer.writeCapture).not.toHaveBeenCalled();
+      expect(writer.writeTyping).not.toHaveBeenCalled();
+    });
+
+    test("ignores a prime from another tab", async () => {
+      const { handleCapture, screenshotBuffer } = setup();
+
+      await handleCapture({ type: RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT }, sender(6));
+
+      expect(screenshotBuffer.prime).not.toHaveBeenCalled();
+    });
+
+    test("ignores a prime while the pinned tab is not active", async () => {
+      const { handleCapture, screenshotBuffer } = setup({
+        isPinnedTabActive: async () => false,
+      });
+
+      await handleCapture({ type: RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT }, sender());
+
+      expect(screenshotBuffer.prime).not.toHaveBeenCalled();
     });
   });
 });

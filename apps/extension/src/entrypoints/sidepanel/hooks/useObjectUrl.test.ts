@@ -84,4 +84,38 @@ describe("useObjectUrl", () => {
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:screenshot");
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:thumbnail");
   });
+
+  test("reuses object URLs across Dexie snapshots and revokes only removed blobs", async () => {
+    const screenshot = { id: "screenshot", blob: new Blob(["screenshot"]) };
+    const thumbnail = { id: "thumbnail", blob: new Blob(["thumbnail"]) };
+    createObjectURL.mockReturnValueOnce("blob:screenshot").mockReturnValueOnce("blob:thumbnail");
+
+    const { result, rerender } = renderHook(
+      ({ blobs }: { blobs: readonly { id: string; blob: Blob }[] }) => useBlobObjectUrls(blobs),
+      { initialProps: { blobs: [screenshot, thumbnail] } },
+    );
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        screenshot: "blob:screenshot",
+        thumbnail: "blob:thumbnail",
+      }),
+    );
+    expect(createObjectURL).toHaveBeenCalledTimes(2);
+
+    rerender({ blobs: [screenshot, { ...thumbnail, blob: new Blob(["next"]) }] });
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        screenshot: "blob:screenshot",
+        thumbnail: "blob:thumbnail",
+      }),
+    );
+    expect(createObjectURL).toHaveBeenCalledTimes(2);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    rerender({ blobs: [screenshot] });
+    await waitFor(() => expect(result.current).toEqual({ screenshot: "blob:screenshot" }));
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:thumbnail");
+    expect(revokeObjectURL).not.toHaveBeenCalledWith("blob:screenshot");
+  });
 });

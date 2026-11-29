@@ -44,14 +44,7 @@ export const uploadQueueInfoSchema = z.object({
 });
 export type UploadQueueInfo = z.infer<typeof uploadQueueInfoSchema>;
 
-export const jobPhaseSchema = z.enum([
-  "persisting",
-  "upload_init",
-  "uploading",
-  "completing",
-  "completed",
-  "failed",
-]);
+export const jobPhaseSchema = z.enum(["queued", "uploading", "completed", "failed"]);
 export type JobPhase = z.infer<typeof jobPhaseSchema>;
 
 export const stepJobProgressSchema = z.object({
@@ -62,6 +55,7 @@ export const stepJobProgressSchema = z.object({
   url: z.string(),
   capturedAt: z.string(),
   phase: jobPhaseSchema,
+  screenshotPending: z.boolean(),
   attempts: z.number().optional(),
   error: z.string().optional(),
   screenshotUrl: z.string().optional(),
@@ -104,7 +98,7 @@ export const emptyOutboxCounts: OutboxCounts = {
 };
 
 const phaseBySyncStatus: Record<SyncStatus, JobPhase> = {
-  pending: "persisting",
+  pending: "queued",
   uploading: "uploading",
   synced: "completed",
   failed: "failed",
@@ -137,6 +131,7 @@ export const toStepJobProgress = (
     url: step.url,
     capturedAt: step.capturedAt,
     phase: phaseBySyncStatus[step.syncStatus],
+    screenshotPending: step.screenshotState === "pending",
   };
 
   if (step.guideId !== null) {

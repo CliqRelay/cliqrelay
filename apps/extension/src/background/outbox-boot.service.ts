@@ -5,7 +5,7 @@ import type { OutboxScheduler } from "@/services/outbox/outbox-scheduler.service
 import type { OutboxRepository } from "@/services/outbox/outbox.repository";
 
 type OutboxBootDeps = {
-  repository: Pick<OutboxRepository, "resetStaleUploading">;
+  repository: Pick<OutboxRepository, "resetInterruptedSteps">;
   scheduler: Pick<OutboxScheduler, "ensureMaintenanceAlarm" | "sync" | "runMaintenance">;
   drainer: Pick<OutboxDrainer, "drainAll">;
   badge: Pick<OutboxBadge, "refresh">;
@@ -27,7 +27,7 @@ export const createOutboxBoot = ({
 
   const boot = async (): Promise<RecordingStatus> => {
     await runLegacyCleanup();
-    await repository.resetStaleUploading();
+    await repository.resetInterruptedSteps();
     await scheduler.ensureMaintenanceAlarm();
 
     const status = await restoreRecording();

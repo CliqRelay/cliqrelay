@@ -17,9 +17,9 @@ const setup = () => {
     return value;
   };
 
-  const resetStaleUploading = vi
-    .fn<BootDeps["repository"]["resetStaleUploading"]>()
-    .mockImplementation(async () => track("resetStaleUploading", 1));
+  const resetInterruptedSteps = vi
+    .fn<BootDeps["repository"]["resetInterruptedSteps"]>()
+    .mockImplementation(async () => track("resetInterruptedSteps", 1));
   const ensureMaintenanceAlarm = vi
     .fn<BootDeps["scheduler"]["ensureMaintenanceAlarm"]>()
     .mockImplementation(async () => {
@@ -48,7 +48,7 @@ const setup = () => {
   const log = vi.fn<NonNullable<BootDeps["log"]>>();
 
   const runBoot = createOutboxBoot({
-    repository: { resetStaleUploading },
+    repository: { resetInterruptedSteps },
     scheduler: { ensureMaintenanceAlarm, sync, runMaintenance },
     drainer: { drainAll },
     badge: { refresh },
@@ -60,7 +60,7 @@ const setup = () => {
   return {
     runBoot,
     order,
-    resetStaleUploading,
+    resetInterruptedSteps,
     ensureMaintenanceAlarm,
     sync,
     runMaintenance,
@@ -83,7 +83,7 @@ describe("outbox boot", () => {
 
     expect(order).toEqual([
       "legacyCleanup",
-      "resetStaleUploading",
+      "resetInterruptedSteps",
       "ensureMaintenanceAlarm",
       "restoreRecording",
       "runMaintenance",
@@ -94,14 +94,14 @@ describe("outbox boot", () => {
   });
 
   test("runs once when boot is triggered more than once", async () => {
-    const { runBoot, resetStaleUploading, drainAll } = setup();
+    const { runBoot, resetInterruptedSteps, drainAll } = setup();
 
     const [first, second] = await Promise.all([runBoot(), runBoot()]);
     await runBoot();
 
     expect(first).toBe("recording");
     expect(second).toBe("recording");
-    expect(resetStaleUploading).toHaveBeenCalledTimes(1);
+    expect(resetInterruptedSteps).toHaveBeenCalledTimes(1);
     expect(drainAll).toHaveBeenCalledTimes(1);
   });
 
@@ -155,7 +155,7 @@ describe("outbox boot", () => {
       refresh: vi.fn<BootDeps["badge"]["refresh"]>().mockResolvedValue(undefined),
     };
     const runBoot = createOutboxBoot({
-      repository: { resetStaleUploading: async () => 0 },
+      repository: { resetInterruptedSteps: async () => 0 },
       scheduler,
       drainer: { drainAll: async () => {} },
       badge,

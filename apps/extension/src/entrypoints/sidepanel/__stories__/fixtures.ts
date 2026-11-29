@@ -56,9 +56,8 @@ export const pendingStep: StepJobProgress = {
   actionText: 'Click "Save changes"',
   url: "https://app.example.com/settings",
   capturedAt: "2026-11-24T09:12:03.000Z",
-  phase: "persisting",
-  screenshotUrl: screenshotDataUrl,
-  thumbnail: thumbnailDataUrl,
+  phase: "queued",
+  screenshotPending: true,
   targetElement: { clickX: 150, clickY: 120, viewportWidth: 320, viewportHeight: 200 },
 };
 
@@ -69,6 +68,7 @@ export const uploadingStep: StepJobProgress = {
   url: "https://app.example.com/signup",
   capturedAt: "2026-11-24T09:12:08.000Z",
   phase: "uploading",
+  screenshotPending: false,
   screenshotUrl: screenshotDataUrl,
   thumbnail: thumbnailDataUrl,
 };
@@ -79,6 +79,7 @@ export const failedStep: StepJobProgress = {
   url: "https://app.example.com/dashboard",
   capturedAt: "2026-11-24T09:12:14.000Z",
   phase: "failed",
+  screenshotPending: false,
   attempts: 3,
   error: "Presigned upload expired",
   screenshotUrl: screenshotDataUrl,
@@ -93,6 +94,7 @@ export const syncedStep: StepJobProgress = {
   url: "https://app.example.com/guides/new",
   capturedAt: "2026-11-24T09:12:20.000Z",
   phase: "completed",
+  screenshotPending: false,
   screenshotUrl: screenshotDataUrl,
   thumbnail: thumbnailDataUrl,
 };

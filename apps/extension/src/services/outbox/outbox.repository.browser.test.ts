@@ -669,20 +669,64 @@ describe("blobs", () => {
   });
 });
 
+describe("screenshot enrichment", () => {
+  test("should attach blobs to pending steps only", async () => {
+    const session = await createSession();
+    const pending = await appendStep(session.id, { screenshotState: "pending" });
+    const noScreenshot = await appendStep(session.id, { screenshotState: "none" });
+    const uploaded = await appendStep(session.id, { screenshotState: "pending" });
+    const synced = await appendStep(session.id);
+    const deleted = await appendStep(session.id);
+    await repository.markStepUploading(uploaded.id, NOW);
+    await repository.markStepSynced(synced.id, { serverStepId: "server-1", now: NOW });
+    await repository.markStepDeleted(deleted.id, NOW);
+
+    const attached = await repository.attachStepBlobs(
+      [pending.id, noScreenshot.id, uploaded.id, synced.id, deleted.id, "missing"],
+      { screenshot: webpBlob(1), thumbnail: webpBlob(2) },
+      NOW,
+    );
+
+    expect(attached).toBe(1);
+    expect((await db.steps.get(pending.id))?.screenshotState).toBe("ready");
+    expect((await db.steps.get(pending.id))?.screenshotBlobId).toBeDefined();
+    expect(await db.blobs.where("stepId").equals(pending.id).count()).toBe(2);
+    expect((await db.steps.get(noScreenshot.id))?.screenshotState).toBe("none");
+    expect((await db.steps.get(uploaded.id))?.screenshotState).toBe("pending");
+    expect(await db.blobs.where("stepId").equals(uploaded.id).count()).toBe(0);
+    expect(await db.blobs.where("stepId").equals(synced.id).count()).toBe(0);
+    expect(await db.blobs.where("stepId").equals(deleted.id).count()).toBe(0);
+  });
+
+  test("should mark only pending screenshots as unavailable", async () => {
+    const session = await createSession();
+    const pending = await appendStep(session.id, { screenshotState: "pending" });
+    const ready = await appendStep(session.id, { screenshotState: "ready" });
+
+    expect(await repository.markScreenshotUnavailable([pending.id, ready.id, "missing"], NOW)).toBe(
+      1,
+    );
+
+    expect((await db.steps.get(pending.id))?.screenshotState).toBe("none");
+    expect((await db.steps.get(pending.id))?.updatedAt).toBe(NOW);
+    expect((await db.steps.get(ready.id))?.screenshotState).toBe("ready");
+  });
+});
+
 describe("sync bookkeeping", () => {
-  test("should reset stale uploading steps to pending", async () => {
+  test("should reset interrupted uploads and pending screenshots", async () => {
     const session = await createSession();
     const first = await appendStep(session.id);
-    const second = await appendStep(session.id);
-    const third = await appendStep(session.id);
+    await appendStep(session.id, { screenshotState: "pending" });
+    const third = await appendStep(session.id, { screenshotState: "ready" });
 
     await repository.markStepUploading(first.id, NOW);
-    await repository.markStepUploading(second.id, NOW);
 
-    expect(await repository.resetStaleUploading(NOW)).toBe(2);
+    expect(await repository.resetInterruptedSteps(NOW)).toBe(2);
 
     const steps = await repository.listSteps(session.id);
     expect(steps.map((step) => step.syncStatus)).toEqual(["pending", "pending", "pending"]);
+    expect(steps.map((step) => step.screenshotState)).toEqual([undefined, "none", "ready"]);
     expect(steps[0]?.lastAttemptAt).toBe(NOW);
     expect((await repository.getSession(session.id))?.nextStepIndex).toBe(third.stepIndex + 1);
   });

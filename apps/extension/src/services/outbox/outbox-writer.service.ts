@@ -1,56 +1,133 @@
+import { AsyncQueuer } from "@tanstack/pacer";
+
 import type {
   AppendStepInput,
-  CaptureBlobsInput,
   CaptureBridgeMessage,
-  CaptureScreenshotOptions,
   LocalSession,
   LocalStep,
   ProcessedScreenshot,
   RecordingLifecycleStore,
+  ScreenshotFrameBuffer,
 } from "@/models";
-import type { ScreenshotService } from "@/models";
 import type { OutboxRepository } from "@/services/outbox/outbox.repository";
 import { buildActionText } from "@/utils/action-text";
+import {
+  SCREENSHOT_ENRICHMENT_QUEUE_SIZE,
+  SCREENSHOT_ENRICHMENT_TIMEOUT_MS,
+} from "@/utils/constants";
 import { processScreenshot as defaultProcessScreenshot } from "@/utils/image";
 
 type NavigationWriteInput = {
   url: string;
   capturedAt: string;
-  tabId?: number;
+};
+
+type EnrichmentTask = {
+  stepIds: string[];
+  dataUrl: string;
 };
 
 type OutboxWriterDeps = {
   repository: OutboxRepository;
   lifecycleStore: RecordingLifecycleStore;
-  screenshotService: ScreenshotService;
+  screenshotBuffer: Pick<ScreenshotFrameBuffer, "take" | "captureNavigation">;
   processScreenshot?: (dataUrl: string) => Promise<ProcessedScreenshot>;
+  enrichmentTimeoutMs?: number;
 };
 
 const navigationActionText = (url: string) => `Navigate to "${url}"`;
 
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
 /**
  * The only writer for locally captured steps. It never talks to the API: a
- * capture becomes a Dexie row (plus blobs) and the drainer owns the network.
+ * capture becomes a Dexie row first and the drainer owns the network.
  *
- * Compression is serialised on purpose. `captureVisibleTab` allows two calls
- * per second and every capture costs roughly half a second of CPU, so a single
- * queue keeps rapid clicks both ordered and inside the quota.
+ * Removing the screenshot from the row write keeps rapid clicks fast. The
+ * screenshot is attached afterwards on a bounded enrichment queue, so a slow
+ * capture can never lose a step.
  */
 export const createOutboxWriter = ({
   repository,
   lifecycleStore,
-  screenshotService,
+  screenshotBuffer,
   processScreenshot = defaultProcessScreenshot,
+  enrichmentTimeoutMs = SCREENSHOT_ENRICHMENT_TIMEOUT_MS,
 }: OutboxWriterDeps) => {
-  let queue: Promise<unknown> = Promise.resolve();
+  let rowQueue: Promise<unknown> = Promise.resolve();
 
-  const enqueue = <T>(operation: () => Promise<T>): Promise<T> => {
-    const result = queue.then(operation, operation);
-    queue = result.then(
+  const enqueueRow = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = rowQueue.then(operation, operation);
+    rowQueue = result.then(
       () => undefined,
       () => undefined,
     );
     return result;
+  };
+
+  const pendingEnrichments = new Map<EnrichmentTask, () => void>();
+
+  const enrichmentQueue = new AsyncQueuer<EnrichmentTask>(
+    async (task) => {
+      try {
+        const blobs = await processScreenshot(task.dataUrl);
+        await repository.attachStepBlobs(task.stepIds, {
+          screenshot: blobs.screenshotBlob,
+          thumbnail: blobs.thumbnailBlob,
+        });
+      } catch (error) {
+        console.warn("[background] Screenshot enrichment failed:", error);
+        await repository.markScreenshotUnavailable(task.stepIds);
+      }
+    },
+    {
+      concurrency: 1,
+      maxSize: SCREENSHOT_ENRICHMENT_QUEUE_SIZE,
+      started: true,
+      throwOnError: false,
+      onSettled: (task) => {
+        const resolve = pendingEnrichments.get(task);
+        if (resolve) {
+          pendingEnrichments.delete(task);
+          resolve();
+        }
+      },
+    },
+  );
+
+  const enqueueEnrichment = (stepIds: string[], dataUrl: string): Promise<void> => {
+    if (stepIds.length === 0) {
+      return Promise.resolve();
+    }
+
+    return new Promise<void>((resolve) => {
+      const task: EnrichmentTask = { stepIds, dataUrl };
+      pendingEnrichments.set(task, resolve);
+
+      if (!enrichmentQueue.addItem(task)) {
+        pendingEnrichments.delete(task);
+        void repository.markScreenshotUnavailable(stepIds).finally(resolve);
+      }
+    });
+  };
+
+  const settleEnrichment = async (stepIds: string[], dataUrl: string): Promise<void> => {
+    let isSettled = false;
+    const enrichment = enqueueEnrichment(stepIds, dataUrl).finally(() => {
+      isSettled = true;
+    });
+
+    await Promise.race([
+      enrichment,
+      wait(enrichmentTimeoutMs).then(async () => {
+        if (!isSettled) {
+          await repository.markScreenshotUnavailable(stepIds);
+        }
+      }),
+    ]);
   };
 
   const getRecordingSession = async (): Promise<LocalSession | null> => {
@@ -59,19 +136,6 @@ export const createOutboxWriter = ({
       return null;
     }
     return (await repository.getSession(lifecycle.sessionId)) ?? null;
-  };
-
-  const captureBlobsFor = async (
-    tabId: number,
-    options?: CaptureScreenshotOptions,
-  ): Promise<CaptureBlobsInput | undefined> => {
-    const dataUrl = await screenshotService.captureWithThrottle(tabId, options);
-    if (!dataUrl) {
-      return undefined;
-    }
-
-    const { screenshotBlob, thumbnailBlob } = await processScreenshot(dataUrl);
-    return { screenshot: screenshotBlob, thumbnail: thumbnailBlob };
   };
 
   const navigationStepInput = (
@@ -86,72 +150,94 @@ export const createOutboxWriter = ({
     actionText: navigationActionText(url),
     url,
     capturedAt,
+    screenshotState: "pending",
   });
 
   const ensureInitialNavigation = async (
     session: LocalSession,
     url: string,
     capturedAt: string,
-    blobs?: CaptureBlobsInput,
-  ): Promise<void> => {
+  ): Promise<LocalStep | undefined> => {
     if (await repository.getLastStep(session.id)) {
-      return;
+      return undefined;
     }
 
-    const input = navigationStepInput(session, url, capturedAt);
-    if (blobs) {
-      await repository.appendStepWithBlobs(input, blobs);
-      return;
-    }
-
-    await repository.appendStep(input);
+    return repository.appendStep(navigationStepInput(session, url, capturedAt));
   };
 
-  const writeCapture = (message: CaptureBridgeMessage, tabId: number): Promise<LocalStep | null> =>
-    enqueue(async () => {
+  const enrich = async (stepIds: string[], dataUrl: string) => {
+    await settleEnrichment(stepIds, dataUrl);
+  };
+
+  const writeCapture = async (
+    message: CaptureBridgeMessage,
+    tabId: number,
+    tabUrl?: string,
+  ): Promise<LocalStep | null> => {
+    const payload = message.payload;
+
+    const rows = await enqueueRow(async () => {
       const session = await getRecordingSession();
       if (!session) {
         return null;
       }
 
-      const payload = message.payload;
-      const blobs = await captureBlobsFor(tabId);
-      await ensureInitialNavigation(session, payload.url, payload.capturedAt, blobs);
-      if (!blobs) {
-        return null;
-      }
+      const initial = await ensureInitialNavigation(session, payload.url, payload.capturedAt);
+      const step = await repository.appendStep({
+        sessionId: session.id,
+        guideId: session.guideId,
+        kind: "interaction",
+        action: payload.action,
+        actionText: buildActionText(
+          payload.action,
+          payload.targetElement,
+          payload.typedText,
+          payload.keyCombo,
+        ),
+        url: payload.url,
+        capturedAt: payload.capturedAt,
+        targetElement: payload.targetElement as Record<string, unknown> | undefined,
+        typingSessionId: payload.typingSessionId,
+        screenshotState: "pending",
+      });
 
-      return repository.appendStepWithBlobs(
-        {
-          sessionId: session.id,
-          guideId: session.guideId,
-          kind: "interaction",
-          action: payload.action,
-          actionText: buildActionText(
-            payload.action,
-            payload.targetElement,
-            payload.typedText,
-            payload.keyCombo,
-          ),
-          url: payload.url,
-          capturedAt: payload.capturedAt,
-          ...(payload.targetElement
-            ? { targetElement: payload.targetElement as Record<string, unknown> }
-            : {}),
-          ...(payload.typingSessionId ? { typingSessionId: payload.typingSessionId } : {}),
-        },
-        blobs,
-      );
+      return {
+        step,
+        stepIds: [initial?.id, step.id].filter((id): id is string => id !== undefined),
+      };
     });
 
-  const writeTyping = (message: CaptureBridgeMessage, tabId: number): Promise<LocalStep | null> =>
-    enqueue(async () => {
+    if (!rows) {
+      return null;
+    }
+
+    const isChangeCapture = payload.action === "input" && payload.typedText == null;
+    const frame = isChangeCapture
+      ? await screenshotBuffer.captureNavigation(tabId, tabUrl ?? payload.url)
+      : await screenshotBuffer.take(tabId, payload.capturedAt, tabUrl);
+
+    if (!frame) {
+      await repository.markScreenshotUnavailable(rows.stepIds);
+      return rows.step;
+    }
+
+    await enrich(rows.stepIds, frame.dataUrl);
+    return rows.step;
+  };
+
+  const writeTyping = async (
+    message: CaptureBridgeMessage,
+    tabId: number,
+    tabUrl?: string,
+  ): Promise<LocalStep | null> => {
+    const payload = message.payload;
+
+    const result = await enqueueRow(async () => {
       const session = await getRecordingSession();
       if (!session) {
         return null;
       }
 
-      const payload = message.payload;
       const typingSessionId = payload.typingSessionId;
       if (!typingSessionId) {
         console.warn("[background] Dropped typing capture without a typing session id");
@@ -163,11 +249,8 @@ export const createOutboxWriter = ({
         return null;
       }
 
-      const isFirstStep = (await repository.getLastStep(session.id)) === undefined;
-      const blobs = isFirstStep ? await captureBlobsFor(tabId) : undefined;
-      await ensureInitialNavigation(session, payload.url, payload.capturedAt, blobs);
-
-      return repository.upsertTypingStep({
+      const initial = await ensureInitialNavigation(session, payload.url, payload.capturedAt);
+      const step = await repository.upsertTypingStep({
         sessionId: session.id,
         guideId: session.guideId,
         kind: "interaction",
@@ -176,15 +259,30 @@ export const createOutboxWriter = ({
         url: payload.url,
         capturedAt: payload.capturedAt,
         typingSessionId,
+        screenshotState: "none",
       });
+
+      return { step, initialStepId: initial?.id };
     });
 
-  const writeNavigation = ({
-    url,
-    capturedAt,
-    tabId,
-  }: NavigationWriteInput): Promise<LocalStep | null> =>
-    enqueue(async () => {
+    if (!result) {
+      return null;
+    }
+
+    if (result.initialStepId) {
+      const frame = await screenshotBuffer.take(tabId, payload.capturedAt, tabUrl);
+      if (frame) {
+        await enrich([result.initialStepId], frame.dataUrl);
+      } else {
+        await repository.markScreenshotUnavailable([result.initialStepId]);
+      }
+    }
+
+    return result.step;
+  };
+
+  const writeNavigation = ({ url, capturedAt }: NavigationWriteInput): Promise<LocalStep | null> =>
+    enqueueRow(async () => {
       const session = await getRecordingSession();
       if (!session) {
         return null;
@@ -195,20 +293,51 @@ export const createOutboxWriter = ({
         return null;
       }
 
-      const input = navigationStepInput(session, url, capturedAt);
-      if (tabId === undefined) {
-        return repository.appendStep(input);
+      const step = await repository.appendStep(navigationStepInput(session, url, capturedAt));
+
+      const earlierClick = (await repository.listSteps(session.id)).find(
+        (entry) =>
+          entry.kind === "interaction" && entry.url === url && entry.stepIndex < step.stepIndex,
+      );
+      if (earlierClick) {
+        console.warn("[background] Navigation recorded after a click on the destination", {
+          stepId: step.id,
+          clickStepId: earlierClick.id,
+          url,
+        });
       }
 
-      const blobs = await captureBlobsFor(tabId, { hideHighlightFirst: true });
-      if (!blobs) {
-        return repository.appendStep(input);
-      }
-
-      return repository.appendStepWithBlobs(input, blobs);
+      return step;
     });
 
-  return { writeCapture, writeTyping, writeNavigation };
+  const updateNavigationUrl = (stepId: string, url: string): Promise<void> =>
+    repository.updateNavigationStepUrl(stepId, url, navigationActionText(url));
+
+  const enrichNavigationScreenshot = async (
+    stepId: string,
+    tabId: number,
+    url: string,
+  ): Promise<void> => {
+    const frame = await screenshotBuffer.captureNavigation(tabId, url);
+    if (!frame) {
+      await repository.markScreenshotUnavailable([stepId]);
+      return;
+    }
+
+    await enrich([stepId], frame.dataUrl);
+  };
+
+  const abandonNavigationScreenshot = (stepId: string): Promise<number> =>
+    repository.markScreenshotUnavailable([stepId]);
+
+  return {
+    writeCapture,
+    writeTyping,
+    writeNavigation,
+    updateNavigationUrl,
+    enrichNavigationScreenshot,
+    abandonNavigationScreenshot,
+  };
 };
 
 export type OutboxWriter = ReturnType<typeof createOutboxWriter>;

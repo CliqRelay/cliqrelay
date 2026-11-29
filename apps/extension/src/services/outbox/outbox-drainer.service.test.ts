@@ -229,6 +229,15 @@ const setup = ({
     onDrainCompleted,
     onAuthLost,
     onGuideGone,
+    appendStoredStep: (entry: LocalStep) => {
+      storedSteps.push({ ...entry });
+    },
+    setScreenshotState: (stepId: string, screenshotState: LocalStep["screenshotState"]) => {
+      const target = storedSteps.find((entry) => entry.id === stepId);
+      if (target) {
+        target.screenshotState = screenshotState;
+      }
+    },
   };
 };
 
@@ -497,7 +506,7 @@ describe("outbox drainer", () => {
       expect(pusher.pushStep).not.toHaveBeenCalled();
     });
 
-    test("does not enqueue the same session while it is in flight", async () => {
+    test("re-drains when new work arrives while a session is in flight", async () => {
       const started = deferred();
       const release = deferred();
       const pushStep = vi.fn<PushStep>(async () => {
@@ -513,7 +522,39 @@ describe("outbox drainer", () => {
       release.resolve();
       await waitForIdle(drainer);
 
-      expect(pushStep).toHaveBeenCalledTimes(1);
+      expect(pushStep.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    test("pushes steps appended mid-drain", async () => {
+      const second = step({ id: "step-2", stepIndex: 1 });
+      const pushStep = vi.fn<PushStep>();
+      const context = setup({ steps: [], pushStep });
+      pushStep.mockImplementationOnce(async () => {
+        context.appendStoredStep(second);
+      });
+
+      context.appendStoredStep(step({ id: "step-1", stepIndex: 0 }));
+
+      await context.drainer.drainAll();
+      await waitForIdle(context.drainer);
+
+      expect(pushStep.mock.calls.map(([input]) => input.step.id)).toEqual(["step-1", "step-2"]);
+    });
+
+    test("skips screenshot-pending steps until they settle", async () => {
+      const pending = step({ id: "step-1", screenshotState: "pending" });
+      const context = setup({ steps: [pending] });
+
+      await context.drainer.drainAll();
+      await waitForIdle(context.drainer);
+
+      expect(context.pusher.pushStep).not.toHaveBeenCalled();
+
+      context.setScreenshotState("step-1", "ready");
+      await context.drainer.kick();
+      await waitForIdle(context.drainer);
+
+      expect(context.pusher.pushStep).toHaveBeenCalledTimes(1);
     });
   });
 

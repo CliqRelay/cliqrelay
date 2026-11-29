@@ -1,6 +1,6 @@
 import { browser } from "wxt/browser";
 
-import { captureScreenshotFactory, createScreenshotService } from "./screenshot.service";
+import { captureScreenshotFactory, createScreenshotFrameBuffer } from "./screenshot.service";
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
 import type { SetHighlightSuppressed } from "@/models";
 import { HIGHLIGHT_SUPPRESS_TIMEOUT_MS } from "@/utils/constants";
@@ -24,6 +24,6 @@ export const captureScreenshot = captureScreenshotFactory(
   setHighlightSuppressed,
 );
 
-export const screenshotService = createScreenshotService(captureScreenshot);
+export const screenshotFrameBuffer = createScreenshotFrameBuffer({ captureScreenshot });
 
-export type { CaptureScreenshot, ScreenshotService } from "./screenshot.service";
+export type { CaptureScreenshot } from "./screenshot.service";

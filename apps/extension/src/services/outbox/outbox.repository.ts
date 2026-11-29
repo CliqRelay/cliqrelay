@@ -73,6 +73,9 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
     if (input.thumbnailBlobId !== undefined) {
       step.thumbnailBlobId = input.thumbnailBlobId;
     }
+    if (input.screenshotState !== undefined) {
+      step.screenshotState = input.screenshotState;
+    }
 
     await db.sessions.update(session.id, {
       nextStepIndex: session.nextStepIndex + 1,
@@ -315,15 +318,128 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
     });
   };
 
-  const resetStaleUploading = (now: DateInput = new Date()): Promise<number> => {
-    const timestamp = toIso(now);
-    return db.transaction("rw", db.steps, () =>
-      db.steps
-        .where("syncStatus")
-        .equals("uploading")
-        .modify({ syncStatus: "pending", updatedAt: timestamp }),
-    );
-  };
+  const attachStepBlobs = (
+    stepIds: readonly string[],
+    blobs: CaptureBlobsInput,
+    now: DateInput = new Date(),
+  ): Promise<number> =>
+    db.transaction("rw", db.steps, db.blobs, async () => {
+      if (stepIds.length === 0) {
+        return 0;
+      }
+
+      const timestamp = toIso(now);
+      let attached = 0;
+
+      for (const stepId of new Set(stepIds)) {
+        const step = await db.steps.get(stepId);
+        if (
+          !step ||
+          step.screenshotState !== "pending" ||
+          step.syncStatus === "synced" ||
+          step.syncStatus === "deleted" ||
+          step.syncStatus === "uploading"
+        ) {
+          continue;
+        }
+
+        const screenshotBlobId = crypto.randomUUID();
+        const thumbnailBlobId = crypto.randomUUID();
+
+        await db.blobs.bulkAdd([
+          {
+            id: screenshotBlobId,
+            stepId,
+            kind: "screenshot",
+            blob: blobs.screenshot,
+            createdAt: timestamp,
+          },
+          {
+            id: thumbnailBlobId,
+            stepId,
+            kind: "thumbnail",
+            blob: blobs.thumbnail,
+            createdAt: timestamp,
+          },
+        ]);
+
+        await db.steps.update(stepId, {
+          screenshotBlobId,
+          thumbnailBlobId,
+          screenshotState: "ready",
+          updatedAt: timestamp,
+        });
+        attached += 1;
+      }
+
+      return attached;
+    });
+
+  const markScreenshotUnavailable = (
+    stepIds: readonly string[],
+    now: DateInput = new Date(),
+  ): Promise<number> =>
+    db.transaction("rw", db.steps, async () => {
+      if (stepIds.length === 0) {
+        return 0;
+      }
+
+      const timestamp = toIso(now);
+      const steps = await db.steps.bulkGet([...new Set(stepIds)]);
+      const updates = steps
+        .filter(
+          (step): step is LocalStep => step !== undefined && step.screenshotState === "pending",
+        )
+        .map((step) => ({
+          key: step.id,
+          changes: { screenshotState: "none" as const, updatedAt: timestamp },
+        }));
+
+      if (updates.length > 0) {
+        await db.steps.bulkUpdate(updates);
+      }
+
+      return updates.length;
+    });
+
+  const updateNavigationStepUrl = (
+    stepId: string,
+    url: string,
+    actionText: string,
+    now: DateInput = new Date(),
+  ): Promise<void> =>
+    db.transaction("rw", db.steps, async () => {
+      await db.steps.update(stepId, {
+        url,
+        actionText,
+        updatedAt: toIso(now),
+      });
+    });
+
+  const resetInterruptedSteps = (now: DateInput = new Date()): Promise<number> =>
+    db.transaction("rw", db.steps, async () => {
+      const timestamp = toIso(now);
+      const steps = await db.steps.toArray();
+      const updates = steps.flatMap((step) => {
+        const changes: Partial<LocalStep> = {};
+        if (step.syncStatus === "uploading") {
+          changes.syncStatus = "pending";
+        }
+        if (step.screenshotState === "pending") {
+          changes.screenshotState = "none";
+        }
+        if (Object.keys(changes).length === 0) {
+          return [];
+        }
+        return [{ key: step.id, changes: { ...changes, updatedAt: timestamp } }];
+      });
+
+      if (updates.length > 0) {
+        await db.steps.bulkUpdate(updates);
+      }
+
+      return updates.length;
+    });
 
   const putBlob = async (input: PutBlobInput): Promise<LocalBlob> => {
     const blob: LocalBlob = {
@@ -513,7 +629,10 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
     markStepUploading,
     markStepSynced,
     markStepFailed,
-    resetStaleUploading,
+    attachStepBlobs,
+    markScreenshotUnavailable,
+    updateNavigationStepUrl,
+    resetInterruptedSteps,
     putBlob,
     getBlob,
     getBlobByStepAndKind,
