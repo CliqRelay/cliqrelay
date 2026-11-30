@@ -7,10 +7,12 @@ import type {
   ScreenshotResult,
   SetHighlightSuppressed,
 } from "@/models";
+import { isSamePageUrl } from "@/models";
 import { delay } from "@/utils/async";
 import { SCREENSHOT_NAVIGATION_INTERVAL_MS } from "@/utils/constants";
 
 export type CaptureScreenshot = ReturnType<typeof captureScreenshotFactory>;
+export type FallbackFrameSource = Pick<FrameSource, "captureInteraction" | "captureNavigation">;
 
 export const captureScreenshotFactory = (
   captureVisibleTab: CaptureVisibleTab,
@@ -30,7 +32,7 @@ export const captureScreenshotFactory = (
       if (!tab.active) {
         return null;
       }
-      if (expectedUrl !== undefined && tab.url !== expectedUrl) {
+      if (expectedUrl !== undefined && !isSamePageUrl(tab.url ?? "", expectedUrl)) {
         return null;
       }
 
@@ -65,7 +67,7 @@ export const createFrameSource = ({
   wait = delay,
   minIntervalMs = SCREENSHOT_NAVIGATION_INTERVAL_MS,
   log = (message, error) => console.warn(message, error),
-}: FrameSourceDeps): FrameSource => {
+}: FrameSourceDeps): FallbackFrameSource => {
   const lastCaptureAt = new Map<number, number>();
   const captureQueues = new Map<number, Promise<void>>();
 
@@ -126,8 +128,10 @@ export const createFrameSource = ({
     return enqueueCapture(tabId, () => attemptNavigation(tabId, url));
   };
 
+  const attemptInteraction = async (): Promise<ScreenshotFrame | null> => null;
+
   return {
-    captureInteraction: async (frame) => frame,
+    captureInteraction: attemptInteraction,
     captureNavigation,
   };
 };

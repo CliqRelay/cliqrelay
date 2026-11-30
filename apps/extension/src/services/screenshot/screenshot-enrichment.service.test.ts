@@ -9,6 +9,14 @@ const blobs = {
   height: 50,
 };
 
+const createDeferred = <T>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+};
+
 const createQueue = (
   overrides: Partial<Parameters<typeof createScreenshotEnrichmentQueue>[0]> = {},
 ) =>
@@ -43,55 +51,60 @@ describe("screenshot enrichment queue", () => {
     expect(markUnavailable).toHaveBeenCalledWith(["nav-1"]);
   });
 
-  test("starts the timeout when the task runs, not when it is queued", async () => {
-    vi.useFakeTimers();
-    const markUnavailable = vi.fn().mockResolvedValue(undefined);
-    const queue = createQueue({
-      processScreenshot: vi.fn().mockReturnValue(new Promise(() => {})),
-      markUnavailable,
-      timeoutMs: 1000,
+  test("queues a burst larger than the old cap instead of dropping it", async () => {
+    const gates: Array<ReturnType<typeof createDeferred<typeof blobs>>> = [];
+    const processScreenshot = vi.fn().mockImplementation(() => {
+      const gate = createDeferred<typeof blobs>();
+      gates.push(gate);
+      return gate.promise;
     });
+    const markUnavailable = vi.fn().mockResolvedValue(undefined);
+    const queue = createQueue({ processScreenshot, markUnavailable, maxSize: 1 });
 
-    try {
-      const first = queue.enqueue({ stepIds: ["nav-1"], dataUrl: "data:one" });
-      const second = queue.enqueue({ stepIds: ["nav-2"], dataUrl: "data:two" });
+    const first = queue.enqueue({ stepIds: ["step-1"], dataUrl: "data:one" });
+    const second = queue.enqueue({ stepIds: ["step-2"], dataUrl: "data:two" });
+    const third = queue.enqueue({ stepIds: ["step-3"], dataUrl: "data:three" });
 
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(markUnavailable).toHaveBeenCalledWith(["nav-1"]);
-      await first;
+    await vi.waitFor(() => expect(gates).toHaveLength(1));
+    expect(queue.size()).toBe(1);
 
-      await vi.advanceTimersByTimeAsync(999);
-      expect(markUnavailable).not.toHaveBeenCalledWith(["nav-2"]);
+    gates[0]?.resolve(blobs);
+    await first;
+    await vi.waitFor(() => expect(gates).toHaveLength(2));
 
-      await vi.advanceTimersByTimeAsync(1);
-      expect(markUnavailable).toHaveBeenCalledWith(["nav-2"]);
-      await second;
-    } finally {
-      vi.useRealTimers();
-    }
+    gates[1]?.resolve(blobs);
+    await second;
+    await vi.waitFor(() => expect(gates).toHaveLength(3));
+
+    gates[2]?.resolve(blobs);
+    await third;
+
+    expect(processScreenshot).toHaveBeenCalledTimes(3);
+    expect(markUnavailable).not.toHaveBeenCalled();
   });
 
-  test("marks new rows unavailable instead of rejecting a full queue", async () => {
+  test("keeps a valid frame when encoding takes longer than the old timeout", async () => {
     vi.useFakeTimers();
+    const gate = createDeferred<typeof blobs>();
+    const attachBlobs = vi.fn().mockResolvedValue(undefined);
     const markUnavailable = vi.fn().mockResolvedValue(undefined);
     const queue = createQueue({
-      processScreenshot: vi.fn().mockReturnValue(new Promise(() => {})),
+      processScreenshot: vi.fn().mockReturnValue(gate.promise),
+      attachBlobs,
       markUnavailable,
-      maxSize: 1,
-      timeoutMs: 10_000,
     });
 
     try {
-      void queue.enqueue({ stepIds: ["nav-1"], dataUrl: "data:one" });
-      const queued = queue.enqueue({ stepIds: ["nav-2"], dataUrl: "data:two" });
+      const task = queue.enqueue({ stepIds: ["nav-1"], dataUrl: "data:one" });
 
-      await expect(queue.enqueue({ stepIds: ["nav-3"], dataUrl: "data:three" })).resolves.toBe(
-        undefined,
-      );
-      expect(markUnavailable).toHaveBeenCalledWith(["nav-3"]);
-      expect(queue.size()).toBe(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(markUnavailable).not.toHaveBeenCalled();
 
-      void queued;
+      gate.resolve(blobs);
+      await task;
+
+      expect(attachBlobs).toHaveBeenCalledWith(["nav-1"], blobs);
+      expect(markUnavailable).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

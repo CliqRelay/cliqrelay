@@ -30,7 +30,9 @@ export default defineContentScript({
     const stopCapture = captureService.start();
 
     const highlightOverlay = createHighlightOverlay();
+    let hasObservedStatus = false;
     const applyRecordingStatus = (status: RecordingStatus) => {
+      hasObservedStatus = true;
       isRecording = status === "recording";
       if (isRecording) {
         highlightOverlay.enable();
@@ -38,8 +40,12 @@ export default defineContentScript({
         highlightOverlay.disable();
       }
     };
-    void recordingStatusStore.get().then(applyRecordingStatus);
     const unwatchRecordingStatus = recordingStatusStore.watch(applyRecordingStatus);
+    void recordingStatusStore.get().then((status) => {
+      if (!hasObservedStatus) {
+        applyRecordingStatus(status);
+      }
+    });
 
     ctx.onInvalidated(() => {
       unwatchRecordingStatus();

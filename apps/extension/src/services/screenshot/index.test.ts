@@ -1,0 +1,107 @@
+import { describe, expect, test, vi } from "vitest";
+
+import { createScreenshotFrameSource } from "./index";
+import type { FrameSource, PendingFrameService, ScreenshotFrame } from "@/models";
+
+vi.mock("wxt/browser", () => ({
+  browser: {
+    tabs: {
+      sendMessage: vi.fn(),
+      captureVisibleTab: vi.fn(),
+      get: vi.fn(),
+    },
+  },
+}));
+
+const streamFrame: ScreenshotFrame = {
+  dataUrl: "data:image/webp;base64,stream",
+  capturedAt: 1000,
+};
+
+const pendingFrame = {
+  dataUrl: "data:image/jpeg;base64,pending",
+  tabId: 5,
+  url: "https://angular.dev",
+  capturedAt: 2000,
+};
+
+const fallbackFrame: ScreenshotFrame = {
+  dataUrl: "data:image/png;base64,fallback",
+  capturedAt: 3000,
+};
+
+const setup = (streamActive: boolean) => {
+  const streamFrameSource = {
+    captureInteraction: vi.fn().mockResolvedValue(streamFrame),
+    isStreamActive: vi.fn().mockReturnValue(streamActive),
+  };
+  const consume = vi.fn().mockResolvedValue(pendingFrame);
+  const fallbackFrameSource = {
+    captureInteraction: vi.fn().mockResolvedValue(fallbackFrame),
+    captureNavigation: vi.fn().mockResolvedValue(fallbackFrame),
+  };
+  const source: FrameSource = createScreenshotFrameSource({
+    streamFrameSource,
+    pendingFrame: { consume } as Pick<PendingFrameService, "consume">,
+    fallbackFrameSource,
+  });
+  return { source, streamFrameSource, consume, fallbackFrameSource };
+};
+
+describe("screenshot frame source", () => {
+  test("uses the stream first while it is active", async () => {
+    const { source, consume, fallbackFrameSource } = setup(true);
+
+    await expect(
+      source.captureInteraction(5, "2026-11-30T10:00:00.000Z", "capture-1"),
+    ).resolves.toEqual(streamFrame);
+    expect(consume).not.toHaveBeenCalled();
+    expect(fallbackFrameSource.captureInteraction).not.toHaveBeenCalled();
+  });
+
+  test("consumes the pending frame by capture id when the stream is inactive", async () => {
+    const { source, streamFrameSource, consume, fallbackFrameSource } = setup(false);
+    streamFrameSource.captureInteraction.mockResolvedValue(null);
+
+    await expect(
+      source.captureInteraction(5, "2026-11-30T10:00:00.000Z", "capture-1"),
+    ).resolves.toEqual({
+      dataUrl: pendingFrame.dataUrl,
+      capturedAt: pendingFrame.capturedAt,
+      url: pendingFrame.url,
+    });
+    expect(streamFrameSource.captureInteraction).toHaveBeenCalled();
+    expect(consume).toHaveBeenCalledWith("capture-1", { tabId: 5 });
+    expect(fallbackFrameSource.captureInteraction).not.toHaveBeenCalled();
+  });
+
+  test("does not attach a post-click interaction frame when nothing was captured", async () => {
+    const { source, streamFrameSource, consume, fallbackFrameSource } = setup(false);
+    streamFrameSource.captureInteraction.mockResolvedValue(null);
+    consume.mockResolvedValue(null);
+
+    await expect(
+      source.captureInteraction(5, "2026-11-30T10:00:00.000Z", "capture-1"),
+    ).resolves.toBeNull();
+    expect(fallbackFrameSource.captureInteraction).not.toHaveBeenCalled();
+  });
+
+  test("delegates navigation captures to the fallback source", async () => {
+    const { source, fallbackFrameSource } = setup(true);
+
+    await expect(source.captureNavigation(5, "https://angular.dev/next")).resolves.toEqual(
+      fallbackFrame,
+    );
+    expect(fallbackFrameSource.captureNavigation).toHaveBeenCalledWith(
+      5,
+      "https://angular.dev/next",
+    );
+  });
+
+  test("exposes the stream state to the capture handler", () => {
+    const { source, streamFrameSource } = setup(true);
+
+    expect(source.isStreamActive()).toBe(true);
+    expect(streamFrameSource.isStreamActive).toHaveBeenCalled();
+  });
+});

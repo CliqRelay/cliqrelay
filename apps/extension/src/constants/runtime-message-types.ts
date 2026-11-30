@@ -5,4 +5,7 @@ export const RUNTIME_MESSAGE_TYPES = {
   HIGHLIGHT_SUPPRESS: "highlight_suppress",
   HIGHLIGHT_RESTORE: "highlight_restore",
   PRIME_SCREENSHOT: "prime_screenshot",
+  OFFSCREEN_START_STREAM: "offscreen_start_stream",
+  OFFSCREEN_GRAB_FRAME: "offscreen_grab_frame",
+  OFFSCREEN_STOP_STREAM: "offscreen_stop_stream",
 } as const;

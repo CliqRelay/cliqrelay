@@ -17,6 +17,7 @@ import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
 import { getActiveTeamId } from "@/lib/active-team";
 import { isSessionCookieCleared } from "@/lib/auth-session";
 import type { RecordingStatus } from "@/models";
+import { outboxLifecycleSchema } from "@/models";
 import { createNavigationListener } from "@/services/background";
 import { getActiveTab, isTabActiveInWindow } from "@/services/background/tab-activity.service";
 import { runLegacyCleanup } from "@/services/legacy-cleanup.service";
@@ -36,13 +37,31 @@ import {
   createRecordingStateMachine,
   recordingStatusStore,
 } from "@/services/recording";
-import { captureVisibleTab, frameSource, getTab } from "@/services/screenshot";
+import { captureVisibleTab, createScreenshotFrameSource, getTab } from "@/services/screenshot";
+import { createOffscreenStream } from "@/services/screenshot/offscreen-stream.service";
+import { createStreamFrameSource } from "@/services/screenshot/stream-frame-source";
 import { getSettings, updateSettings } from "@/services/settings";
+import { STORAGE_KEY_RECORDING_LIFECYCLE } from "@/utils/constants";
 import { isDeveloperBuild } from "@/utils/diagnostics";
 import { isMessageOfType, isSidePanelCommand } from "@/utils/message";
 
 export default defineBackground(() => {
   const recordingLifecycleStore = createRecordingLifecycleStore(browser.storage.session);
+  let pinnedTabId: number | undefined;
+
+  const syncPinnedTabId = (lifecycle: unknown) => {
+    const parsed = outboxLifecycleSchema.safeParse(lifecycle);
+    pinnedTabId = parsed.success ? parsed.data.tabId : undefined;
+  };
+
+  void recordingLifecycleStore.get().then(syncPinnedTabId);
+  browser.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "session" || !(STORAGE_KEY_RECORDING_LIFECYCLE in changes)) {
+      return;
+    }
+
+    syncPinnedTabId(changes[STORAGE_KEY_RECORDING_LIFECYCLE]?.newValue);
+  });
 
   const mirrorRecordingStatus = (status: RecordingStatus) => {
     void recordingStatusStore.set(status).catch(() => {});
@@ -54,6 +73,17 @@ export default defineBackground(() => {
     getTab,
     storage: browser.storage.session,
   });
+
+  const offscreenStream = createOffscreenStream({
+    offscreen: "offscreen" in browser ? browser.offscreen : undefined,
+    sendMessage: (message) => browser.runtime.sendMessage(message),
+  });
+  void offscreenStream.rehydrate();
+  const streamFrameSource = createStreamFrameSource({
+    sendMessage: (message) => browser.runtime.sendMessage(message),
+    isActive: offscreenStream.isActive,
+  });
+  const frameSource = createScreenshotFrameSource({ streamFrameSource, pendingFrame });
 
   const stepState = createOutboxStepStateRepository(db);
   const auth = createOutboxAuth();
@@ -113,6 +143,7 @@ export default defineBackground(() => {
     badge,
     getActiveTab,
     pendingFrame,
+    stream: offscreenStream,
   });
 
   const diagnostics = createOutboxDiagnostics({ repository: outboxRepository, drainer });
@@ -142,7 +173,12 @@ export default defineBackground(() => {
   const hydration = runBoot();
   const bootGate = createBootGate(hydration);
 
-  const capturePrefetch = createCapturePrefetch({ recording, pendingFrame });
+  const capturePrefetch = createCapturePrefetch({
+    recording,
+    pendingFrame,
+    frameSource,
+    getPinnedTabId: () => pinnedTabId,
+  });
 
   const captureHandler = createCaptureHandler({
     writer: outboxWriter,
@@ -150,6 +186,7 @@ export default defineBackground(() => {
     lifecycleStore: recordingLifecycleStore,
     pendingFrame,
     isPinnedTabActive: (tabId) => isTabActiveInWindow(tabId),
+    isStreamActive: frameSource.isStreamActive,
     onStateChanged: () => drainer.kick(),
   });
 

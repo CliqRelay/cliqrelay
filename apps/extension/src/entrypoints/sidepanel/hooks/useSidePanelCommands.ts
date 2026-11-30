@@ -27,10 +27,38 @@ const getSettings = async (): Promise<ExtensionSettings | undefined> => {
   return parsed.success ? parsed.data : undefined;
 };
 
+const getMediaStreamId = (): Promise<string | undefined> => {
+  const tabCapture = browser.tabCapture;
+  if (!tabCapture || typeof tabCapture.getMediaStreamId !== "function") {
+    return Promise.resolve(undefined);
+  }
+
+  try {
+    return tabCapture.getMediaStreamId({}).catch((error: unknown) => {
+      console.warn("[sidepanel] Failed to create a tab stream id:", error);
+      return undefined;
+    });
+  } catch (error) {
+    console.warn("[sidepanel] Failed to create a tab stream id:", error);
+    return Promise.resolve(undefined);
+  }
+};
+
+const recordingCommand = async (
+  command: "start_recording" | "resume_recording",
+): Promise<unknown> => {
+  const streamId = await getMediaStreamId();
+  return sendCommand({
+    type: sidePanelCommandType,
+    command,
+    ...(streamId !== undefined ? { streamId } : {}),
+  });
+};
+
 export const sidePanelCommands = {
-  startRecording: () => sendCommand({ type: sidePanelCommandType, command: "start_recording" }),
+  startRecording: () => recordingCommand("start_recording"),
   pauseRecording: () => sendCommand({ type: sidePanelCommandType, command: "pause_recording" }),
-  resumeRecording: () => sendCommand({ type: sidePanelCommandType, command: "resume_recording" }),
+  resumeRecording: () => recordingCommand("resume_recording"),
   stopRecording: () => sendCommand({ type: sidePanelCommandType, command: "stop_recording" }),
   cancelRecording: () => sendCommand({ type: sidePanelCommandType, command: "cancel_recording" }),
   dismissStep: (stepId: string) =>

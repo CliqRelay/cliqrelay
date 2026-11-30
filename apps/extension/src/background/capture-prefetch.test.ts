@@ -33,14 +33,27 @@ const captureMessage = (payload: Record<string, unknown> = {}) => ({
   },
 });
 
-const setup = (status: "idle" | "recording" | "paused" | "stopped" = "recording") => {
+const setup = (
+  status: "idle" | "recording" | "paused" | "stopped" = "recording",
+  streamActive = false,
+  pinnedTabId?: number,
+) => {
   const capture = vi.fn().mockResolvedValue(null);
+  const captureInteraction = vi.fn().mockResolvedValue(null);
   const recording = {
     getSnapshot: () => ({ status }),
   } as Pick<RecordingStateMachine, "getSnapshot">;
 
-  const prefetch = createCapturePrefetch({ recording, pendingFrame: { capture } });
-  return { prefetch, capture };
+  const prefetch = createCapturePrefetch({
+    recording,
+    pendingFrame: { capture },
+    frameSource: {
+      captureInteraction,
+      isStreamActive: () => streamActive,
+    },
+    getPinnedTabId: () => pinnedTabId,
+  });
+  return { prefetch, capture, captureInteraction };
 };
 
 describe("capture prefetch", () => {
@@ -65,30 +78,35 @@ describe("capture prefetch", () => {
     });
   });
 
-  test("captures an interaction that has no capture id", () => {
-    const { prefetch, capture } = setup();
+  test("skips a prime while the stream is active", () => {
+    const { prefetch, capture } = setup("recording", true);
 
-    const result = prefetch(captureMessage(), sender());
-
-    expect(result?.captureId).toEqual(expect.any(String));
-    expect(capture).toHaveBeenCalledWith({
-      tabId: TAB_ID,
-      windowId: WINDOW_ID,
-      captureId: result?.captureId,
-      url: "https://angular.dev",
-    });
-  });
-
-  test("does not capture an interaction that is already primed", () => {
-    const { prefetch, capture } = setup();
-
-    prefetch(captureMessage({ captureId: "capture-1" }), sender());
-
+    expect(prefetch(primeMessage, sender())).toBeNull();
     expect(capture).not.toHaveBeenCalled();
   });
 
+  test("starts an interaction frame synchronously", () => {
+    const { prefetch, captureInteraction } = setup();
+    const order: string[] = [];
+    captureInteraction.mockImplementation(() => {
+      order.push("capture");
+      return Promise.resolve(null);
+    });
+
+    const result = prefetch(captureMessage({ captureId: "capture-1" }), sender());
+    order.push("after-call");
+
+    expect(order).toEqual(["capture", "after-call"]);
+    expect(result?.frame).toBeInstanceOf(Promise);
+    expect(captureInteraction).toHaveBeenCalledWith(
+      TAB_ID,
+      "2026-09-28T12:00:00.000Z",
+      "capture-1",
+    );
+  });
+
   test("does not capture a typing update", () => {
-    const { prefetch, capture } = setup();
+    const { prefetch, capture, captureInteraction } = setup();
 
     prefetch(
       captureMessage({
@@ -100,6 +118,7 @@ describe("capture prefetch", () => {
     );
 
     expect(capture).not.toHaveBeenCalled();
+    expect(captureInteraction).not.toHaveBeenCalled();
   });
 
   test("captures a prime while the worker has not restored recording state", () => {
@@ -110,29 +129,54 @@ describe("capture prefetch", () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
-  test("does not capture an interaction while not recording", () => {
-    const { prefetch, capture } = setup("paused");
+  test("prefetches a cold-worker interaction that has a capture id", () => {
+    const { prefetch, captureInteraction } = setup("idle");
+
+    const result = prefetch(captureMessage({ captureId: "capture-1" }), sender());
+
+    expect(result?.frame).toBeInstanceOf(Promise);
+    expect(captureInteraction).toHaveBeenCalledWith(
+      TAB_ID,
+      "2026-09-28T12:00:00.000Z",
+      "capture-1",
+    );
+  });
+
+  test("does not capture an interaction without a capture id while not recording", () => {
+    const { prefetch, capture, captureInteraction } = setup("paused");
 
     prefetch(captureMessage(), sender());
 
     expect(capture).not.toHaveBeenCalled();
+    expect(captureInteraction).not.toHaveBeenCalled();
   });
 
   test("does not capture without a tab id or window id", () => {
-    const { prefetch, capture } = setup();
+    const { prefetch, capture, captureInteraction } = setup();
 
     prefetch(primeMessage, sender({ windowId: WINDOW_ID }));
     prefetch(primeMessage, sender({ id: TAB_ID }));
     prefetch(primeMessage, { tab: undefined } as never);
 
     expect(capture).not.toHaveBeenCalled();
+    expect(captureInteraction).not.toHaveBeenCalled();
+  });
+
+  test("does not capture a prime or click from another tab", () => {
+    const { prefetch, capture, captureInteraction } = setup("recording", false, TAB_ID + 1);
+
+    expect(prefetch(primeMessage, sender())).toBeNull();
+    expect(prefetch(captureMessage(), sender())).toBeNull();
+    expect(capture).not.toHaveBeenCalled();
+    expect(captureInteraction).not.toHaveBeenCalled();
   });
 
   test("ignores unrelated messages", () => {
-    const { prefetch, capture } = setup();
+    const { prefetch, capture, captureInteraction } = setup();
 
     prefetch({ type: "something-else" }, sender());
 
     expect(capture).not.toHaveBeenCalled();
+    expect(captureInteraction).not.toHaveBeenCalled();
   });
 });

@@ -122,22 +122,11 @@ describe("frame source", () => {
     return { source, captureScreenshot, wait };
   };
 
-  test("returns the already resolved interaction frame", async () => {
+  test("never captures a post-click interaction fallback", async () => {
     const { source, captureScreenshot } = createSource();
-    const frame = {
-      dataUrl: "data:image/jpeg;base64,interaction",
-      capturedAt: 1000,
-      url: "https://angular.dev",
-    };
 
-    await expect(source.captureInteraction(frame)).resolves.toBe(frame);
+    await expect(source.captureInteraction(1, new Date().toISOString())).resolves.toBeNull();
     expect(captureScreenshot).not.toHaveBeenCalled();
-  });
-
-  test("passes a missing interaction frame through as null", async () => {
-    const { source } = createSource();
-
-    await expect(source.captureInteraction(null)).resolves.toBeNull();
   });
 
   test("captures the destination page with the highlight hidden", async () => {
