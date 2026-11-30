@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { pendingStep, syncedStep } from "../__stories__/fixtures";
 import { StepCardRecording } from "./StepCardRecording";
@@ -54,9 +54,49 @@ export const QueuedWithScreenshotSkeleton: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const placeholder = canvas.getByRole("status", { name: "Screenshot pending" });
 
-    await expect(canvas.getByText("Queued")).toBeVisible();
-    await expect(canvas.getByRole("status", { name: "Screenshot pending" })).toBeVisible();
+    await waitFor(() => expect(canvas.getByText("Queued")).toBeVisible());
+    await waitFor(() => expect(placeholder).toBeVisible());
+    await expect(placeholder).toHaveClass("min-h-32");
+    await expect(canvas.queryByRole("img", { name: "Screenshot" })).toBeNull();
+  },
+};
+
+export const QueuedWideViewportKeepsMinimumHeight: Story = {
+  args: {
+    step: {
+      ...pendingStep,
+      targetElement: {
+        ...pendingStep.targetElement,
+        viewportWidth: 5120,
+        viewportHeight: 1080,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const placeholder = canvas.getByRole("status", { name: "Screenshot pending" });
+
+    await waitFor(() => expect(placeholder).toBeVisible());
+    await expect(placeholder).toHaveClass("min-h-32");
+    await expect(placeholder.getBoundingClientRect().height).toBeGreaterThanOrEqual(128);
+    await expect(canvas.queryByRole("img", { name: "Screenshot" })).toBeNull();
+  },
+};
+
+export const StepWithoutScreenshotShowsNoPlaceholder: Story = {
+  args: {
+    step: {
+      ...pendingStep,
+      screenshotPending: false,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await waitFor(() => expect(canvas.getByText("Queued")).toBeVisible());
+    await expect(canvas.queryByRole("status", { name: "Screenshot pending" })).toBeNull();
     await expect(canvas.queryByRole("img", { name: "Screenshot" })).toBeNull();
   },
 };

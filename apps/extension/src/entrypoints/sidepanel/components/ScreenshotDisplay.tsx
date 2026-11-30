@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 export function ScreenshotDisplay({
   screenshotUrl,
   thumbnail,
+  minHeightClassName,
   clickX,
   clickY,
   viewportWidth,
@@ -15,6 +16,7 @@ export function ScreenshotDisplay({
 }: {
   screenshotUrl: string;
   thumbnail?: string;
+  minHeightClassName?: string;
   clickX?: number;
   clickY?: number;
   viewportWidth?: number;
@@ -32,7 +34,12 @@ export function ScreenshotDisplay({
 
   if (error) {
     return (
-      <div className="flex items-center justify-center gap-1.5 rounded-lg border bg-muted/30 py-6">
+      <div
+        className={cn(
+          "flex items-center justify-center gap-1.5 rounded-lg border bg-muted/30 py-6",
+          minHeightClassName,
+        )}
+      >
         <ImageIcon className="size-4 text-muted-foreground/40" />
         <span className="text-[10px] text-muted-foreground/40">Screenshot unavailable</span>
       </div>
@@ -42,7 +49,10 @@ export function ScreenshotDisplay({
   if (hasAspectRatio) {
     return (
       <div
-        className="group relative w-full overflow-hidden rounded-lg border bg-muted/20"
+        className={cn(
+          "group relative w-full overflow-hidden rounded-lg border bg-muted/20",
+          minHeightClassName,
+        )}
         style={{ aspectRatio: containerAspectRatio }}
       >
         {!loaded && (
@@ -88,6 +98,7 @@ export function ScreenshotDisplay({
       className={cn(
         "relative w-full overflow-hidden rounded-lg border bg-muted/20",
         !loaded && "aspect-16/10",
+        minHeightClassName,
       )}
     >
       {!loaded && (
