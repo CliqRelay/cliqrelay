@@ -4,11 +4,14 @@ import { isTabActiveInWindow } from "./tab-activity.service";
 import type { OutboxLifecycle, RecordingStateMachine } from "@/models";
 import { isCapturableUrl, isSamePageUrl } from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
-import { NAVIGATION_SCREENSHOT_CAP_MS } from "@/utils/constants";
+import { CLIENT_REDIRECT_WINDOW_MS, NAVIGATION_SCREENSHOT_CAP_MS } from "@/utils/constants";
 
 type NavigationWriter = Pick<
   OutboxWriter,
-  "writeNavigation" | "enrichNavigationScreenshot" | "abandonNavigationScreenshot"
+  | "writeNavigation"
+  | "updateNavigationUrl"
+  | "enrichNavigationScreenshot"
+  | "abandonNavigationScreenshot"
 >;
 
 type NavigationListenerDeps = {
@@ -16,6 +19,7 @@ type NavigationListenerDeps = {
   isActiveTab?: (tabId: number) => Promise<boolean>;
   ready?: Promise<unknown>;
   now?: () => number;
+  redirectWindowMs?: number;
   navigationCapMs?: number;
   onStateChanged?: () => void | Promise<void>;
   log?: (message: string, details?: Record<string, unknown>) => void;
@@ -26,6 +30,7 @@ type CommitDetails = {
   frameId: number;
   url: string;
   documentId?: string;
+  transitionQualifiers?: string[];
 };
 
 type CompletedDetails = {
@@ -35,12 +40,25 @@ type CompletedDetails = {
   documentId?: string;
 };
 
+type HistoryDetails = {
+  tabId: number;
+  frameId: number;
+  url: string;
+};
+
 type PendingNavigation = {
   stepId: string;
   url: string;
   documentId?: string;
+  committedAt: number;
   timeoutId?: ReturnType<typeof setTimeout>;
 };
+
+const MAX_SEEN_DOCUMENTS_PER_TAB = 100;
+
+const isRedirectQualifier = (qualifiers: readonly string[] | undefined): boolean =>
+  qualifiers?.includes("client_redirect") === true ||
+  qualifiers?.includes("server_redirect") === true;
 
 export type NavigationListener = ReturnType<typeof createNavigationListener>;
 
@@ -52,12 +70,15 @@ export const createNavigationListener = (
     isActiveTab = isTabActiveInWindow,
     ready = Promise.resolve(),
     now = Date.now,
+    redirectWindowMs = CLIENT_REDIRECT_WINDOW_MS,
     navigationCapMs = NAVIGATION_SCREENSHOT_CAP_MS,
     onStateChanged,
     log = console.warn,
   }: NavigationListenerDeps,
 ) => {
   const pendingByTab = new Map<number, PendingNavigation>();
+  const lastUrlByTab = new Map<number, string>();
+  const seenDocumentsByTab = new Map<number, Set<string>>();
 
   const notifyStateChanged = () => {
     void Promise.resolve(onStateChanged?.()).catch((error: unknown) => {
@@ -75,6 +96,28 @@ export const createNavigationListener = (
     }
     const lifecycle = await getLifecycle();
     return lifecycle.status === "recording" && lifecycle.tabId === tabId;
+  };
+
+  const hasSeenDocument = (tabId: number, documentId: string): boolean =>
+    seenDocumentsByTab.get(tabId)?.has(documentId) ?? false;
+
+  const markDocumentSeen = (tabId: number, documentId: string) => {
+    const seen = seenDocumentsByTab.get(tabId) ?? new Set<string>();
+    seen.add(documentId);
+
+    if (seen.size > MAX_SEEN_DOCUMENTS_PER_TAB) {
+      const oldest = seen.values().next().value;
+      if (oldest !== undefined) {
+        seen.delete(oldest);
+      }
+    }
+
+    seenDocumentsByTab.set(tabId, seen);
+  };
+
+  const forgetTab = (tabId: number) => {
+    lastUrlByTab.delete(tabId);
+    seenDocumentsByTab.delete(tabId);
   };
 
   const abandonPending = async (tabId: number) => {
@@ -138,23 +181,11 @@ export const createNavigationListener = (
     }
   };
 
-  const processCommit = async (details: CommitDetails) => {
-    await ready;
-
-    if (!(await isPinnedTab(details.tabId))) {
-      return;
-    }
-    if (!isCapturableUrl(details.url)) {
-      await abandonPending(details.tabId);
-      return;
-    }
-
-    await abandonPending(details.tabId);
-
+  const writePendingNavigation = async (tabId: number, url: string, documentId?: string) => {
     let step: { id: string } | null;
     try {
       step = await writer.writeNavigation({
-        url: details.url,
+        url,
         capturedAt: new Date(now()).toISOString(),
       });
     } catch (error) {
@@ -168,29 +199,174 @@ export const createNavigationListener = (
       return;
     }
 
+    if (documentId !== undefined) {
+      markDocumentSeen(tabId, documentId);
+    }
+    lastUrlByTab.set(tabId, url);
+
+    const pending: PendingNavigation = {
+      stepId: step.id,
+      url,
+      committedAt: now(),
+      ...(documentId !== undefined ? { documentId } : {}),
+    };
+    pendingByTab.set(tabId, pending);
+    scheduleCap(tabId, pending);
+  };
+
+  const processCommit = async (details: CommitDetails) => {
+    await ready;
+
+    if (!(await isPinnedTab(details.tabId))) {
+      return;
+    }
+    if (!isCapturableUrl(details.url)) {
+      await abandonPending(details.tabId);
+      return;
+    }
+
+    const existing = pendingByTab.get(details.tabId);
+    const committedAt = now();
+
+    if (
+      existing &&
+      isRedirectQualifier(details.transitionQualifiers) &&
+      committedAt - existing.committedAt <= redirectWindowMs &&
+      existing.url !== details.url
+    ) {
+      if (existing.timeoutId !== undefined) {
+        clearTimeout(existing.timeoutId);
+      }
+      existing.url = details.url;
+      existing.committedAt = committedAt;
+      existing.documentId = details.documentId;
+      scheduleCap(details.tabId, existing);
+
+      try {
+        await writer.updateNavigationUrl(existing.stepId, details.url);
+        if (details.documentId !== undefined) {
+          markDocumentSeen(details.tabId, details.documentId);
+        }
+        lastUrlByTab.set(details.tabId, details.url);
+      } catch (error) {
+        log("[navigation-listener] Failed to collapse a redirect", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      return;
+    }
+
+    if (details.documentId !== undefined && hasSeenDocument(details.tabId, details.documentId)) {
+      return;
+    }
+
+    await abandonPending(details.tabId);
+    await writePendingNavigation(details.tabId, details.url, details.documentId);
+  };
+
+  const processHistoryState = async (details: HistoryDetails) => {
+    await ready;
+
+    if (!(await isPinnedTab(details.tabId))) {
+      return;
+    }
+    if (!isCapturableUrl(details.url)) {
+      return;
+    }
+
+    const previous = lastUrlByTab.get(details.tabId);
+    if (previous !== undefined && isSamePageUrl(previous, details.url)) {
+      return;
+    }
+
+    let step: { id: string } | null;
+    try {
+      step = await writer.writeNavigation({
+        url: details.url,
+        capturedAt: new Date(now()).toISOString(),
+      });
+    } catch (error) {
+      log("[navigation-listener] Failed to write an SPA navigation", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
+    if (!step) {
+      return;
+    }
+
+    lastUrlByTab.set(details.tabId, details.url);
+    await abandonPending(details.tabId);
+
     const pending: PendingNavigation = {
       stepId: step.id,
       url: details.url,
-      ...(details.documentId !== undefined ? { documentId: details.documentId } : {}),
+      committedAt: now(),
     };
     pendingByTab.set(details.tabId, pending);
     scheduleCap(details.tabId, pending);
+
+    if (await isActiveTab(details.tabId)) {
+      await flushPending(details.tabId);
+    }
   };
 
-  let commitChain: Promise<void> = Promise.resolve();
+  const processCompleted = async (details: CompletedDetails) => {
+    await ready;
+
+    if (!(await isPinnedTab(details.tabId))) {
+      return;
+    }
+
+    const pending = pendingByTab.get(details.tabId);
+    if (!pending) {
+      return;
+    }
+    if (pending.documentId && details.documentId && pending.documentId !== details.documentId) {
+      return;
+    }
+    if (!isSamePageUrl(pending.url, details.url)) {
+      return;
+    }
+
+    await flushPending(details.tabId);
+  };
+
+  const processActivated = async (tabId: number) => {
+    await ready;
+
+    if (!(await isPinnedTab(tabId))) {
+      return;
+    }
+
+    await flushPending(tabId);
+  };
+
+  let eventChain: Promise<void> = Promise.resolve();
+
+  const enqueue = (label: string, operation: () => Promise<void>) => {
+    eventChain = eventChain.then(operation).catch((error: unknown) => {
+      log(`[navigation-listener] ${label} failed`, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  };
 
   const onCommitted = (details: CommitDetails) => {
     if (details.frameId !== 0) {
       return;
     }
 
-    commitChain = commitChain
-      .then(() => processCommit(details))
-      .catch((error: unknown) => {
-        log("[navigation-listener] Navigation commit handler failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
+    enqueue("Navigation commit handler", () => processCommit(details));
+  };
+
+  const onHistoryStateUpdated = (details: HistoryDetails) => {
+    if (details.frameId !== 0) {
+      return;
+    }
+
+    enqueue("Navigation history handler", () => processHistoryState(details));
   };
 
   const onCompleted = (details: CompletedDetails) => {
@@ -198,40 +374,11 @@ export const createNavigationListener = (
       return;
     }
 
-    void (async () => {
-      await ready;
-
-      if (!(await isPinnedTab(details.tabId))) {
-        return;
-      }
-
-      await commitChain;
-
-      const pending = pendingByTab.get(details.tabId);
-      if (!pending) {
-        return;
-      }
-      if (pending.documentId && details.documentId && pending.documentId !== details.documentId) {
-        return;
-      }
-      if (!isSamePageUrl(pending.url, details.url)) {
-        return;
-      }
-
-      await flushPending(details.tabId);
-    })();
+    enqueue("Navigation completion handler", () => processCompleted(details));
   };
 
   const onActivated = (activeInfo: { tabId: number }) => {
-    void (async () => {
-      await ready;
-
-      if (!(await isPinnedTab(activeInfo.tabId))) {
-        return;
-      }
-
-      await flushPending(activeInfo.tabId);
-    })();
+    enqueue("Tab activation handler", () => processActivated(activeInfo.tabId));
   };
 
   const onErrorOccurred = (details: { tabId: number; frameId: number }) => {
@@ -239,15 +386,19 @@ export const createNavigationListener = (
       return;
     }
 
-    void (async () => {
-      await ready;
-      await commitChain;
-      await abandonPending(details.tabId);
-    })();
+    enqueue("Navigation error handler", () => abandonPending(details.tabId));
   };
 
   const onRemoved = (tabId: number) => {
-    void abandonPending(tabId);
+    enqueue("Tab removal handler", async () => {
+      await abandonPending(tabId);
+      forgetTab(tabId);
+    });
+  };
+
+  const clearDedupe = () => {
+    lastUrlByTab.clear();
+    seenDocumentsByTab.clear();
   };
 
   const clearPending = () => {
@@ -258,6 +409,7 @@ export const createNavigationListener = (
 
   const start = () => {
     browser.webNavigation.onCommitted.addListener(onCommitted);
+    browser.webNavigation.onHistoryStateUpdated.addListener(onHistoryStateUpdated);
     browser.webNavigation.onCompleted.addListener(onCompleted);
     browser.webNavigation.onErrorOccurred.addListener(onErrorOccurred);
     browser.tabs.onActivated.addListener(onActivated);
@@ -266,12 +418,14 @@ export const createNavigationListener = (
     return {
       stop: () => {
         browser.webNavigation.onCommitted.removeListener(onCommitted);
+        browser.webNavigation.onHistoryStateUpdated.removeListener(onHistoryStateUpdated);
         browser.webNavigation.onCompleted.removeListener(onCompleted);
         browser.webNavigation.onErrorOccurred.removeListener(onErrorOccurred);
         browser.tabs.onActivated.removeListener(onActivated);
         browser.tabs.onRemoved.removeListener(onRemoved);
         clearPending();
       },
+      clearDedupe,
       clearPendingActivations: clearPending,
     };
   };

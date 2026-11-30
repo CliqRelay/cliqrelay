@@ -11,6 +11,7 @@ type OnCommitted = (details: {
   tabId: number;
   frameId: number;
   documentId?: string;
+  transitionQualifiers?: string[];
 }) => void;
 type OnCompleted = (details: {
   url: string;
@@ -18,8 +19,10 @@ type OnCompleted = (details: {
   frameId: number;
   documentId?: string;
 }) => void;
+type OnHistoryStateUpdated = (details: { url: string; tabId: number; frameId: number }) => void;
 type OnErrorOccurred = (details: { tabId: number; frameId: number }) => void;
 type OnActivated = (activeInfo: { tabId: number; windowId: number }) => void;
+type OnRemoved = (tabId: number) => void;
 
 const { browserMock } = vi.hoisted(() => {
   const listener = () => ({ addListener: vi.fn(), removeListener: vi.fn() });
@@ -33,6 +36,7 @@ const { browserMock } = vi.hoisted(() => {
       },
       webNavigation: {
         onCommitted: listener(),
+        onHistoryStateUpdated: listener(),
         onCompleted: listener(),
         onErrorOccurred: listener(),
       },
@@ -50,16 +54,22 @@ const lifecycle = (overrides: Partial<OutboxLifecycle> = {}): OutboxLifecycle =>
   ...overrides,
 });
 
-const createWriter = () => ({
-  writeNavigation: vi.fn().mockResolvedValue({ id: "nav-1" }),
-  enrichNavigationScreenshot: vi.fn().mockResolvedValue(undefined),
-  abandonNavigationScreenshot: vi.fn().mockResolvedValue(1),
-});
+const createWriter = () => {
+  let sequence = 0;
+  return {
+    writeNavigation: vi.fn().mockImplementation(async () => ({ id: `nav-${++sequence}` })),
+    updateNavigationUrl: vi.fn().mockResolvedValue(undefined),
+    enrichNavigationScreenshot: vi.fn().mockResolvedValue(undefined),
+    abandonNavigationScreenshot: vi.fn().mockResolvedValue(1),
+  };
+};
 
 type SetupOptions = {
   lifecycle?: OutboxLifecycle;
   isActiveTab?: (tabId: number) => Promise<boolean>;
   navigationCapMs?: number;
+  redirectWindowMs?: number;
+  now?: () => number;
   ready?: Promise<unknown>;
 };
 
@@ -67,6 +77,8 @@ const setup = ({
   lifecycle: lifecycleValue = lifecycle(),
   isActiveTab,
   navigationCapMs = 5000,
+  redirectWindowMs = 1000,
+  now,
   ready,
 }: SetupOptions = {}) => {
   const writer = createWriter();
@@ -74,27 +86,36 @@ const setup = ({
     getLifecycle: async () => lifecycleValue,
     ...(isActiveTab ? { isActiveTab } : {}),
     navigationCapMs,
+    redirectWindowMs,
+    ...(now ? { now } : {}),
     ...(ready ? { ready } : {}),
     log: vi.fn(),
   });
-  const { clearPendingActivations, stop } = listener.start();
+  const { clearDedupe, clearPendingActivations, stop } = listener.start();
 
   const committed = (browserMock.webNavigation.onCommitted.addListener.mock.calls[0]?.[0] ??
     (() => undefined)) as OnCommitted;
   const completed = (browserMock.webNavigation.onCompleted.addListener.mock.calls[0]?.[0] ??
     (() => undefined)) as OnCompleted;
+  const history = (browserMock.webNavigation.onHistoryStateUpdated.addListener.mock.calls[0]?.[0] ??
+    (() => undefined)) as OnHistoryStateUpdated;
   const errored = (browserMock.webNavigation.onErrorOccurred.addListener.mock.calls[0]?.[0] ??
     (() => undefined)) as OnErrorOccurred;
   const activated = (browserMock.tabs.onActivated.addListener.mock.calls[0]?.[0] ??
     (() => undefined)) as OnActivated;
+  const removed = (browserMock.tabs.onRemoved.addListener.mock.calls[0]?.[0] ??
+    (() => undefined)) as OnRemoved;
 
   return {
     writer,
     listener,
     committed,
     completed,
+    history,
     errored,
     activated,
+    removed,
+    clearDedupe,
     clearPendingActivations,
     stop,
   };
@@ -151,6 +172,99 @@ describe("navigation listener", () => {
     expect(writer.writeNavigation).not.toHaveBeenCalled();
   });
 
+  test.each(["client_redirect", "server_redirect"])(
+    "collapses a %s into one provisional row",
+    async (qualifier) => {
+      const { writer, committed } = setup();
+
+      committed({
+        url: "https://angular.dev/redirect",
+        tabId: TAB_ID,
+        frameId: 0,
+        documentId: "doc-1",
+      });
+      committed({
+        url: "https://angular.dev/final",
+        tabId: TAB_ID,
+        frameId: 0,
+        documentId: "doc-2",
+        transitionQualifiers: [qualifier],
+      });
+      await flush();
+
+      expect(writer.writeNavigation).toHaveBeenCalledTimes(1);
+      expect(writer.updateNavigationUrl).toHaveBeenCalledWith("nav-1", "https://angular.dev/final");
+    },
+  );
+
+  test("writes a separate row when a redirect lands outside the collapse window", async () => {
+    let currentTime = 1_000;
+    const { writer, committed } = setup({ now: () => currentTime });
+
+    committed({
+      url: "https://angular.dev/redirect",
+      tabId: TAB_ID,
+      frameId: 0,
+      documentId: "doc-1",
+    });
+    await flush();
+    currentTime = 3_000;
+
+    committed({
+      url: "https://angular.dev/final",
+      tabId: TAB_ID,
+      frameId: 0,
+      documentId: "doc-2",
+      transitionQualifiers: ["client_redirect"],
+    });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(2);
+    expect(writer.updateNavigationUrl).not.toHaveBeenCalled();
+  });
+
+  test("records an SPA path change but ignores hash-only changes", async () => {
+    const { writer, committed, history } = setup();
+
+    committed({ url: "https://angular.dev/app", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    history({ url: "https://angular.dev/app#section", tabId: TAB_ID, frameId: 0 });
+    history({ url: "https://angular.dev/app/settings", tabId: TAB_ID, frameId: 0 });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(2);
+    expect(writer.writeNavigation).toHaveBeenLastCalledWith({
+      url: "https://angular.dev/app/settings",
+      capturedAt: expect.any(String),
+    });
+    expect(writer.enrichNavigationScreenshot).toHaveBeenCalledWith(
+      "nav-2",
+      TAB_ID,
+      "https://angular.dev/app/settings",
+    );
+  });
+
+  test("retries an SPA navigation after a failed write", async () => {
+    const { writer, committed, history } = setup();
+
+    committed({ url: "https://angular.dev/app", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    writer.writeNavigation.mockRejectedValueOnce(new Error("write failed"));
+    history({ url: "https://angular.dev/app/settings", tabId: TAB_ID, frameId: 0 });
+    await flush();
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(2);
+
+    history({ url: "https://angular.dev/app/settings", tabId: TAB_ID, frameId: 0 });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(3);
+    expect(writer.enrichNavigationScreenshot).toHaveBeenCalledWith(
+      "nav-2",
+      TAB_ID,
+      "https://angular.dev/app/settings",
+    );
+  });
+
   test("enriches the pending row when the page completes on the active tab", async () => {
     const { writer, committed, completed } = setup();
 
@@ -196,6 +310,29 @@ describe("navigation listener", () => {
       "nav-1",
       TAB_ID,
       "https://angular.dev",
+    );
+  });
+
+  test("defers an SPA screenshot while inactive, then flushes it on activation", async () => {
+    let active = false;
+    const { writer, committed, history, activated } = setup({
+      isActiveTab: async () => active,
+    });
+
+    committed({ url: "https://angular.dev/app", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    history({ url: "https://angular.dev/app/settings", tabId: TAB_ID, frameId: 0 });
+    await flush();
+
+    expect(writer.enrichNavigationScreenshot).not.toHaveBeenCalled();
+
+    active = true;
+    activated({ tabId: TAB_ID, windowId: 1 });
+    await flush();
+
+    expect(writer.enrichNavigationScreenshot).toHaveBeenCalledWith(
+      "nav-2",
+      TAB_ID,
+      "https://angular.dev/app/settings",
     );
   });
 
@@ -294,5 +431,35 @@ describe("navigation listener", () => {
     await flush();
 
     expect(writer.abandonNavigationScreenshot).toHaveBeenCalledWith("nav-1");
+  });
+
+  test("prunes seen documents when the tab is removed", async () => {
+    const { writer, committed, removed } = setup();
+
+    committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(1);
+
+    removed(TAB_ID);
+    await flush();
+
+    committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(2);
+  });
+
+  test("clears document dedupe for a new recording", async () => {
+    const { writer, committed, clearDedupe } = setup();
+
+    committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    clearDedupe();
+
+    committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(2);
   });
 });

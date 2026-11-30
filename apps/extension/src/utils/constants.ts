@@ -9,6 +9,7 @@ export const THUMBNAIL_QUALITY = 0.5;
 export const THUMBNAIL_WIDTH = 20;
 export const TYPING_DEBOUNCE_MS = 500;
 export const NAVIGATION_SCREENSHOT_CAP_MS = 5000;
+export const CLIENT_REDIRECT_WINDOW_MS = 1000;
 export const RECORDING_PENDING_START_TTL_MS = 5 * 60 * 1000;
 export const STORAGE_KEY_SETTINGS = "cliqrelay.extension-settings";
 export const STORAGE_KEY_RECORDING_STATUS = "cliqrelay.recording-status";
