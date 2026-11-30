@@ -18,16 +18,9 @@ const loadSessionSteps = async (sessionId: string | undefined): Promise<SessionS
   }
 
   const steps = await outboxRepository.listSteps(sessionId);
-  const blobIds = steps.flatMap((step) => {
-    const ids: string[] = [];
-    if (step.screenshotBlobId !== undefined) {
-      ids.push(step.screenshotBlobId);
-    }
-    if (step.thumbnailBlobId !== undefined) {
-      ids.push(step.thumbnailBlobId);
-    }
-    return ids;
-  });
+  const blobIds = steps.flatMap((step) =>
+    step.screenshotBlobId !== undefined ? [step.screenshotBlobId] : [],
+  );
 
   if (blobIds.length === 0) {
     return { steps, blobs: emptyBlobs };
@@ -58,7 +51,6 @@ export const useSessionSteps = (sessionId: string | undefined): SessionStepsResu
   const progress = steps.flatMap((step) => {
     const progress = toStepJobProgress(step, {
       screenshotUrl: step.screenshotBlobId !== undefined ? urls[step.screenshotBlobId] : undefined,
-      thumbnail: step.thumbnailBlobId !== undefined ? urls[step.thumbnailBlobId] : undefined,
     });
 
     return progress ? [progress] : [];

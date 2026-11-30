@@ -1,13 +1,13 @@
 import { useState } from "react";
 
-import { CameraIcon, ImageIcon } from "lucide-react";
+import { ImageIcon } from "lucide-react";
 
 import { StepOverlay } from "./StepOverlay";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export function ScreenshotDisplay({
   screenshotUrl,
-  thumbnail,
   minHeightClassName,
   clickX,
   clickY,
@@ -15,7 +15,6 @@ export function ScreenshotDisplay({
   viewportHeight,
 }: {
   screenshotUrl: string;
-  thumbnail?: string;
   minHeightClassName?: string;
   clickX?: number;
   clickY?: number;
@@ -56,19 +55,10 @@ export function ScreenshotDisplay({
         style={{ aspectRatio: containerAspectRatio }}
       >
         {!loaded && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <CameraIcon className="size-5 text-muted-foreground/25" />
-          </div>
-        )}
-        {thumbnail && (
-          <img
-            src={thumbnail}
-            alt=""
-            aria-hidden
-            className={cn(
-              "absolute inset-0 h-full w-full object-contain transition-opacity duration-300",
-              loaded ? "opacity-0" : "animate-pulse opacity-100",
-            )}
+          <Skeleton
+            role="status"
+            aria-label="Screenshot loading"
+            className="absolute inset-0 h-full w-full rounded-lg"
           />
         )}
         <img
@@ -102,19 +92,10 @@ export function ScreenshotDisplay({
       )}
     >
       {!loaded && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <CameraIcon className="size-5 text-muted-foreground/25" />
-        </div>
-      )}
-      {thumbnail && (
-        <img
-          src={thumbnail}
-          alt=""
-          aria-hidden
-          className={cn(
-            "absolute inset-0 h-full w-full object-contain transition-opacity duration-300",
-            loaded ? "hidden" : "block animate-pulse",
-          )}
+        <Skeleton
+          role="status"
+          aria-label="Screenshot loading"
+          className="absolute inset-0 h-full w-full rounded-lg"
         />
       )}
       <img
