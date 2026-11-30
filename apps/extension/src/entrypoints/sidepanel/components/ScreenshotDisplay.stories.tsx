@@ -53,3 +53,20 @@ export const BrokenSource: Story = {
     await expect(fallback).toBeVisible();
   },
 };
+
+export const WideViewportKeepsMinimumHeight: Story = {
+  args: {
+    viewportWidth: 5120,
+    viewportHeight: 1080,
+    thumbnail: undefined,
+    minHeightClassName: "min-h-32",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screenshot = canvas.getByAltText("Screenshot");
+    const container = screenshot.parentElement;
+
+    await expect(container).toHaveClass("min-h-32");
+    await expect(container?.getBoundingClientRect().height).toBeGreaterThanOrEqual(128);
+  },
+};

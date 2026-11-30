@@ -7,6 +7,7 @@ import { StepActionBadge } from "./StepActionBadge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { getStepActionText } from "@/utils/action-text";
 
 type Props = {
@@ -17,6 +18,7 @@ type Props = {
   screenshotUrl?: string | null;
   thumbnail?: string | null;
   screenshotPending?: boolean;
+  screenshotMinHeightClassName?: string;
   targetElement?: Record<string, unknown> | null;
   trailing?: ReactNode;
 };
@@ -29,6 +31,7 @@ export function StepCard({
   screenshotUrl,
   thumbnail,
   screenshotPending = false,
+  screenshotMinHeightClassName,
   targetElement,
   trailing,
 }: Props) {
@@ -74,7 +77,10 @@ export function StepCard({
             <div
               role="status"
               aria-label="Screenshot pending"
-              className="relative w-full overflow-hidden rounded-lg border bg-muted/20"
+              className={cn(
+                "relative w-full overflow-hidden rounded-lg border bg-muted/20",
+                screenshotMinHeightClassName,
+              )}
               style={{ aspectRatio: screenshotAspectRatio }}
             >
               <Skeleton className="absolute inset-0 h-full w-full rounded-lg" />
@@ -84,6 +90,7 @@ export function StepCard({
             <ScreenshotDisplay
               screenshotUrl={screenshotUrl}
               thumbnail={thumbnail ?? undefined}
+              minHeightClassName={screenshotMinHeightClassName}
               clickX={clickX}
               clickY={clickY}
               viewportWidth={viewportWidth}
