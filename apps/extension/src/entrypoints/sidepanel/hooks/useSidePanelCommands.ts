@@ -27,18 +27,20 @@ const getSettings = async (): Promise<ExtensionSettings | undefined> => {
   return parsed.success ? parsed.data : undefined;
 };
 
-const getMediaStreamId = async (): Promise<string | undefined> => {
+const getMediaStreamId = (): Promise<string | undefined> => {
   const tabCapture = browser.tabCapture;
   if (!tabCapture || typeof tabCapture.getMediaStreamId !== "function") {
-    return undefined;
+    return Promise.resolve(undefined);
   }
 
   try {
-    const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
-    return await tabCapture.getMediaStreamId(tab?.id !== undefined ? { targetTabId: tab.id } : {});
+    return tabCapture.getMediaStreamId({}).catch((error: unknown) => {
+      console.warn("[sidepanel] Failed to create a tab stream id:", error);
+      return undefined;
+    });
   } catch (error) {
     console.warn("[sidepanel] Failed to create a tab stream id:", error);
-    return undefined;
+    return Promise.resolve(undefined);
   }
 };
 

@@ -185,13 +185,25 @@ describe("outbox writer", () => {
       expect(frameSource.captureNavigation).not.toHaveBeenCalled();
     });
 
-    test("attaches an interaction frame for input change events", async () => {
+    test("captures input change events through the navigation source", async () => {
       const { writer, frameSource } = setup();
 
       await writer.writeCapture(createMessage({ action: "input" }), { tabId: TAB_ID });
 
-      expect(frameSource.captureInteraction).toHaveBeenCalledWith(TAB_ID, NOW, undefined);
+      expect(frameSource.captureNavigation).toHaveBeenCalledWith(TAB_ID, "https://angular.dev");
+      expect(frameSource.captureInteraction).not.toHaveBeenCalled();
+    });
+
+    test("prefers a prefetched stream frame for input change events", async () => {
+      const { writer, frameSource } = setup();
+
+      await writer.writeCapture(createMessage({ action: "input" }), {
+        tabId: TAB_ID,
+        frame: Promise.resolve(pendingFrame),
+      });
+
       expect(frameSource.captureNavigation).not.toHaveBeenCalled();
+      expect(frameSource.captureInteraction).not.toHaveBeenCalled();
     });
 
     test("marks only the interaction row unavailable when no frame is available", async () => {

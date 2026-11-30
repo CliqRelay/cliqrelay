@@ -78,6 +78,7 @@ export default defineBackground(() => {
     offscreen: "offscreen" in browser ? browser.offscreen : undefined,
     sendMessage: (message) => browser.runtime.sendMessage(message),
   });
+  void offscreenStream.rehydrate();
   const streamFrameSource = createStreamFrameSource({
     sendMessage: (message) => browser.runtime.sendMessage(message),
     isActive: offscreenStream.isActive,

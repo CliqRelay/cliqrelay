@@ -72,6 +72,20 @@ export const createOffscreenStream = ({
     }
   };
 
+  const rehydrate = async (): Promise<void> => {
+    if (!offscreen) {
+      active = false;
+      return;
+    }
+
+    try {
+      active = await offscreen.hasDocument();
+    } catch (error) {
+      active = false;
+      log("[background] Failed to inspect the offscreen document:", error);
+    }
+  };
+
   const start = async (streamId: string): Promise<boolean> => {
     if (!offscreen) {
       return false;
@@ -104,6 +118,7 @@ export const createOffscreenStream = ({
   return {
     start,
     stop,
+    rehydrate,
     isActive: () => active,
   };
 };

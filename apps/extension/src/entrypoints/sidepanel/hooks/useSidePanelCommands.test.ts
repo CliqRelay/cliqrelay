@@ -3,14 +3,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   getMediaStreamId: vi.fn(),
-  queryTabs: vi.fn(),
 }));
 
 vi.mock("wxt/browser", () => ({
   browser: {
     runtime: { sendMessage: mocks.sendMessage },
     tabCapture: { getMediaStreamId: mocks.getMediaStreamId },
-    tabs: { query: mocks.queryTabs },
   },
 }));
 
@@ -23,8 +21,6 @@ describe("sidePanelCommands", () => {
     mocks.sendMessage.mockResolvedValue(undefined);
     mocks.getMediaStreamId.mockReset();
     mocks.getMediaStreamId.mockResolvedValue(undefined);
-    mocks.queryTabs.mockReset();
-    mocks.queryTabs.mockResolvedValue([{ id: 7 }]);
   });
 
   afterEach(() => {
@@ -53,12 +49,18 @@ describe("sidePanelCommands", () => {
     await sidePanelCommands.startRecording();
     await sidePanelCommands.resumeRecording();
 
-    expect(mocks.queryTabs).toHaveBeenCalledWith({ active: true, lastFocusedWindow: true });
-    expect(mocks.getMediaStreamId).toHaveBeenCalledWith({ targetTabId: 7 });
+    expect(mocks.getMediaStreamId).toHaveBeenCalledWith({});
     expect(mocks.sendMessage.mock.calls.map(([message]) => message)).toEqual([
       { type: sidePanelCommandType, command: "start_recording", streamId: "stream-1" },
       { type: sidePanelCommandType, command: "resume_recording", streamId: "stream-1" },
     ]);
+  });
+
+  test("requests the stream id synchronously from the click handler", () => {
+    const recording = sidePanelCommands.startRecording();
+
+    expect(mocks.getMediaStreamId).toHaveBeenCalledTimes(1);
+    return recording;
   });
 
   test("falls back to capture when the browser cannot create a stream id", async () => {
