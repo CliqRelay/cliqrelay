@@ -1,8 +1,5 @@
 import type { ProcessedScreenshot } from "@/models";
-import {
-  SCREENSHOT_ENRICHMENT_QUEUE_SIZE,
-  SCREENSHOT_ENRICHMENT_TIMEOUT_MS,
-} from "@/utils/constants";
+import { SCREENSHOT_ENRICHMENT_QUEUE_SIZE } from "@/utils/constants";
 
 export type ScreenshotEnrichmentTask = {
   stepIds: readonly string[];
@@ -14,7 +11,6 @@ type ScreenshotEnrichmentDeps = {
   attachBlobs: (stepIds: readonly string[], blobs: ProcessedScreenshot) => Promise<void>;
   markUnavailable: (stepIds: readonly string[]) => Promise<void>;
   maxSize?: number;
-  timeoutMs?: number;
   log?: (message: string, details?: Record<string, unknown>) => void;
 };
 
@@ -23,20 +19,15 @@ type QueuedTask = {
   resolve: () => void;
 };
 
-/**
- * Enriches screenshot-pending rows one at a time. The timeout starts when a
- * task begins processing, so queue wait never eats a task's budget. A full
- * queue marks the new rows unavailable instead of rejecting.
- */
 export const createScreenshotEnrichmentQueue = ({
   processScreenshot,
   attachBlobs,
   markUnavailable,
   maxSize = SCREENSHOT_ENRICHMENT_QUEUE_SIZE,
-  timeoutMs = SCREENSHOT_ENRICHMENT_TIMEOUT_MS,
   log = console.warn,
 }: ScreenshotEnrichmentDeps) => {
   const pending: QueuedTask[] = [];
+  const slotWaiters: Array<() => void> = [];
   let isRunning = false;
 
   const markMissing = async (stepIds: readonly string[]): Promise<void> => {
@@ -48,35 +39,11 @@ export const createScreenshotEnrichmentQueue = ({
   };
 
   const runTask = async ({ task }: QueuedTask): Promise<void> => {
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    let failed = false;
-    let timedOut = false;
-
-    const work = (async () => {
+    try {
       const blobs = await processScreenshot(task.dataUrl);
       await attachBlobs(task.stepIds, blobs);
-    })().then(
-      () => undefined,
-      () => {
-        failed = true;
-      },
-    );
-
-    const timeout = new Promise<void>((resolve) => {
-      timeoutId = setTimeout(() => {
-        timedOut = true;
-        resolve();
-      }, timeoutMs);
-    });
-
-    await Promise.race([work, timeout]);
-
-    if (timeoutId !== undefined) {
-      clearTimeout(timeoutId);
-    }
-
-    if (failed || timedOut) {
-      log("[background] Screenshot enrichment failed:", { timedOut });
+    } catch (error) {
+      log("[background] Screenshot enrichment failed:", { error });
       await markMissing(task.stepIds);
     }
   };
@@ -95,6 +62,8 @@ export const createScreenshotEnrichmentQueue = ({
           break;
         }
 
+        slotWaiters.shift()?.();
+
         try {
           await runTask(entry);
         } finally {
@@ -111,15 +80,20 @@ export const createScreenshotEnrichmentQueue = ({
       return Promise.resolve();
     }
 
-    if (pending.length >= maxSize) {
-      return markMissing(task.stepIds);
-    }
-
     return new Promise<void>((resolve) => {
-      pending.push({ task, resolve });
-      void drain().catch((error: unknown) => {
-        log("[background] Screenshot enrichment queue failed:", { error });
-      });
+      const enqueueWhenReady = () => {
+        if (pending.length >= maxSize) {
+          slotWaiters.push(enqueueWhenReady);
+          return;
+        }
+
+        pending.push({ task, resolve });
+        void drain().catch((error: unknown) => {
+          log("[background] Screenshot enrichment queue failed:", { error });
+        });
+      };
+
+      enqueueWhenReady();
     });
   };
 

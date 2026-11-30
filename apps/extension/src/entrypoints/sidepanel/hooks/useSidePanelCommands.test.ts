@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ sendMessage: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  sendMessage: vi.fn(),
+  getMediaStreamId: vi.fn(),
+  queryTabs: vi.fn(),
+}));
 
 vi.mock("wxt/browser", () => ({
-  browser: { runtime: { sendMessage: mocks.sendMessage } },
+  browser: {
+    runtime: { sendMessage: mocks.sendMessage },
+    tabCapture: { getMediaStreamId: mocks.getMediaStreamId },
+    tabs: { query: mocks.queryTabs },
+  },
 }));
 
 import { sidePanelCommands } from "./useSidePanelCommands";
@@ -13,6 +21,10 @@ describe("sidePanelCommands", () => {
   beforeEach(() => {
     mocks.sendMessage.mockReset();
     mocks.sendMessage.mockResolvedValue(undefined);
+    mocks.getMediaStreamId.mockReset();
+    mocks.getMediaStreamId.mockResolvedValue(undefined);
+    mocks.queryTabs.mockReset();
+    mocks.queryTabs.mockResolvedValue([{ id: 7 }]);
   });
 
   afterEach(() => {
@@ -33,6 +45,31 @@ describe("sidePanelCommands", () => {
       { type: sidePanelCommandType, command: "stop_recording" },
       { type: sidePanelCommandType, command: "cancel_recording" },
     ]);
+  });
+
+  test("sends a tab stream id with start and resume while the gesture is hot", async () => {
+    mocks.getMediaStreamId.mockResolvedValue("stream-1");
+
+    await sidePanelCommands.startRecording();
+    await sidePanelCommands.resumeRecording();
+
+    expect(mocks.queryTabs).toHaveBeenCalledWith({ active: true, lastFocusedWindow: true });
+    expect(mocks.getMediaStreamId).toHaveBeenCalledWith({ targetTabId: 7 });
+    expect(mocks.sendMessage.mock.calls.map(([message]) => message)).toEqual([
+      { type: sidePanelCommandType, command: "start_recording", streamId: "stream-1" },
+      { type: sidePanelCommandType, command: "resume_recording", streamId: "stream-1" },
+    ]);
+  });
+
+  test("falls back to capture when the browser cannot create a stream id", async () => {
+    mocks.getMediaStreamId.mockRejectedValue(new Error("tab capture unavailable"));
+
+    await sidePanelCommands.startRecording();
+
+    expect(mocks.sendMessage).toHaveBeenCalledWith({
+      type: sidePanelCommandType,
+      command: "start_recording",
+    });
   });
 
   test("sends local-sync commands with their targets", async () => {

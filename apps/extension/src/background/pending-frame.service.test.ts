@@ -66,7 +66,6 @@ const setup = () => {
     getTab,
     storage: store,
     now: () => clock,
-    maxAgeMs: 2000,
     ttlMs: 30_000,
     maxEntries: 8,
     log,
@@ -191,13 +190,30 @@ describe("pending frame service", () => {
     ).resolves.toBeNull();
   });
 
-  test("rejects an expired frame", async () => {
+  test("accepts a frame older than the old interaction age limit", async () => {
     const { service, advance } = setup();
 
-    await service.capture({ tabId: 1, windowId: 2, captureId: "capture-1" });
+    const captured = await service.capture({
+      tabId: 1,
+      windowId: 2,
+      captureId: "capture-1",
+    });
     advance(2001);
 
-    await expect(service.consume("capture-1", { tabId: 1 })).resolves.toBeNull();
+    await expect(service.consume("capture-1", { tabId: 1 })).resolves.toEqual(captured);
+  });
+
+  test("matches the expected URL ignoring the hash", async () => {
+    const { service } = setup();
+
+    await service.capture({ tabId: 1, windowId: 2, captureId: "capture-1" });
+
+    await expect(
+      service.consume("capture-1", {
+        tabId: 1,
+        expectedUrl: "https://angular.dev/#setup",
+      }),
+    ).resolves.toMatchObject({ url: "https://angular.dev" });
   });
 
   test("returns null and classifies a quota failure", async () => {

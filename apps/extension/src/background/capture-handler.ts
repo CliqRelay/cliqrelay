@@ -1,15 +1,8 @@
 import type { Browser } from "wxt/browser";
 
 import type { PrefetchedFrame } from "./capture-prefetch";
-import type {
-  CaptureBridgeMessage,
-  PendingFrame,
-  PendingFrameService,
-  RecordingLifecycleStore,
-  RecordingStateMachine,
-} from "@/models";
+import type { PendingFrameService, RecordingLifecycleStore, RecordingStateMachine } from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
-import { PENDING_FRAME_WAIT_MS } from "@/utils/constants";
 import { createDroppedCaptureReporter } from "@/utils/diagnostics";
 import { isCaptureBridgeMessage, isPrimeScreenshotMessage } from "@/utils/message";
 
@@ -17,25 +10,10 @@ type CaptureHandlerDeps = {
   writer: OutboxWriter;
   recording: RecordingStateMachine;
   lifecycleStore: Pick<RecordingLifecycleStore, "get">;
-  pendingFrame: Pick<PendingFrameService, "consume" | "discard">;
+  pendingFrame: Pick<PendingFrameService, "discard">;
   isPinnedTabActive: (tabId: number) => Promise<boolean>;
-  waitForFrameMs?: number;
+  isStreamActive?: () => boolean;
   onStateChanged?: () => void | Promise<void>;
-};
-
-const withTimeout = async <T>(promise: Promise<T>, fallback: T, timeoutMs: number): Promise<T> => {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<T>((resolve) => {
-    timeoutId = setTimeout(() => resolve(fallback), timeoutMs);
-  });
-
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    if (timeoutId !== undefined) {
-      clearTimeout(timeoutId);
-    }
-  }
 };
 
 export const createCaptureHandler = ({
@@ -44,7 +22,7 @@ export const createCaptureHandler = ({
   lifecycleStore,
   pendingFrame,
   isPinnedTabActive,
-  waitForFrameMs = PENDING_FRAME_WAIT_MS,
+  isStreamActive = () => false,
   onStateChanged,
 }: CaptureHandlerDeps) => {
   const reportDroppedCapture = createDroppedCaptureReporter();
@@ -76,6 +54,10 @@ export const createCaptureHandler = ({
       return false;
     }
 
+    if (isStreamActive()) {
+      return true;
+    }
+
     if (!(await shouldKeepPrime(sender.tab?.id))) {
       await pendingFrame.discard(message.captureId);
       return true;
@@ -86,35 +68,6 @@ export const createCaptureHandler = ({
     }
 
     return true;
-  };
-
-  const resolveInteractionFrame = async (
-    message: CaptureBridgeMessage,
-    tabId: number,
-    prefetched: PrefetchedFrame | null,
-  ): Promise<PendingFrame | null> => {
-    const { captureId, url } = message.payload;
-
-    if (captureId !== undefined) {
-      return withTimeout(
-        pendingFrame.consume(captureId, { tabId, expectedUrl: url }),
-        null,
-        waitForFrameMs,
-      );
-    }
-
-    if (!prefetched) {
-      return null;
-    }
-
-    const frame = await withTimeout(prefetched.frame, null, waitForFrameMs);
-    await pendingFrame.discard(prefetched.captureId);
-
-    if (!frame || frame.url !== url) {
-      return null;
-    }
-
-    return frame;
   };
 
   const handleCapture = async (
@@ -155,9 +108,10 @@ export const createCaptureHandler = ({
     const isTyping = message.payload.action === "input" && message.payload.typedText != null;
     const write = isTyping
       ? writer.writeTyping(message)
-      : resolveInteractionFrame(message, tabId, prefetched).then((frame) =>
-          writer.writeCapture(message, frame),
-        );
+      : writer.writeCapture(message, {
+          tabId,
+          ...(prefetched ? { frame: prefetched.frame } : {}),
+        });
 
     try {
       await write;

@@ -122,22 +122,19 @@ describe("frame source", () => {
     return { source, captureScreenshot, wait };
   };
 
-  test("returns the already resolved interaction frame", async () => {
+  test("captures the visible tab for an interaction fallback", async () => {
     const { source, captureScreenshot } = createSource();
-    const frame = {
-      dataUrl: "data:image/jpeg;base64,interaction",
-      capturedAt: 1000,
-      url: "https://angular.dev",
-    };
+    const frame = await source.captureInteraction(1, new Date().toISOString());
 
-    await expect(source.captureInteraction(frame)).resolves.toBe(frame);
-    expect(captureScreenshot).not.toHaveBeenCalled();
+    expect(frame?.dataUrl).toBe("data:image/png;base64,abc123");
+    expect(captureScreenshot).toHaveBeenCalledWith(1);
   });
 
-  test("passes a missing interaction frame through as null", async () => {
-    const { source } = createSource();
+  test("returns null when the interaction fallback cannot capture", async () => {
+    const captureScreenshot = vi.fn<CaptureScreenshot>().mockResolvedValue(null);
+    const { source } = createSource(captureScreenshot);
 
-    await expect(source.captureInteraction(null)).resolves.toBeNull();
+    await expect(source.captureInteraction(1, new Date().toISOString())).resolves.toBeNull();
   });
 
   test("captures the destination page with the highlight hidden", async () => {
