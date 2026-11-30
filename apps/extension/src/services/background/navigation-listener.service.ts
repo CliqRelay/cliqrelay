@@ -30,6 +30,7 @@ type CommitDetails = {
   frameId: number;
   url: string;
   documentId?: string;
+  transitionType?: string;
   transitionQualifiers?: string[];
 };
 
@@ -44,6 +45,7 @@ type HistoryDetails = {
   tabId: number;
   frameId: number;
   url: string;
+  transitionType?: string;
 };
 
 type PendingNavigation = {
@@ -59,6 +61,8 @@ const MAX_SEEN_DOCUMENTS_PER_TAB = 100;
 const isRedirectQualifier = (qualifiers: readonly string[] | undefined): boolean =>
   qualifiers?.includes("client_redirect") === true ||
   qualifiers?.includes("server_redirect") === true;
+
+const isLinkTransition = (transitionType: string | undefined): boolean => transitionType === "link";
 
 export type NavigationListener = ReturnType<typeof createNavigationListener>;
 
@@ -79,6 +83,7 @@ export const createNavigationListener = (
   const pendingByTab = new Map<number, PendingNavigation>();
   const lastUrlByTab = new Map<number, string>();
   const seenDocumentsByTab = new Map<number, Set<string>>();
+  const suppressedLinkByTab = new Map<number, number>();
 
   const notifyStateChanged = () => {
     void Promise.resolve(onStateChanged?.()).catch((error: unknown) => {
@@ -118,6 +123,7 @@ export const createNavigationListener = (
   const forgetTab = (tabId: number) => {
     lastUrlByTab.delete(tabId);
     seenDocumentsByTab.delete(tabId);
+    suppressedLinkByTab.delete(tabId);
   };
 
   const abandonPending = async (tabId: number) => {
@@ -227,6 +233,26 @@ export const createNavigationListener = (
 
     const existing = pendingByTab.get(details.tabId);
     const committedAt = now();
+    const suppressedAt = suppressedLinkByTab.get(details.tabId);
+    const suppressedLink =
+      isLinkTransition(details.transitionType) ||
+      (isRedirectQualifier(details.transitionQualifiers) &&
+        suppressedAt !== undefined &&
+        committedAt - suppressedAt <= redirectWindowMs);
+
+    if (suppressedLink) {
+      suppressedLinkByTab.set(details.tabId, committedAt);
+      lastUrlByTab.set(details.tabId, details.url);
+      if (details.documentId !== undefined) {
+        markDocumentSeen(details.tabId, details.documentId);
+      }
+      await abandonPending(details.tabId);
+      return;
+    }
+
+    if (suppressedAt !== undefined) {
+      suppressedLinkByTab.delete(details.tabId);
+    }
 
     if (
       existing &&
@@ -271,6 +297,12 @@ export const createNavigationListener = (
       return;
     }
     if (!isCapturableUrl(details.url)) {
+      return;
+    }
+
+    if (isLinkTransition(details.transitionType)) {
+      lastUrlByTab.set(details.tabId, details.url);
+      await abandonPending(details.tabId);
       return;
     }
 
@@ -399,6 +431,7 @@ export const createNavigationListener = (
   const clearDedupe = () => {
     lastUrlByTab.clear();
     seenDocumentsByTab.clear();
+    suppressedLinkByTab.clear();
   };
 
   const clearPending = () => {
@@ -424,6 +457,7 @@ export const createNavigationListener = (
         browser.tabs.onActivated.removeListener(onActivated);
         browser.tabs.onRemoved.removeListener(onRemoved);
         clearPending();
+        suppressedLinkByTab.clear();
       },
       clearDedupe,
       clearPendingActivations: clearPending,
