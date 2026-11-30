@@ -1,173 +1,280 @@
 import { browser } from "wxt/browser";
 
-import type { RecordingStateMachine } from "@/models";
-import { isCapturableUrl } from "@/models";
+import { isTabActiveInWindow } from "./tab-activity.service";
+import type { OutboxLifecycle, RecordingStateMachine } from "@/models";
+import { isCapturableUrl, isSamePageUrl } from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
-import { NAVIGATION_DEDUPE_MS, NAVIGATION_TIMEOUT_MS } from "@/utils/constants";
+import { NAVIGATION_SCREENSHOT_CAP_MS } from "@/utils/constants";
+
+type NavigationWriter = Pick<
+  OutboxWriter,
+  "writeNavigation" | "enrichNavigationScreenshot" | "abandonNavigationScreenshot"
+>;
+
+type NavigationListenerDeps = {
+  getLifecycle: () => Promise<OutboxLifecycle>;
+  isActiveTab?: (tabId: number) => Promise<boolean>;
+  ready?: Promise<unknown>;
+  now?: () => number;
+  navigationCapMs?: number;
+  onStateChanged?: () => void | Promise<void>;
+  log?: (message: string, details?: Record<string, unknown>) => void;
+};
+
+type CommitDetails = {
+  tabId: number;
+  frameId: number;
+  url: string;
+  documentId?: string;
+};
+
+type CompletedDetails = {
+  tabId: number;
+  frameId: number;
+  url: string;
+  documentId?: string;
+};
+
+type PendingNavigation = {
+  stepId: string;
+  url: string;
+  documentId?: string;
+  timeoutId?: ReturnType<typeof setTimeout>;
+};
 
 export type NavigationListener = ReturnType<typeof createNavigationListener>;
 
 export const createNavigationListener = (
   recording: RecordingStateMachine,
-  writer: Pick<OutboxWriter, "writeNavigation">,
+  writer: NavigationWriter,
+  {
+    getLifecycle,
+    isActiveTab = isTabActiveInWindow,
+    ready = Promise.resolve(),
+    now = Date.now,
+    navigationCapMs = NAVIGATION_SCREENSHOT_CAP_MS,
+    onStateChanged,
+    log = console.warn,
+  }: NavigationListenerDeps,
 ) => {
-  const dedupeMap = new Map<number, { url: string; time: number }>();
-  const pendingActivations = new Map<
-    number,
-    { capturedAt: string; timeoutId: ReturnType<typeof setTimeout> }
-  >();
-  const tabOrigins = new Map<number, string>();
+  const pendingByTab = new Map<number, PendingNavigation>();
+
+  const notifyStateChanged = () => {
+    void Promise.resolve(onStateChanged?.()).catch((error: unknown) => {
+      log("[navigation-listener] State change handler failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  };
 
   const isRecording = () => recording.getSnapshot().status === "recording";
 
-  const getOrigin = (url: string): string | null => {
-    try {
-      return new URL(url).origin;
-    } catch {
-      return null;
-    }
-  };
-
-  const isDeduped = (tabId: number, url: string): boolean => {
-    const entry = dedupeMap.get(tabId);
-    if (!entry) return false;
-    return Date.now() - entry.time < NAVIGATION_DEDUPE_MS && url === entry.url;
-  };
-
-  const updateDedupe = (tabId: number, url: string) => {
-    dedupeMap.set(tabId, { url, time: Date.now() });
-  };
-
-  const processNavigation = async (tabId: number, url: string, capturedAt: string) => {
+  const isPinnedTab = async (tabId: number): Promise<boolean> => {
     if (!isRecording()) {
-      return;
-    }
-    if (isDeduped(tabId, url)) {
-      return;
-    }
-    updateDedupe(tabId, url);
-
-    try {
-      await writer.writeNavigation({ url, capturedAt, tabId });
-    } catch (error) {
-      console.warn("[navigation-listener] Failed to write navigation:", error);
-    }
-  };
-
-  const clearPendingActivation = (tabId: number) => {
-    const pending = pendingActivations.get(tabId);
-    if (pending) {
-      clearTimeout(pending.timeoutId);
-      pendingActivations.delete(tabId);
-    }
-  };
-
-  const clearPendingActivations = () => {
-    for (const [tabId] of pendingActivations) {
-      clearPendingActivation(tabId);
-    }
-  };
-
-  const isActiveTab = async (tabId: number): Promise<boolean> => {
-    try {
-      const tab = await browser.tabs.get(tabId);
-      if (!tab.windowId) return false;
-      const tabs = await browser.tabs.query({
-        active: true,
-        windowId: tab.windowId,
-      });
-      return tabs.some((t) => t.id === tabId);
-    } catch {
       return false;
     }
+    const lifecycle = await getLifecycle();
+    return lifecycle.status === "recording" && lifecycle.tabId === tabId;
   };
 
-  const onCompleted = (details: { url: string; tabId: number; frameId: number }) => {
-    if (details.frameId !== 0) return;
+  const abandonPending = async (tabId: number) => {
+    const pending = pendingByTab.get(tabId);
+    if (!pending) {
+      return;
+    }
+
+    if (pending.timeoutId !== undefined) {
+      clearTimeout(pending.timeoutId);
+    }
+    pendingByTab.delete(tabId);
+
+    try {
+      await writer.abandonNavigationScreenshot(pending.stepId);
+    } catch (error) {
+      log("[navigation-listener] Failed to mark a navigation screenshot unavailable", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      notifyStateChanged();
+    }
+  };
+
+  const scheduleCap = (tabId: number, pending: PendingNavigation) => {
+    pending.timeoutId = setTimeout(() => {
+      if (pendingByTab.get(tabId) !== pending) {
+        return;
+      }
+      void abandonPending(tabId);
+    }, navigationCapMs);
+  };
+
+  const flushPending = async (tabId: number) => {
+    const pending = pendingByTab.get(tabId);
+    if (!pending) {
+      return;
+    }
+
+    if (!(await isActiveTab(tabId))) {
+      return;
+    }
+
+    if (pendingByTab.get(tabId) !== pending) {
+      return;
+    }
+
+    if (pending.timeoutId !== undefined) {
+      clearTimeout(pending.timeoutId);
+    }
+    pendingByTab.delete(tabId);
+
+    try {
+      await writer.enrichNavigationScreenshot(pending.stepId, tabId, pending.url);
+    } catch (error) {
+      log("[navigation-listener] Failed to capture a navigation screenshot", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      notifyStateChanged();
+    }
+  };
+
+  const processCommit = async (details: CommitDetails) => {
+    await ready;
+
+    if (!(await isPinnedTab(details.tabId))) {
+      return;
+    }
+    if (!isCapturableUrl(details.url)) {
+      await abandonPending(details.tabId);
+      return;
+    }
+
+    await abandonPending(details.tabId);
+
+    let step: { id: string } | null;
+    try {
+      step = await writer.writeNavigation({
+        url: details.url,
+        capturedAt: new Date(now()).toISOString(),
+      });
+    } catch (error) {
+      log("[navigation-listener] Failed to write navigation", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
+    if (!step) {
+      return;
+    }
+
+    const pending: PendingNavigation = {
+      stepId: step.id,
+      url: details.url,
+      ...(details.documentId !== undefined ? { documentId: details.documentId } : {}),
+    };
+    pendingByTab.set(details.tabId, pending);
+    scheduleCap(details.tabId, pending);
+  };
+
+  let commitChain: Promise<void> = Promise.resolve();
+
+  const onCommitted = (details: CommitDetails) => {
+    if (details.frameId !== 0) {
+      return;
+    }
+
+    commitChain = commitChain
+      .then(() => processCommit(details))
+      .catch((error: unknown) => {
+        log("[navigation-listener] Navigation commit handler failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+  };
+
+  const onCompleted = (details: CompletedDetails) => {
+    if (details.frameId !== 0) {
+      return;
+    }
+
     void (async () => {
-      const active = await isActiveTab(details.tabId);
-      if (!active) return;
+      await ready;
 
-      const pending = pendingActivations.get(details.tabId);
-      if (pending) {
-        clearTimeout(pending.timeoutId);
-        pendingActivations.delete(details.tabId);
-        void processNavigation(details.tabId, details.url, pending.capturedAt);
+      if (!(await isPinnedTab(details.tabId))) {
         return;
       }
 
-      const newOrigin = getOrigin(details.url);
-      const previousOrigin = tabOrigins.get(details.tabId);
-      tabOrigins.set(details.tabId, newOrigin ?? "");
+      await commitChain;
 
-      if (newOrigin && previousOrigin && newOrigin === previousOrigin) {
+      const pending = pendingByTab.get(details.tabId);
+      if (!pending) {
+        return;
+      }
+      if (pending.documentId && details.documentId && pending.documentId !== details.documentId) {
+        return;
+      }
+      if (!isSamePageUrl(pending.url, details.url)) {
         return;
       }
 
-      void processNavigation(details.tabId, details.url, new Date().toISOString());
+      await flushPending(details.tabId);
     })();
   };
 
-  const onActivated = async (activeInfo: { tabId: number; windowId: number }) => {
-    if (!isRecording()) return;
-    try {
-      const tab = await browser.tabs.get(activeInfo.tabId);
-      if (tab.status === "complete") {
-        if (!tab.url || !isCapturableUrl(tab.url)) return;
-        void processNavigation(activeInfo.tabId, tab.url, new Date().toISOString());
-      } else {
-        const capturedAt = new Date().toISOString();
-        const timeoutId = setTimeout(async () => {
-          try {
-            const currentTab = await browser.tabs.get(activeInfo.tabId);
-            if (currentTab.url && isCapturableUrl(currentTab.url)) {
-              void processNavigation(activeInfo.tabId, currentTab.url, capturedAt);
-            }
-          } catch {
-            // Tab may have been closed
-          }
-          pendingActivations.delete(activeInfo.tabId);
-        }, NAVIGATION_TIMEOUT_MS);
-        pendingActivations.set(activeInfo.tabId, { capturedAt, timeoutId });
+  const onActivated = (activeInfo: { tabId: number }) => {
+    void (async () => {
+      await ready;
+
+      if (!(await isPinnedTab(activeInfo.tabId))) {
+        return;
       }
-    } catch {
-      // Tab may have been closed
-    }
+
+      await flushPending(activeInfo.tabId);
+    })();
   };
 
-  const onErrorOccurred = (details: { tabId: number; frameId: number; error: string }) => {
-    if (details.frameId !== 0) return;
-    clearPendingActivation(details.tabId);
+  const onErrorOccurred = (details: { tabId: number; frameId: number }) => {
+    if (details.frameId !== 0) {
+      return;
+    }
+
+    void (async () => {
+      await ready;
+      await commitChain;
+      await abandonPending(details.tabId);
+    })();
   };
 
   const onRemoved = (tabId: number) => {
-    clearPendingActivation(tabId);
-    tabOrigins.delete(tabId);
+    void abandonPending(tabId);
+  };
+
+  const clearPending = () => {
+    for (const tabId of pendingByTab.keys()) {
+      void abandonPending(tabId);
+    }
   };
 
   const start = () => {
+    browser.webNavigation.onCommitted.addListener(onCommitted);
     browser.webNavigation.onCompleted.addListener(onCompleted);
-    browser.tabs.onActivated.addListener(onActivated);
     browser.webNavigation.onErrorOccurred.addListener(onErrorOccurred);
+    browser.tabs.onActivated.addListener(onActivated);
     browser.tabs.onRemoved.addListener(onRemoved);
 
     return {
       stop: () => {
+        browser.webNavigation.onCommitted.removeListener(onCommitted);
         browser.webNavigation.onCompleted.removeListener(onCompleted);
-        browser.tabs.onActivated.removeListener(onActivated);
         browser.webNavigation.onErrorOccurred.removeListener(onErrorOccurred);
+        browser.tabs.onActivated.removeListener(onActivated);
         browser.tabs.onRemoved.removeListener(onRemoved);
-        clearPendingActivations();
+        clearPending();
       },
-      clearDedupe: () => {
-        dedupeMap.clear();
-        tabOrigins.clear();
-      },
-      clearPendingActivations: () => {
-        clearPendingActivations();
-      },
+      clearPendingActivations: clearPending,
     };
   };
 
-  return { start };
+  return { start, flushPending };
 };

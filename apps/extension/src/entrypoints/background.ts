@@ -115,6 +115,24 @@ export default defineBackground(() => {
     screenshotBuffer: screenshotFrameBuffer,
   });
 
+  const runBoot = createOutboxBoot({
+    repository: outboxRepository,
+    scheduler,
+    drainer,
+    badge,
+    runLegacyCleanup,
+    restoreRecording: () =>
+      restoreRecordingSession({
+        lifecycleStore: recordingLifecycleStore,
+        recording,
+        mirrorStatus: (status) => recordingStatusStore.set(status),
+        hasSession: async (sessionId) => Boolean(await outboxRepository.getSession(sessionId)),
+        getActiveTab,
+      }),
+  });
+  const hydration = runBoot();
+  const bootGate = createBootGate(hydration);
+
   const captureHandler = createCaptureHandler({
     writer: outboxWriter,
     recording,
@@ -124,11 +142,16 @@ export default defineBackground(() => {
     onStateChanged: () => drainer.kick(),
   });
 
-  const navigationListener = createNavigationListener(recording, outboxWriter);
+  const navigationListener = createNavigationListener(recording, outboxWriter, {
+    getLifecycle: () => recordingLifecycleStore.get(),
+    isActiveTab: (tabId) => isTabActiveInWindow(tabId),
+    ready: bootGate.ready,
+    onStateChanged: () => drainer.kick(),
+  });
 
-  const { clearDedupe, clearPendingActivations } = navigationListener.start();
-  sessionManager.setClearDedupe(clearDedupe);
+  const { clearPendingActivations } = navigationListener.start();
   sessionManager.setClearPendingActivations(clearPendingActivations);
+  sessionManager.setFlushPendingNavigation((tabId) => navigationListener.flushPending(tabId));
 
   browser.runtime.onMessage.addListener(async (message: unknown, sender, sendResponse) => {
     if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.GET_CSRF_TOKEN)) {
@@ -200,24 +223,6 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onMessageExternal.addListener(handleOnMessageExternalEvents);
-
-  const runBoot = createOutboxBoot({
-    repository: outboxRepository,
-    scheduler,
-    drainer,
-    badge,
-    runLegacyCleanup,
-    restoreRecording: () =>
-      restoreRecordingSession({
-        lifecycleStore: recordingLifecycleStore,
-        recording,
-        mirrorStatus: (status) => recordingStatusStore.set(status),
-        hasSession: async (sessionId) => Boolean(await outboxRepository.getSession(sessionId)),
-        getActiveTab,
-      }),
-  });
-  const hydration = runBoot();
-  const bootGate = createBootGate(hydration);
 
   browser.alarms.onAlarm.addListener(
     createOutboxAlarmListener({

@@ -15,7 +15,6 @@ import { processScreenshot as defaultProcessScreenshot } from "@/utils/image";
 type NavigationWriteInput = {
   url: string;
   capturedAt: string;
-  tabId?: number;
 };
 
 type OutboxWriterDeps = {
@@ -232,11 +231,7 @@ export const createOutboxWriter = ({
     return result.step;
   };
 
-  const writeNavigation = ({
-    url,
-    capturedAt,
-    tabId,
-  }: NavigationWriteInput): Promise<LocalStep | null> =>
+  const writeNavigation = ({ url, capturedAt }: NavigationWriteInput): Promise<LocalStep | null> =>
     enqueueRow(async () => {
       const session = await getRecordingSession();
       if (!session) {
@@ -248,24 +243,33 @@ export const createOutboxWriter = ({
         return null;
       }
 
-      const step = await repository.appendStep(navigationStepInput(session, url, capturedAt));
-
-      if (tabId === undefined) {
-        await repository.markScreenshotUnavailable([step.id]);
-        return step;
-      }
-
-      const frame = await screenshotBuffer.captureNavigation(tabId, url);
-      if (!frame) {
-        await repository.markScreenshotUnavailable([step.id]);
-        return step;
-      }
-
-      await enrich([step.id], frame.dataUrl);
-      return step;
+      return repository.appendStep(navigationStepInput(session, url, capturedAt));
     });
 
-  return { writeCapture, writeTyping, writeNavigation };
+  const enrichNavigationScreenshot = async (
+    stepId: string,
+    tabId: number,
+    url: string,
+  ): Promise<void> => {
+    const frame = await screenshotBuffer.captureNavigation(tabId, url);
+    if (!frame) {
+      await repository.markScreenshotUnavailable([stepId]);
+      return;
+    }
+
+    await enrich([stepId], frame.dataUrl);
+  };
+
+  const abandonNavigationScreenshot = (stepId: string): Promise<number> =>
+    repository.markScreenshotUnavailable([stepId]);
+
+  return {
+    writeCapture,
+    writeTyping,
+    writeNavigation,
+    enrichNavigationScreenshot,
+    abandonNavigationScreenshot,
+  };
 };
 
 export type OutboxWriter = ReturnType<typeof createOutboxWriter>;
