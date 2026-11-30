@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { CliqRelayEvents } from "@repo/data-commons";
 
 import { createCaptureHandler } from "./capture-handler";
+import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
 import type { OutboxLifecycle, RecordingStateMachine } from "@/models";
 import { createRecordingStateMachine } from "@/services/recording/recording.service";
 
@@ -34,17 +35,20 @@ const typingMessage = {
 type SetupOptions = {
   recording?: RecordingStateMachine;
   lifecycle?: OutboxLifecycle;
+  isPinnedTabActive?: (tabId: number) => Promise<boolean>;
 };
 
 const setup = ({
   recording = createRecordingStateMachine("recording"),
   lifecycle = { status: "recording", isSignedOut: false, sessionId: "session-1", tabId: TAB_ID },
+  isPinnedTabActive = async () => true,
 }: SetupOptions = {}) => {
   const writer = {
     writeCapture: vi.fn().mockResolvedValue(null),
     writeTyping: vi.fn().mockResolvedValue(null),
     writeNavigation: vi.fn().mockResolvedValue(null),
   };
+  const screenshotBuffer = { prime: vi.fn().mockResolvedValue(undefined) };
   const lifecycleStore = { get: vi.fn().mockResolvedValue(lifecycle) };
   const onStateChanged = vi.fn().mockResolvedValue(undefined);
 
@@ -52,10 +56,12 @@ const setup = ({
     writer,
     recording,
     lifecycleStore,
+    screenshotBuffer,
+    isPinnedTabActive,
     onStateChanged,
   });
 
-  return { handleCapture, writer, lifecycleStore, onStateChanged };
+  return { handleCapture, writer, screenshotBuffer, lifecycleStore, onStateChanged };
 };
 
 const sender = (tabId = TAB_ID) => ({ tab: { id: tabId, url: TAB_URL } }) as never;
@@ -159,6 +165,68 @@ describe("capture handler", () => {
 
       expect(lifecycleStore.get).not.toHaveBeenCalled();
       expect(writer.writeCapture).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("prime screenshot", () => {
+    const primeMessage = { type: RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT };
+
+    test("primes the screenshot buffer without writing a step", async () => {
+      const { handleCapture, writer, screenshotBuffer } = setup();
+
+      await expect(handleCapture(primeMessage, sender())).resolves.toBe(true);
+
+      expect(screenshotBuffer.prime).toHaveBeenCalledWith(TAB_ID);
+      expect(writer.writeCapture).not.toHaveBeenCalled();
+      expect(writer.writeTyping).not.toHaveBeenCalled();
+    });
+
+    test("ignores a prime from another tab", async () => {
+      const { handleCapture, screenshotBuffer } = setup();
+
+      await handleCapture(primeMessage, sender(TAB_ID + 1));
+
+      expect(screenshotBuffer.prime).not.toHaveBeenCalled();
+    });
+
+    test("ignores a prime while the pinned tab is not active", async () => {
+      const { handleCapture, screenshotBuffer } = setup({
+        isPinnedTabActive: async () => false,
+      });
+
+      await handleCapture(primeMessage, sender());
+
+      expect(screenshotBuffer.prime).not.toHaveBeenCalled();
+    });
+
+    test("ignores a prime while recording is paused", async () => {
+      const { handleCapture, screenshotBuffer } = setup({
+        recording: createRecordingStateMachine("paused"),
+      });
+
+      await handleCapture(primeMessage, sender());
+
+      expect(screenshotBuffer.prime).not.toHaveBeenCalled();
+    });
+
+    test("ignores a prime when no tab is pinned", async () => {
+      const { handleCapture, screenshotBuffer } = setup({
+        lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
+      });
+
+      await handleCapture(primeMessage, sender());
+
+      expect(screenshotBuffer.prime).not.toHaveBeenCalled();
+    });
+
+    test("does not miss the capture when priming fails", async () => {
+      const { handleCapture, writer, screenshotBuffer } = setup();
+      screenshotBuffer.prime.mockRejectedValue(new Error("quota"));
+
+      await handleCapture(primeMessage, sender());
+      await handleCapture(clickMessage, sender());
+
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, TAB_ID, TAB_URL);
     });
   });
 });

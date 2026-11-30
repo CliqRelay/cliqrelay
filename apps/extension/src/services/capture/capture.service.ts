@@ -2,9 +2,9 @@ import { debounce } from "es-toolkit";
 
 import { CliqRelayEvents } from "@repo/data-commons";
 
-import type { CaptureEventPayload, CaptureService, CaptureSink } from "@/models";
+import type { CaptureEventPayload, CaptureService, CaptureServiceDependencies } from "@/models";
 import { buildKeyCombo } from "@/utils/action-text";
-import { TYPING_DEBOUNCE_MS } from "@/utils/constants";
+import { SCREENSHOT_CAPTURE_INTERVAL_MS, TYPING_DEBOUNCE_MS } from "@/utils/constants";
 import { getCaptureAction, getEventTargetElement, getNavigationAnchor } from "@/utils/dom";
 
 type BufferEntry = { kind: "char"; value: string } | { kind: "special"; label: string };
@@ -95,10 +95,18 @@ export const buildCaptureEventPayload = (
   return payload;
 };
 
-export const createCaptureService = (sink: CaptureSink): CaptureService => {
+const shouldPrimeKeydown = (event: KeyboardEvent): boolean =>
+  event.key === "Enter" || event.ctrlKey || event.altKey || event.metaKey;
+
+export const createCaptureService = ({
+  sink,
+  primeScreenshot,
+  shouldPrime = () => true,
+}: CaptureServiceDependencies): CaptureService => {
   let typingBuffer: BufferEntry[] = [];
   let lastSentText = "";
   let typingSessionId: string | null = null;
+  let lastPrimeAt = 0;
 
   const ensureTypingSession = (): string => {
     typingSessionId ??= crypto.randomUUID();
@@ -122,6 +130,34 @@ export const createCaptureService = (sink: CaptureSink): CaptureService => {
     } catch {
       // sink failure is non-fatal
     }
+  };
+
+  const prime = () => {
+    if (!primeScreenshot || !shouldPrime()) {
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastPrimeAt < SCREENSHOT_CAPTURE_INTERVAL_MS) {
+      return;
+    }
+    lastPrimeAt = now;
+
+    try {
+      const result = primeScreenshot();
+      if (result && typeof result === "object" && "catch" in result) {
+        (result as Promise<void>).catch(() => {});
+      }
+    } catch {
+      // Priming is best-effort.
+    }
+  };
+
+  const handlePointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    prime();
   };
 
   const sendTypingUpdate = (text: string) => {
@@ -185,6 +221,10 @@ export const createCaptureService = (sink: CaptureSink): CaptureService => {
   const handleEvent = (event: Event) => {
     try {
       if (event.type === "keydown" && event instanceof KeyboardEvent) {
+        if (shouldPrimeKeydown(event)) {
+          prime();
+        }
+
         const action = getCaptureAction(event, event.target as Element | null);
         if (!action) return;
 
@@ -267,6 +307,7 @@ export const createCaptureService = (sink: CaptureSink): CaptureService => {
       root.addEventListener("blur", handleEvent, true);
       root.addEventListener("change", handleEvent, true);
       root.addEventListener("keydown", handleEvent, true);
+      root.addEventListener("pointerdown", handlePointerDown, { capture: true, passive: true });
       view.addEventListener("pagehide", finishTypingSession);
       view.addEventListener("popstate", finishTypingSession);
       view.addEventListener("hashchange", finishTypingSession);
@@ -276,6 +317,7 @@ export const createCaptureService = (sink: CaptureSink): CaptureService => {
         root.removeEventListener("blur", handleEvent, true);
         root.removeEventListener("change", handleEvent, true);
         root.removeEventListener("keydown", handleEvent, true);
+        root.removeEventListener("pointerdown", handlePointerDown, true);
         view.removeEventListener("pagehide", finishTypingSession);
         view.removeEventListener("popstate", finishTypingSession);
         view.removeEventListener("hashchange", finishTypingSession);

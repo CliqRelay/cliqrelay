@@ -16,7 +16,7 @@ import { getActiveTeamId } from "@/lib/active-team";
 import { isSessionCookieCleared } from "@/lib/auth-session";
 import type { RecordingStatus } from "@/models";
 import { createNavigationListener } from "@/services/background";
-import { getActiveTab } from "@/services/background/tab-activity.service";
+import { getActiveTab, isTabActiveInWindow } from "@/services/background/tab-activity.service";
 import { runLegacyCleanup } from "@/services/legacy-cleanup.service";
 import { db, outboxRepository } from "@/services/outbox";
 import { createOutboxApi } from "@/services/outbox/outbox-api.service";
@@ -119,6 +119,8 @@ export default defineBackground(() => {
     writer: outboxWriter,
     recording,
     lifecycleStore: recordingLifecycleStore,
+    screenshotBuffer: screenshotFrameBuffer,
+    isPinnedTabActive: (tabId) => isTabActiveInWindow(tabId),
     onStateChanged: () => drainer.kick(),
   });
 

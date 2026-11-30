@@ -4,9 +4,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createCaptureService } from "./capture.service";
 import type { CaptureEventPayload } from "@/models";
 
-const createHarness = () => {
+const createHarness = (
+  options: { primeScreenshot?: () => void; shouldPrime?: () => boolean } = {},
+) => {
   const sink = vi.fn();
-  const service = createCaptureService(sink);
+  const primeScreenshot = vi.fn(options.primeScreenshot);
+  const service = createCaptureService({
+    sink,
+    primeScreenshot,
+    shouldPrime: options.shouldPrime,
+  });
   const stop = service.start(document);
 
   const input = document.createElement("input");
@@ -23,7 +30,7 @@ const createHarness = () => {
     vi.advanceTimersByTime(500);
   };
 
-  return { sink, stop, input, payloads, typingPayloads, type };
+  return { sink, primeScreenshot, stop, input, payloads, typingPayloads, type };
 };
 
 describe("capture service typing session", () => {
@@ -122,5 +129,83 @@ describe("capture service typing session", () => {
     const [first] = typingPayloads();
     expect(first?.typedText).toBe("x");
     expect(first?.typingSessionId).toEqual(expect.any(String));
+  });
+});
+
+describe("capture service screenshot priming", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const pointerDown = (button = 0) =>
+    document.body.dispatchEvent(
+      new MouseEvent("pointerdown", { button, bubbles: true, cancelable: true }),
+    );
+
+  test("primes on a primary pointerdown", () => {
+    const { primeScreenshot } = createHarness();
+
+    pointerDown();
+
+    expect(primeScreenshot).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not prime on a secondary pointerdown", () => {
+    const { primeScreenshot } = createHarness();
+
+    pointerDown(2);
+
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("primes for Enter and modifier keydowns", () => {
+    const { primeScreenshot } = createHarness();
+
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    vi.advanceTimersByTime(600);
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+    );
+
+    expect(primeScreenshot).toHaveBeenCalledTimes(2);
+  });
+
+  test("does not prime on Space or ordinary typing", () => {
+    const { primeScreenshot } = createHarness();
+
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("throttles prime messages", () => {
+    const { primeScreenshot } = createHarness();
+
+    pointerDown();
+    pointerDown();
+    vi.advanceTimersByTime(100);
+    pointerDown();
+
+    expect(primeScreenshot).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(500);
+    pointerDown();
+
+    expect(primeScreenshot).toHaveBeenCalledTimes(2);
+  });
+
+  test("does not prime while not recording", () => {
+    const { primeScreenshot } = createHarness({ shouldPrime: () => false });
+
+    pointerDown();
+
+    expect(primeScreenshot).not.toHaveBeenCalled();
   });
 });

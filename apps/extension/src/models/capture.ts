@@ -55,6 +55,14 @@ export const validateCaptureBridgeMessage = (data: unknown) =>
 
 export type CaptureSink = (message: CaptureBridgeMessage) => void | Promise<void>;
 
+export type PrimeScreenshotSink = () => void | Promise<void>;
+
+export type CaptureServiceDependencies = {
+  sink: CaptureSink;
+  primeScreenshot?: PrimeScreenshotSink;
+  shouldPrime?: () => boolean;
+};
+
 export type CaptureService = {
   start: (root?: Document) => () => void;
 };
