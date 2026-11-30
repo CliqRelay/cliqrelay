@@ -11,6 +11,7 @@ type OnCommitted = (details: {
   tabId: number;
   frameId: number;
   documentId?: string;
+  transitionType?: string;
   transitionQualifiers?: string[];
 }) => void;
 type OnCompleted = (details: {
@@ -19,7 +20,12 @@ type OnCompleted = (details: {
   frameId: number;
   documentId?: string;
 }) => void;
-type OnHistoryStateUpdated = (details: { url: string; tabId: number; frameId: number }) => void;
+type OnHistoryStateUpdated = (details: {
+  url: string;
+  tabId: number;
+  frameId: number;
+  transitionType?: string;
+}) => void;
 type OnErrorOccurred = (details: { tabId: number; frameId: number }) => void;
 type OnActivated = (activeInfo: { tabId: number; windowId: number }) => void;
 type OnRemoved = (tabId: number) => void;
@@ -151,6 +157,111 @@ describe("navigation listener", () => {
       capturedAt: expect.any(String),
     });
     expect(writer.enrichNavigationScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("does not write a navigation step for a link click", async () => {
+    const { writer, committed } = setup();
+
+    committed({
+      url: "https://angular.dev/guide",
+      tabId: TAB_ID,
+      frameId: 0,
+      documentId: "doc-1",
+      transitionType: "link",
+    });
+    await flush();
+
+    expect(writer.writeNavigation).not.toHaveBeenCalled();
+    expect(writer.enrichNavigationScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("does not write for a link SPA history change", async () => {
+    const { writer, committed, history } = setup();
+
+    committed({
+      url: "https://angular.dev/app",
+      tabId: TAB_ID,
+      frameId: 0,
+      documentId: "doc-1",
+      transitionType: "typed",
+    });
+    await flush();
+
+    history({
+      url: "https://angular.dev/app/settings",
+      tabId: TAB_ID,
+      frameId: 0,
+      transitionType: "link",
+    });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(1);
+    expect(writer.abandonNavigationScreenshot).toHaveBeenCalledWith("nav-1");
+  });
+
+  test("still writes a navigation step for a typed commit", async () => {
+    const { writer, committed } = setup();
+
+    committed({
+      url: "https://angular.dev/typed",
+      tabId: TAB_ID,
+      frameId: 0,
+      documentId: "doc-1",
+      transitionType: "typed",
+    });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledWith({
+      url: "https://angular.dev/typed",
+      capturedAt: expect.any(String),
+    });
+  });
+
+  test.each(["client_redirect", "server_redirect"])(
+    "stays suppressed through a %s chain after a link click",
+    async (qualifier) => {
+      let currentTime = 1_000;
+      const { writer, committed } = setup({ now: () => currentTime });
+
+      committed({
+        url: "https://angular.dev/start",
+        tabId: TAB_ID,
+        frameId: 0,
+        documentId: "doc-1",
+        transitionType: "link",
+      });
+      await flush();
+
+      currentTime += 500;
+      committed({
+        url: "https://angular.dev/final",
+        tabId: TAB_ID,
+        frameId: 0,
+        documentId: "doc-2",
+        transitionQualifiers: [qualifier],
+      });
+      await flush();
+
+      expect(writer.writeNavigation).not.toHaveBeenCalled();
+    },
+  );
+
+  test("updates the last URL after a suppressed link navigation", async () => {
+    const { writer, committed, history } = setup();
+
+    committed({
+      url: "https://angular.dev/next",
+      tabId: TAB_ID,
+      frameId: 0,
+      documentId: "doc-1",
+      transitionType: "link",
+    });
+    await flush();
+
+    history({ url: "https://angular.dev/next", tabId: TAB_ID, frameId: 0 });
+    await flush();
+
+    expect(writer.writeNavigation).not.toHaveBeenCalled();
   });
 
   test("ignores commits from other tabs and subframes", async () => {
