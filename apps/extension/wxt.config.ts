@@ -61,9 +61,9 @@ export default defineConfig({
     ];
 
     if (isChrome) {
-      permissions.push("sidePanel");
+      permissions.push("sidePanel", "tabCapture", "offscreen");
     } else if (isFirefox) {
-      permissions.push("webRequest");
+      permissions.push("webRequest", "tabCapture");
     }
 
     // 🔒 Dynamic Content Security Policy Resolution Strategy
@@ -92,8 +92,8 @@ export default defineConfig({
     if (isChrome) {
       return {
         ...baseConfig,
-        // `sidePanel` requires Chrome 114; `storage.session` is older.
-        minimum_chrome_version: "114",
+        // `sidePanel` requires Chrome 114; `getMediaStreamId` in the service worker requires Chrome 116.
+        minimum_chrome_version: "116",
         content_security_policy: {
           ...baseConfig.content_security_policy,
           // Safely attach sandbox properties exclusively for Chrome engines

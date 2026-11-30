@@ -4,9 +4,9 @@ import type {
   FrameSource,
   LocalSession,
   LocalStep,
-  PendingFrame,
   ProcessedScreenshot,
   RecordingLifecycleStore,
+  ScreenshotFrame,
   ScreenshotState,
 } from "@/models";
 import type { OutboxRepository } from "@/services/outbox/outbox.repository";
@@ -19,12 +19,16 @@ type NavigationWriteInput = {
   capturedAt: string;
 };
 
+type WriteCaptureOptions = {
+  tabId: number;
+  frame?: Promise<ScreenshotFrame | null>;
+};
+
 type OutboxWriterDeps = {
   repository: OutboxRepository;
   lifecycleStore: RecordingLifecycleStore;
   frameSource: Pick<FrameSource, "captureInteraction" | "captureNavigation">;
   processScreenshot?: (dataUrl: string) => Promise<ProcessedScreenshot>;
-  enrichmentTimeoutMs?: number;
 };
 
 /**
@@ -40,7 +44,6 @@ export const createOutboxWriter = ({
   lifecycleStore,
   frameSource,
   processScreenshot = defaultProcessScreenshot,
-  enrichmentTimeoutMs,
 }: OutboxWriterDeps) => {
   let rowQueue: Promise<unknown> = Promise.resolve();
 
@@ -64,7 +67,6 @@ export const createOutboxWriter = ({
     markUnavailable: async (stepIds) => {
       await repository.markScreenshotUnavailable(stepIds);
     },
-    ...(enrichmentTimeoutMs !== undefined ? { timeoutMs: enrichmentTimeoutMs } : {}),
   });
 
   const getRecordingSession = async (): Promise<LocalSession | null> => {
@@ -108,9 +110,11 @@ export const createOutboxWriter = ({
 
   const writeCapture = async (
     message: CaptureBridgeMessage,
-    frame: PendingFrame | null,
+    { tabId, frame }: WriteCaptureOptions,
   ): Promise<LocalStep | null> => {
     const payload = message.payload;
+    const captured =
+      frame ?? frameSource.captureInteraction(tabId, payload.capturedAt, payload.captureId);
 
     const rows = await enqueueRow(async () => {
       const session = await getRecordingSession();
@@ -145,14 +149,14 @@ export const createOutboxWriter = ({
       return null;
     }
 
-    const captured = await frameSource.captureInteraction(frame);
+    const result = await captured;
 
-    if (!captured) {
+    if (!result) {
       await repository.markScreenshotUnavailable(rows.stepIds);
       return rows.step;
     }
 
-    await enrich(rows.stepIds, captured.dataUrl);
+    await enrich(rows.stepIds, result.dataUrl);
     return rows.step;
   };
 

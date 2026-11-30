@@ -1,27 +1,48 @@
 import type { Browser } from "wxt/browser";
 
-import type { PendingFrame, PendingFrameService, RecordingStateMachine } from "@/models";
+import type {
+  FrameSource,
+  PendingFrameService,
+  RecordingStateMachine,
+  ScreenshotFrame,
+} from "@/models";
 import { isCaptureBridgeMessage, isPrimeScreenshotMessage } from "@/utils/message";
 
 type CapturePrefetchDeps = {
   recording: Pick<RecordingStateMachine, "getSnapshot">;
   pendingFrame: Pick<PendingFrameService, "capture">;
+  frameSource: Pick<FrameSource, "captureInteraction" | "isStreamActive">;
+  getPinnedTabId?: () => number | undefined;
 };
 
 export type PrefetchedFrame = {
-  captureId: string;
-  frame: Promise<PendingFrame | null>;
+  captureId?: string;
+  frame: Promise<ScreenshotFrame | null>;
 };
 
 export const createCapturePrefetch =
-  ({ recording, pendingFrame }: CapturePrefetchDeps) =>
+  ({
+    recording,
+    pendingFrame,
+    frameSource,
+    getPinnedTabId = () => undefined,
+  }: CapturePrefetchDeps) =>
   (message: unknown, sender: Browser.runtime.MessageSender): PrefetchedFrame | null => {
     const tab = sender.tab;
     if (tab?.id == null || tab.windowId == null) {
       return null;
     }
 
+    const pinnedTabId = getPinnedTabId();
+    if (pinnedTabId !== undefined && pinnedTabId !== tab.id) {
+      return null;
+    }
+
     if (isPrimeScreenshotMessage(message)) {
+      if (frameSource.isStreamActive()) {
+        return null;
+      }
+
       return {
         captureId: message.captureId,
         frame: pendingFrame.capture({
@@ -33,11 +54,7 @@ export const createCapturePrefetch =
       };
     }
 
-    if (
-      recording.getSnapshot().status !== "recording" ||
-      !isCaptureBridgeMessage(message) ||
-      message.payload.captureId !== undefined
-    ) {
+    if (recording.getSnapshot().status !== "recording" || !isCaptureBridgeMessage(message)) {
       return null;
     }
 
@@ -46,15 +63,12 @@ export const createCapturePrefetch =
       return null;
     }
 
-    const captureId = crypto.randomUUID();
     return {
-      captureId,
-      frame: pendingFrame.capture({
-        tabId: tab.id,
-        windowId: tab.windowId,
-        captureId,
-        url: message.payload.url,
-      }),
+      frame: frameSource.captureInteraction(
+        tab.id,
+        message.payload.capturedAt,
+        message.payload.captureId,
+      ),
     };
   };
 

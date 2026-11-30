@@ -33,6 +33,7 @@ export const sidePanelCommandSchema = z.object({
   stepId: z.string().optional(),
   sessionId: z.string().optional(),
   guideId: z.string().optional(),
+  streamId: z.string().min(1).optional(),
 });
 export type SidePanelCommand = z.infer<typeof sidePanelCommandSchema>;
 

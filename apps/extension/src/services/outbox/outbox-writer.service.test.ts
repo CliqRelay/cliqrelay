@@ -94,11 +94,12 @@ const setup = (status: "idle" | "recording" | "paused" | "stopped" = "recording"
   } as unknown as OutboxRepository;
 
   const frameSource = {
-    captureInteraction: vi.fn().mockImplementation(async (frame: PendingFrame | null) => frame),
+    captureInteraction: vi.fn().mockResolvedValue(pendingFrame),
     captureNavigation: vi.fn().mockResolvedValue({
       dataUrl: "data:image/png;base64,nav123",
       capturedAt: Date.now(),
     }),
+    isStreamActive: vi.fn().mockReturnValue(false),
   };
 
   const processScreenshot = vi.fn().mockResolvedValue(blobs);
@@ -131,7 +132,7 @@ describe("outbox writer", () => {
 
       const write = writer.writeCapture(
         createMessage({ targetElement: { tagName: "BUTTON", innerText: "Sign in" } }),
-        pendingFrame,
+        { tabId: TAB_ID, frame: Promise.resolve(pendingFrame) },
       );
 
       await vi.waitFor(() => expect(repository.appendStep).toHaveBeenCalledTimes(2));
@@ -172,33 +173,41 @@ describe("outbox writer", () => {
 
     test("attaches the resolved interaction frame without URL heuristics", async () => {
       const { writer, frameSource } = setup();
+      const message = createMessage({ captureId: "capture-1" });
 
-      await writer.writeCapture(createMessage({}), pendingFrame);
+      await writer.writeCapture(message, { tabId: TAB_ID });
 
-      expect(frameSource.captureInteraction).toHaveBeenCalledWith(pendingFrame);
+      expect(frameSource.captureInteraction).toHaveBeenCalledWith(
+        TAB_ID,
+        message.payload.capturedAt,
+        "capture-1",
+      );
       expect(frameSource.captureNavigation).not.toHaveBeenCalled();
     });
 
     test("attaches an interaction frame for input change events", async () => {
       const { writer, frameSource } = setup();
 
-      await writer.writeCapture(createMessage({ action: "input" }), pendingFrame);
+      await writer.writeCapture(createMessage({ action: "input" }), { tabId: TAB_ID });
 
-      expect(frameSource.captureInteraction).toHaveBeenCalledWith(pendingFrame);
+      expect(frameSource.captureInteraction).toHaveBeenCalledWith(TAB_ID, NOW, undefined);
       expect(frameSource.captureNavigation).not.toHaveBeenCalled();
     });
 
     test("marks only the interaction row unavailable when no frame is available", async () => {
       const { writer, repository, frameSource } = setup();
+      frameSource.captureInteraction.mockResolvedValue(null);
       vi.mocked(repository.appendStep)
         .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
         .mockResolvedValueOnce(createStep({ id: "click-1" }));
 
-      await expect(writer.writeCapture(createMessage({}), null)).resolves.toMatchObject({
+      await expect(
+        writer.writeCapture(createMessage({}), { tabId: TAB_ID }),
+      ).resolves.toMatchObject({
         id: "click-1",
       });
 
-      expect(frameSource.captureInteraction).toHaveBeenCalledWith(null);
+      expect(frameSource.captureInteraction).toHaveBeenCalledWith(TAB_ID, NOW, undefined);
       expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["click-1"]);
       expect(repository.attachStepBlobs).not.toHaveBeenCalled();
     });
@@ -209,21 +218,24 @@ describe("outbox writer", () => {
         .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
         .mockRejectedValueOnce(new Error("dexie down"));
 
-      await expect(writer.writeCapture(createMessage({}), pendingFrame)).rejects.toThrow(
-        "dexie down",
-      );
+      await expect(
+        writer.writeCapture(createMessage({}), {
+          tabId: TAB_ID,
+          frame: Promise.resolve(pendingFrame),
+        }),
+      ).rejects.toThrow("dexie down");
 
       expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
       expect(frameSource.captureInteraction).not.toHaveBeenCalled();
     });
 
     test("does not write when recording is not active", async () => {
-      const { writer, repository, frameSource } = setup("paused");
+      const { writer, repository } = setup("paused");
 
-      await writer.writeCapture(createMessage({}), pendingFrame);
+      await writer.writeCapture(createMessage({}), { tabId: TAB_ID });
 
       expect(repository.getSession).not.toHaveBeenCalled();
-      expect(frameSource.captureInteraction).not.toHaveBeenCalled();
+      expect(repository.appendStep).not.toHaveBeenCalled();
     });
   });
 
