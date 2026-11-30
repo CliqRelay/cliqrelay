@@ -1,11 +1,12 @@
 import type {
   AppendStepInput,
   CaptureBridgeMessage,
+  FrameSource,
   LocalSession,
   LocalStep,
+  PendingFrame,
   ProcessedScreenshot,
   RecordingLifecycleStore,
-  ScreenshotFrameBuffer,
   ScreenshotState,
 } from "@/models";
 import type { OutboxRepository } from "@/services/outbox/outbox.repository";
@@ -21,7 +22,7 @@ type NavigationWriteInput = {
 type OutboxWriterDeps = {
   repository: OutboxRepository;
   lifecycleStore: RecordingLifecycleStore;
-  screenshotBuffer: Pick<ScreenshotFrameBuffer, "take" | "captureNavigation">;
+  frameSource: Pick<FrameSource, "captureInteraction" | "captureNavigation">;
   processScreenshot?: (dataUrl: string) => Promise<ProcessedScreenshot>;
   enrichmentTimeoutMs?: number;
 };
@@ -37,7 +38,7 @@ type OutboxWriterDeps = {
 export const createOutboxWriter = ({
   repository,
   lifecycleStore,
-  screenshotBuffer,
+  frameSource,
   processScreenshot = defaultProcessScreenshot,
   enrichmentTimeoutMs,
 }: OutboxWriterDeps) => {
@@ -107,8 +108,7 @@ export const createOutboxWriter = ({
 
   const writeCapture = async (
     message: CaptureBridgeMessage,
-    tabId: number,
-    tabUrl?: string,
+    frame: PendingFrame | null,
   ): Promise<LocalStep | null> => {
     const payload = message.payload;
 
@@ -145,25 +145,18 @@ export const createOutboxWriter = ({
       return null;
     }
 
-    const isChangeCapture = payload.action === "input" && payload.typedText == null;
-    const frame = isChangeCapture
-      ? await screenshotBuffer.captureNavigation(tabId, tabUrl ?? payload.url)
-      : await screenshotBuffer.take(tabId, payload.capturedAt, tabUrl);
+    const captured = await frameSource.captureInteraction(frame);
 
-    if (!frame) {
+    if (!captured) {
       await repository.markScreenshotUnavailable(rows.stepIds);
       return rows.step;
     }
 
-    await enrich(rows.stepIds, frame.dataUrl);
+    await enrich(rows.stepIds, captured.dataUrl);
     return rows.step;
   };
 
-  const writeTyping = async (
-    message: CaptureBridgeMessage,
-    _tabId: number,
-    _tabUrl?: string,
-  ): Promise<LocalStep | null> => {
+  const writeTyping = async (message: CaptureBridgeMessage): Promise<LocalStep | null> => {
     const payload = message.payload;
 
     const result = await enqueueRow(async () => {
@@ -228,7 +221,7 @@ export const createOutboxWriter = ({
     tabId: number,
     url: string,
   ): Promise<void> => {
-    const frame = await screenshotBuffer.captureNavigation(tabId, url);
+    const frame = await frameSource.captureNavigation(tabId, url);
     if (!frame) {
       await repository.markScreenshotUnavailable([stepId]);
       return;
