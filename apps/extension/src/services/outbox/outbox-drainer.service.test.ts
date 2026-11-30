@@ -229,6 +229,22 @@ const setup = ({
     onDrainCompleted,
     onAuthLost,
     onGuideGone,
+    appendStoredStep: (entry: LocalStep) => {
+      storedSteps.push({ ...entry });
+    },
+    setScreenshotState: (stepId: string, screenshotState: LocalStep["screenshotState"]) => {
+      const target = storedSteps.find((entry) => entry.id === stepId);
+      if (target) {
+        target.screenshotState = screenshotState;
+      }
+    },
+    markStoredStepSynced: (stepId: string, serverStepId = `server-${stepId}`) => {
+      const target = storedSteps.find((entry) => entry.id === stepId);
+      if (target) {
+        target.syncStatus = "synced";
+        target.serverStepId = serverStepId;
+      }
+    },
   };
 };
 
@@ -497,7 +513,7 @@ describe("outbox drainer", () => {
       expect(pusher.pushStep).not.toHaveBeenCalled();
     });
 
-    test("does not enqueue the same session while it is in flight", async () => {
+    test("re-drains when new work arrives while a session is in flight", async () => {
       const started = deferred();
       const release = deferred();
       const pushStep = vi.fn<PushStep>(async () => {
@@ -513,7 +529,61 @@ describe("outbox drainer", () => {
       release.resolve();
       await waitForIdle(drainer);
 
-      expect(pushStep).toHaveBeenCalledTimes(1);
+      expect(pushStep.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    test("drains a step appended mid-drain without another kick", async () => {
+      const second = step({ id: "step-2", stepIndex: 1 });
+      const context = setup({ steps: [step({ id: "step-1", stepIndex: 0 })] });
+      context.pusher.pushStep.mockImplementation(async ({ step: pushed }) => {
+        context.markStoredStepSynced(pushed.id);
+        if (pushed.id === "step-1") {
+          context.appendStoredStep(second);
+        }
+      });
+
+      await context.drainer.drainAll();
+      await waitForIdle(context.drainer);
+
+      expect(context.pusher.pushStep.mock.calls.map(([input]) => input.step.id)).toEqual([
+        "step-1",
+        "step-2",
+      ]);
+    });
+
+    test("treats a screenshot-pending step as an ordered barrier", async () => {
+      const pending = step({ id: "step-1", stepIndex: 0, screenshotState: "pending" });
+      const later = step({ id: "step-2", stepIndex: 1 });
+      const context = setup({ steps: [pending, later] });
+
+      await context.drainer.drainAll();
+      await waitForIdle(context.drainer);
+
+      expect(context.pusher.pushStep).not.toHaveBeenCalled();
+
+      context.setScreenshotState("step-1", "ready");
+      await context.drainer.kick();
+      await waitForIdle(context.drainer);
+
+      expect(context.pusher.pushStep.mock.calls.map(([input]) => input.step.id)).toEqual([
+        "step-1",
+        "step-2",
+      ]);
+    });
+
+    test("keeps a dirty session queued while paused", async () => {
+      const { drainer, pusher } = setup();
+
+      drainer.pause();
+      drainer.kickSession("session-1");
+
+      expect(pusher.pushStep).not.toHaveBeenCalled();
+      expect(drainer.getState().isPaused).toBe(true);
+
+      await drainer.resume();
+      await waitForIdle(drainer);
+
+      expect(pusher.pushStep).toHaveBeenCalledTimes(1);
     });
   });
 
