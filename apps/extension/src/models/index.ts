@@ -7,4 +7,5 @@ export * from "./screenshot";
 export * from "./settings";
 export * from "./sidepanel";
 export * from "./storage";
+export * from "./url";
 export * from "./validation";

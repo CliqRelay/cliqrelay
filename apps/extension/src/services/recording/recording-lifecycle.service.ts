@@ -39,15 +39,27 @@ const writeLifecycle = async (
   }
 };
 
-export const createRecordingLifecycleStore = (
-  storage: BrowserStorage,
-): RecordingLifecycleStore => ({
-  get: () => readLifecycle(storage),
-  set: (lifecycle) => writeLifecycle(storage, lifecycle),
-  patch: async (changes) => {
-    const current = await readLifecycle(storage);
-    const next = { ...current, ...changes };
-    await writeLifecycle(storage, next);
-    return next;
-  },
-});
+export const createRecordingLifecycleStore = (storage: BrowserStorage): RecordingLifecycleStore => {
+  let writeQueue: Promise<unknown> = Promise.resolve();
+
+  const enqueue = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = writeQueue.then(operation, operation);
+    writeQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
+
+  return {
+    get: () => readLifecycle(storage),
+    set: (lifecycle) => enqueue(() => writeLifecycle(storage, lifecycle)),
+    patch: (changes) =>
+      enqueue(async () => {
+        const current = await readLifecycle(storage);
+        const next = { ...current, ...changes };
+        await writeLifecycle(storage, next);
+        return next;
+      }),
+  };
+};

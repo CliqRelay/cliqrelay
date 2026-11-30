@@ -92,6 +92,17 @@ type SetupOptions = {
   activeSession?: LocalSession;
   userId?: string | null;
   failedRetried?: number;
+  activeTab?: { tabId: number; title: string; url: string; windowId: number };
+  getActiveTab?: () => Promise<
+    { tabId: number; title: string; url: string; windowId: number } | undefined
+  >;
+};
+
+const defaultActiveTab = {
+  tabId: 7,
+  title: "Angular",
+  url: "https://angular.dev",
+  windowId: 1,
 };
 
 const setup = ({
@@ -99,6 +110,8 @@ const setup = ({
   activeSession = session(),
   userId = "user-1",
   failedRetried = 2,
+  activeTab = defaultActiveTab,
+  getActiveTab = async () => activeTab,
 }: SetupOptions = {}) => {
   const { store: lifecycleStore, read: readLifecycle } = createLifecycleStore(lifecycle);
 
@@ -180,6 +193,11 @@ const setup = ({
   const getSettings = vi.fn<GetSettings>().mockResolvedValue(settings);
   const updateSettings = vi.fn<UpdateSettings>().mockResolvedValue(updatedSettings);
 
+  const screenshotBuffer = {
+    clear: vi.fn(),
+    clearAll: vi.fn(),
+  };
+
   const manager = createSessionManager({
     recording,
     lifecycleStore,
@@ -192,6 +210,8 @@ const setup = ({
     auth,
     stepState,
     badge,
+    getActiveTab,
+    screenshotBuffer,
   });
 
   return {
@@ -206,6 +226,7 @@ const setup = ({
     badge,
     getSettings,
     updateSettings,
+    screenshotBuffer,
     readLifecycle,
   };
 };
@@ -246,6 +267,56 @@ describe("session manager commands", () => {
       expect(readLifecycle()).toMatchObject({ status: "recording", sessionId: "session-1" });
     });
 
+    test("pins the active tab when recording starts", async () => {
+      const { manager, readLifecycle } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+        activeTab: { tabId: 7, title: "Angular", url: "https://angular.dev", windowId: 2 },
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "start_recording" }));
+
+      expect(readLifecycle()).toMatchObject({
+        tabId: 7,
+        pinnedTab: {
+          tabId: 7,
+          windowId: 2,
+          title: "Angular",
+          url: "https://angular.dev",
+          isActive: true,
+          isBlocked: false,
+        },
+      });
+    });
+
+    test("rejects a restricted page before creating the guide", async () => {
+      const { manager, recording, readLifecycle } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+        activeTab: { tabId: 7, title: "Settings", url: "chrome://settings", windowId: 1 },
+      });
+
+      await expect(
+        manager.handleSidePanelCommand(command({ command: "start_recording" })),
+      ).rejects.toThrow("Capturing is not available on this page");
+
+      expect(apiMock.guides.createGuide).not.toHaveBeenCalled();
+      expect(recording.start).not.toHaveBeenCalled();
+      expect(readLifecycle().tabId).toBeUndefined();
+    });
+
+    test("rejects a start without an active tab", async () => {
+      const { manager, recording } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+        getActiveTab: async () => undefined,
+      });
+
+      await expect(
+        manager.handleSidePanelCommand(command({ command: "start_recording" })),
+      ).rejects.toThrow("Open a normal web page");
+
+      expect(apiMock.guides.createGuide).not.toHaveBeenCalled();
+      expect(recording.start).not.toHaveBeenCalled();
+    });
+
     test("marks the lifecycle signed out when the guide cannot be created without auth", async () => {
       const { manager, recording, drainer, readLifecycle } = setup({
         lifecycle: {
@@ -268,7 +339,15 @@ describe("session manager commands", () => {
     });
 
     test("stop marks the session stopped, kicks the drainer and re-syncs the alarm", async () => {
-      const { manager, recording, repository, drainer, scheduler, readLifecycle } = setup();
+      const {
+        manager,
+        recording,
+        repository,
+        drainer,
+        scheduler,
+        screenshotBuffer,
+        readLifecycle,
+      } = setup();
 
       await manager.handleSidePanelCommand(command({ command: "stop_recording" }));
 
@@ -279,16 +358,22 @@ describe("session manager commands", () => {
       expect(repository.flushSessionIfSettled).toHaveBeenCalledWith("session-1");
       expect(drainer.kick).toHaveBeenCalled();
       expect(scheduler.sync).toHaveBeenCalled();
-      expect(readLifecycle().status).toBe("stopped");
+      expect(screenshotBuffer.clearAll).toHaveBeenCalled();
+      expect(readLifecycle()).toMatchObject({
+        status: "stopped",
+        tabId: undefined,
+        pinnedTab: undefined,
+      });
     });
 
     test("pause and resume only touch the lifecycle and state machine", async () => {
-      const { manager, recording, readLifecycle } = setup({
+      const { manager, recording, screenshotBuffer, readLifecycle } = setup({
         lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
       });
 
       await manager.handleSidePanelCommand(command({ command: "pause_recording" }));
       expect(recording.pause).toHaveBeenCalled();
+      expect(screenshotBuffer.clearAll).toHaveBeenCalled();
       expect(readLifecycle().status).toBe("paused");
 
       await manager.handleSidePanelCommand(command({ command: "resume_recording" }));
@@ -596,6 +681,121 @@ describe("session manager commands", () => {
       await manager.handleSidePanelCommand(command({ command: "discard_user_data" }));
 
       expect(repository.discardForUser).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("pinned tab", () => {
+    test("stops the live session when the pinned tab closes and keeps local steps", async () => {
+      const {
+        manager,
+        recording,
+        repository,
+        drainer,
+        scheduler,
+        readLifecycle,
+        screenshotBuffer,
+      } = setup({
+        lifecycle: {
+          status: "recording",
+          sessionId: "session-1",
+          tabId: 7,
+          isSignedOut: false,
+          pinnedTab: {
+            tabId: 7,
+            windowId: 1,
+            title: "Angular",
+            url: "https://angular.dev",
+            isActive: true,
+            isBlocked: false,
+          },
+        },
+      });
+
+      await manager.handlePinnedTabRemoved(7);
+
+      expect(recording.stop).toHaveBeenCalled();
+      expect(repository.updateSession).toHaveBeenCalledWith("session-1", {
+        stoppedAt: expect.any(String),
+      });
+      expect(repository.deleteSessionData).not.toHaveBeenCalled();
+      expect(screenshotBuffer.clear).toHaveBeenCalledWith(7);
+      expect(drainer.kick).toHaveBeenCalled();
+      expect(scheduler.sync).toHaveBeenCalled();
+      expect(readLifecycle()).toMatchObject({
+        status: "stopped",
+        tabId: undefined,
+        pinnedTab: undefined,
+      });
+    });
+
+    test("ignores another tab closing", async () => {
+      const { manager, recording } = setup({
+        lifecycle: {
+          status: "recording",
+          sessionId: "session-1",
+          tabId: 7,
+          isSignedOut: false,
+        },
+      });
+
+      await manager.handlePinnedTabRemoved(8);
+
+      expect(recording.stop).not.toHaveBeenCalled();
+    });
+
+    test("updates the pinned tab snapshot when the tab changes", async () => {
+      const { manager, readLifecycle } = setup({
+        lifecycle: {
+          status: "recording",
+          sessionId: "session-1",
+          tabId: 7,
+          isSignedOut: false,
+          pinnedTab: {
+            tabId: 7,
+            windowId: 1,
+            title: "Angular",
+            url: "https://angular.dev",
+            isActive: true,
+            isBlocked: false,
+          },
+        },
+      });
+
+      await manager.handlePinnedTabUpdated(7, { title: "Docs", url: "chrome://settings" });
+
+      expect(readLifecycle().pinnedTab).toMatchObject({
+        title: "Docs",
+        url: "chrome://settings",
+        isBlocked: true,
+      });
+    });
+
+    test("tracks activation only in the pinned tab's window", async () => {
+      const { manager, readLifecycle } = setup({
+        lifecycle: {
+          status: "recording",
+          sessionId: "session-1",
+          tabId: 7,
+          isSignedOut: false,
+          pinnedTab: {
+            tabId: 7,
+            windowId: 1,
+            title: "Angular",
+            url: "https://angular.dev",
+            isActive: true,
+            isBlocked: false,
+          },
+        },
+      });
+
+      await manager.handleTabActivated(9, 2);
+      expect(readLifecycle().pinnedTab?.isActive).toBe(true);
+
+      await manager.handleTabActivated(9, 1);
+      expect(readLifecycle().pinnedTab?.isActive).toBe(false);
+
+      await manager.handleTabActivated(7, 1);
+      expect(readLifecycle().pinnedTab?.isActive).toBe(true);
     });
   });
 

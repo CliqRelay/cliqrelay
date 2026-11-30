@@ -32,9 +32,21 @@ export const screenshotStateValues = ["pending", "ready", "none"] as const;
 export const screenshotStateSchema = z.enum(screenshotStateValues);
 export type ScreenshotState = z.infer<typeof screenshotStateSchema>;
 
+export const pinnedTabSchema = z.object({
+  tabId: z.number().int().nonnegative(),
+  windowId: z.number().int().nonnegative(),
+  title: z.string(),
+  url: z.string(),
+  isActive: z.boolean(),
+  isBlocked: z.boolean(),
+});
+export type PinnedTab = z.infer<typeof pinnedTabSchema>;
+
 export const outboxLifecycleSchema = z.object({
   status: recordingStatusSchema,
   sessionId: z.string().min(1).optional(),
+  tabId: z.number().int().nonnegative().optional(),
+  pinnedTab: pinnedTabSchema.optional(),
   isSignedOut: z.boolean(),
   pendingStart: z
     .object({

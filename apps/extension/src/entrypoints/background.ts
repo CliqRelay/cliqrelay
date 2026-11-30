@@ -16,6 +16,7 @@ import { getActiveTeamId } from "@/lib/active-team";
 import { isSessionCookieCleared } from "@/lib/auth-session";
 import type { RecordingStatus } from "@/models";
 import { createNavigationListener } from "@/services/background";
+import { getActiveTab } from "@/services/background/tab-activity.service";
 import { runLegacyCleanup } from "@/services/legacy-cleanup.service";
 import { db, outboxRepository } from "@/services/outbox";
 import { createOutboxApi } from "@/services/outbox/outbox-api.service";
@@ -33,7 +34,7 @@ import {
   createRecordingStateMachine,
   recordingStatusStore,
 } from "@/services/recording";
-import { screenshotService } from "@/services/screenshot";
+import { screenshotFrameBuffer, screenshotService } from "@/services/screenshot";
 import { getSettings, updateSettings } from "@/services/settings";
 import { isDeveloperBuild } from "@/utils/diagnostics";
 import { isMessageOfType, isSidePanelCommand } from "@/utils/message";
@@ -102,6 +103,8 @@ export default defineBackground(() => {
     auth,
     stepState,
     badge,
+    getActiveTab,
+    screenshotBuffer: screenshotFrameBuffer,
   });
 
   const diagnostics = createOutboxDiagnostics({ repository: outboxRepository, drainer });
@@ -207,6 +210,7 @@ export default defineBackground(() => {
         recording,
         mirrorStatus: (status) => recordingStatusStore.set(status),
         hasSession: async (sessionId) => Boolean(await outboxRepository.getSession(sessionId)),
+        getActiveTab,
       }),
   });
   const hydration = runBoot();
@@ -218,4 +222,28 @@ export default defineBackground(() => {
       handleAlarm: (alarm) => scheduler.handleAlarm(alarm),
     }),
   );
+
+  browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    void bootGate
+      .run(() => sessionManager.handlePinnedTabUpdated(tabId, changeInfo))
+      .catch((error: unknown) => {
+        console.warn("[background] Failed to update the pinned tab:", error);
+      });
+  });
+
+  browser.tabs.onActivated.addListener((activeInfo) => {
+    void bootGate
+      .run(() => sessionManager.handleTabActivated(activeInfo.tabId, activeInfo.windowId))
+      .catch((error: unknown) => {
+        console.warn("[background] Failed to update the pinned tab state:", error);
+      });
+  });
+
+  browser.tabs.onRemoved.addListener((tabId) => {
+    void bootGate
+      .run(() => sessionManager.handlePinnedTabRemoved(tabId))
+      .catch((error: unknown) => {
+        console.warn("[background] Failed to handle a closed pinned tab:", error);
+      });
+  });
 });
