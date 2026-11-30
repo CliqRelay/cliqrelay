@@ -4,12 +4,30 @@ import { restoreRecordingSession } from "./recording-boot.service";
 import type { OutboxLifecycle } from "@/models";
 import { createRecordingStateMachine } from "@/services/recording/recording.service";
 
+const pinnedTab = {
+  tabId: 7,
+  windowId: 1,
+  title: "Angular",
+  url: "https://angular.dev",
+  isActive: true,
+  isBlocked: false,
+};
+
+const activeTab = {
+  tabId: 7,
+  windowId: 1,
+  title: "Angular",
+  url: "https://angular.dev",
+};
+
 const createDeps = ({
   lifecycle,
   hasSession = true,
+  activeTabValue = activeTab,
 }: {
   lifecycle: OutboxLifecycle;
   hasSession?: boolean;
+  activeTabValue?: typeof activeTab;
 }) => {
   const lifecycleStore = {
     get: vi.fn().mockResolvedValue(lifecycle),
@@ -20,6 +38,7 @@ const createDeps = ({
     })),
   };
   const checkSession = vi.fn().mockResolvedValue(hasSession);
+  const getActiveTab = vi.fn().mockResolvedValue(activeTabValue);
   const mirrorStatus = vi.fn().mockResolvedValue(undefined);
   const log = vi.fn();
   const recording = createRecordingStateMachine("idle");
@@ -28,12 +47,14 @@ const createDeps = ({
     recording,
     lifecycleStore,
     checkSession,
+    getActiveTab,
     mirrorStatus,
     log,
     deps: {
       lifecycleStore,
       recording,
       hasSession: checkSession,
+      getActiveTab,
       mirrorStatus,
       isDev: false,
       log,
@@ -42,9 +63,15 @@ const createDeps = ({
 };
 
 describe("restore recording session", () => {
-  test("restores a recording session from the persisted lifecycle", async () => {
+  test("restores a pinned recording session from the persisted lifecycle", async () => {
     const { deps, recording, checkSession, lifecycleStore, mirrorStatus } = createDeps({
-      lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
+      lifecycle: {
+        status: "recording",
+        isSignedOut: false,
+        sessionId: "session-1",
+        tabId: 7,
+        pinnedTab,
+      },
     });
 
     await expect(restoreRecordingSession(deps)).resolves.toBe("recording");
@@ -55,9 +82,43 @@ describe("restore recording session", () => {
     expect(lifecycleStore.patch).not.toHaveBeenCalled();
   });
 
+  test("backfills the pinned tab for a live legacy session", async () => {
+    const { deps, recording, lifecycleStore, getActiveTab } = createDeps({
+      lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
+    });
+
+    await expect(restoreRecordingSession(deps)).resolves.toBe("recording");
+
+    expect(getActiveTab).toHaveBeenCalled();
+    expect(recording.getSnapshot().status).toBe("recording");
+    expect(lifecycleStore.patch).toHaveBeenCalledWith({ tabId: 7, pinnedTab });
+  });
+
+  test("pauses a live legacy session when the active tab cannot be captured", async () => {
+    const { deps, recording, lifecycleStore } = createDeps({
+      lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
+      activeTabValue: { tabId: 7, windowId: 1, title: "Settings", url: "chrome://settings" },
+    });
+
+    await expect(restoreRecordingSession(deps)).resolves.toBe("paused");
+
+    expect(recording.getSnapshot().status).toBe("paused");
+    expect(lifecycleStore.patch).toHaveBeenCalledWith({
+      status: "paused",
+      tabId: undefined,
+      pinnedTab: undefined,
+    });
+  });
+
   test("restores a paused session", async () => {
     const { deps, recording } = createDeps({
-      lifecycle: { status: "paused", isSignedOut: false, sessionId: "session-1" },
+      lifecycle: {
+        status: "paused",
+        isSignedOut: false,
+        sessionId: "session-1",
+        tabId: 7,
+        pinnedTab,
+      },
     });
 
     await expect(restoreRecordingSession(deps)).resolves.toBe("paused");
@@ -77,12 +138,14 @@ describe("restore recording session", () => {
     expect(lifecycleStore.patch).not.toHaveBeenCalled();
   });
 
-  test("clears the lifecycle when the local session is gone", async () => {
+  test("clears the session and pin when the local session is gone", async () => {
     const { deps, recording, lifecycleStore, mirrorStatus } = createDeps({
       lifecycle: {
         status: "recording",
         isSignedOut: false,
         sessionId: "session-1",
+        tabId: 7,
+        pinnedTab,
         pendingStart: { clientGuideId: "client-1", startedAt: "2026-11-24T10:00:00.000Z" },
       },
       hasSession: false,
@@ -94,13 +157,20 @@ describe("restore recording session", () => {
     expect(lifecycleStore.patch).toHaveBeenCalledWith({
       status: "idle",
       sessionId: undefined,
+      tabId: undefined,
+      pinnedTab: undefined,
     });
     expect(mirrorStatus).toHaveBeenCalledWith("idle");
   });
 
-  test("does not resume a session that was already stopped", async () => {
+  test("clears a stale pin when the session was already stopped", async () => {
     const { deps, checkSession, lifecycleStore } = createDeps({
-      lifecycle: { status: "stopped", isSignedOut: false },
+      lifecycle: {
+        status: "stopped",
+        isSignedOut: false,
+        tabId: 7,
+        pinnedTab,
+      },
     });
 
     await expect(restoreRecordingSession(deps)).resolves.toBe("idle");
@@ -109,6 +179,8 @@ describe("restore recording session", () => {
     expect(lifecycleStore.patch).toHaveBeenCalledWith({
       status: "idle",
       sessionId: undefined,
+      tabId: undefined,
+      pinnedTab: undefined,
     });
   });
 
@@ -118,7 +190,13 @@ describe("restore recording session", () => {
     expect(idle.log).not.toHaveBeenCalled();
 
     const live = createDeps({
-      lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
+      lifecycle: {
+        status: "recording",
+        isSignedOut: false,
+        sessionId: "session-1",
+        tabId: 7,
+        pinnedTab,
+      },
     });
     await restoreRecordingSession({ ...live.deps, isDev: true });
 

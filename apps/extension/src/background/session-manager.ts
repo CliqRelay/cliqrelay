@@ -7,10 +7,14 @@ import { authulaClient } from "@/lib/authula-client";
 import { withCsrf } from "@/lib/csrf";
 import type {
   ExtensionSettings,
+  PinnedTab,
   RecordingLifecycleStore,
   RecordingStateMachine,
+  ScreenshotFrameBuffer,
   SidePanelCommand,
 } from "@/models";
+import { isCapturableUrl } from "@/models";
+import type { ActiveTab } from "@/services/background/tab-activity.service";
 import type { OutboxAuth } from "@/services/outbox/outbox-auth.service";
 import type { OutboxBadge } from "@/services/outbox/outbox-badge.service";
 import type { OutboxDeleter } from "@/services/outbox/outbox-deleter.service";
@@ -46,7 +50,15 @@ type SessionManagerDeps = {
   auth: Pick<OutboxAuth, "getUserId">;
   stepState: Pick<OutboxStepStateRepository, "retryFailedSteps" | "discardUnsyncedSteps">;
   badge: Pick<OutboxBadge, "refresh">;
+  getActiveTab: () => Promise<ActiveTab | undefined>;
+  screenshotBuffer: Pick<ScreenshotFrameBuffer, "clear" | "clearAll">;
 };
+
+const toPinnedTab = (tab: ActiveTab): PinnedTab => ({
+  ...tab,
+  isActive: true,
+  isBlocked: !isCapturableUrl(tab.url),
+});
 
 export const createSessionManager = ({
   recording,
@@ -60,6 +72,8 @@ export const createSessionManager = ({
   auth,
   stepState,
   badge,
+  getActiveTab,
+  screenshotBuffer,
 }: SessionManagerDeps) => {
   let clearDedupe: (() => void) | undefined;
   let clearPendingActivations: (() => void) | undefined;
@@ -100,7 +114,73 @@ export const createSessionManager = ({
     }
 
     recording.stop();
-    await lifecycleStore.patch({ status: "stopped", sessionId: undefined });
+    screenshotBuffer.clearAll();
+    await lifecycleStore.patch({
+      status: "stopped",
+      sessionId: undefined,
+      tabId: undefined,
+      pinnedTab: undefined,
+    });
+  };
+
+  const handlePinnedTabUpdated = async (
+    tabId: number,
+    changeInfo: { title?: string; url?: string },
+  ): Promise<void> => {
+    const lifecycle = await lifecycleStore.get();
+    const pinned = lifecycle.pinnedTab;
+    if (!pinned || lifecycle.tabId !== tabId) {
+      return;
+    }
+
+    const url = changeInfo.url ?? pinned.url;
+    await lifecycleStore.patch({
+      pinnedTab: {
+        ...pinned,
+        title: changeInfo.title ?? pinned.title,
+        url,
+        isBlocked: !isCapturableUrl(url),
+      },
+    });
+  };
+
+  const handleTabActivated = async (tabId: number, windowId: number): Promise<void> => {
+    const lifecycle = await lifecycleStore.get();
+    const pinned = lifecycle.pinnedTab;
+    if (!pinned || pinned.windowId !== windowId) {
+      return;
+    }
+
+    const isActive = pinned.tabId === tabId;
+    if (pinned.isActive === isActive) {
+      return;
+    }
+
+    await lifecycleStore.patch({ pinnedTab: { ...pinned, isActive } });
+  };
+
+  const handlePinnedTabRemoved = async (tabId: number): Promise<void> => {
+    const lifecycle = await lifecycleStore.get();
+    if (lifecycle.tabId !== tabId) {
+      return;
+    }
+
+    screenshotBuffer.clear(tabId);
+
+    if (lifecycle.status !== "recording" && lifecycle.status !== "paused") {
+      await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
+      return;
+    }
+
+    recording.stop();
+    try {
+      await recordingSession.stop();
+    } finally {
+      await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
+      await badge.refresh();
+      await scheduler.sync();
+      await drainer.kick();
+    }
   };
 
   const handleSessionExpired = async (): Promise<void> => {
@@ -111,7 +191,9 @@ export const createSessionManager = ({
 
     if (lifecycle.status === "recording" || lifecycle.status === "paused") {
       recording.stop();
+      screenshotBuffer.clearAll();
       await recordingSession.expire();
+      await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
     } else {
       await lifecycleStore.patch({ isSignedOut: true });
     }
@@ -159,7 +241,14 @@ export const createSessionManager = ({
 
   const clearSession = async (sessionId: string): Promise<void> => {
     await repository.deleteSessionData(sessionId);
-    await lifecycleStore.patch({ status: "idle", sessionId: undefined, pendingStart: undefined });
+    screenshotBuffer.clearAll();
+    await lifecycleStore.patch({
+      status: "idle",
+      sessionId: undefined,
+      pendingStart: undefined,
+      tabId: undefined,
+      pinnedTab: undefined,
+    });
     await badge.refresh();
     await scheduler.sync();
   };
@@ -175,9 +264,12 @@ export const createSessionManager = ({
     }
 
     recording.stop();
+    screenshotBuffer.clearAll();
     await lifecycleStore.patch({
       status: "stopped",
       pendingStart: undefined,
+      tabId: undefined,
+      pinnedTab: undefined,
     });
 
     await stepState.discardUnsyncedSteps(session.id);
@@ -257,6 +349,18 @@ export const createSessionManager = ({
         clearDedupe?.();
         clearPendingActivations?.();
 
+        const activeTab = await getActiveTab();
+        if (!activeTab) {
+          throw new Error("Open a normal web page, then start the capture.");
+        }
+        if (!isCapturableUrl(activeTab.url)) {
+          throw new Error(
+            "Capturing is not available on this page. Open a normal web page and try again.",
+          );
+        }
+
+        await screenshotBuffer.clearAll();
+
         try {
           await recordingSession.start();
         } catch (error) {
@@ -268,12 +372,17 @@ export const createSessionManager = ({
         }
 
         recording.start();
+        await lifecycleStore.patch({
+          tabId: activeTab.tabId,
+          pinnedTab: toPinnedTab(activeTab),
+        });
         await scheduler.start();
         await drainer.drainAll();
         return undefined;
       }
       case "pause_recording": {
         recording.pause();
+        screenshotBuffer.clearAll();
         await recordingSession.pause();
         return undefined;
       }
@@ -284,7 +393,9 @@ export const createSessionManager = ({
       }
       case "stop_recording": {
         recording.stop();
+        screenshotBuffer.clearAll();
         await recordingSession.stop();
+        await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
         const lifecycle = await lifecycleStore.get();
         if (lifecycle.sessionId) {
           await repository.flushSessionIfSettled(lifecycle.sessionId);
@@ -341,6 +452,9 @@ export const createSessionManager = ({
     handleSessionExpired,
     handleGuideGone,
     handleSidePanelCommand,
+    handlePinnedTabUpdated,
+    handleTabActivated,
+    handlePinnedTabRemoved,
   };
 };
 

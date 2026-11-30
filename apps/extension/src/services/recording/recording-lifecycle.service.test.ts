@@ -118,4 +118,28 @@ describe("recording lifecycle store", () => {
 
     expect(lifecycle.pendingStart).toBeUndefined();
   });
+
+  test("serialises concurrent patches so both changes survive", async () => {
+    const items: Record<string, unknown> = {
+      [STORAGE_KEY_RECORDING_LIFECYCLE]: { status: "idle", isSignedOut: false },
+    };
+    const storage = {
+      get: vi.fn(async () => ({ ...items })),
+      set: vi.fn(async (next: Record<string, unknown>) => {
+        Object.assign(items, next);
+      }),
+    };
+    const store = createRecordingLifecycleStore(storage);
+
+    await Promise.all([
+      store.patch({ status: "recording", sessionId: "session-1" }),
+      store.patch({ tabId: 7 }),
+    ]);
+
+    await expect(store.get()).resolves.toMatchObject({
+      status: "recording",
+      sessionId: "session-1",
+      tabId: 7,
+    });
+  });
 });

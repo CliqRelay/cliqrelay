@@ -1,11 +1,9 @@
 import { browser } from "wxt/browser";
-import { z } from "zod";
 
 import type { RecordingStateMachine } from "@/models";
+import { isCapturableUrl } from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
 import { NAVIGATION_DEDUPE_MS, NAVIGATION_TIMEOUT_MS } from "@/utils/constants";
-
-const urlSchema = z.url();
 
 export type NavigationListener = ReturnType<typeof createNavigationListener>;
 
@@ -115,16 +113,14 @@ export const createNavigationListener = (
     try {
       const tab = await browser.tabs.get(activeInfo.tabId);
       if (tab.status === "complete") {
-        if (!tab.url) return;
-        const parsed = urlSchema.safeParse(tab.url);
-        if (!parsed.success) return;
-        void processNavigation(activeInfo.tabId, parsed.data, new Date().toISOString());
+        if (!tab.url || !isCapturableUrl(tab.url)) return;
+        void processNavigation(activeInfo.tabId, tab.url, new Date().toISOString());
       } else {
         const capturedAt = new Date().toISOString();
         const timeoutId = setTimeout(async () => {
           try {
             const currentTab = await browser.tabs.get(activeInfo.tabId);
-            if (currentTab.url) {
+            if (currentTab.url && isCapturableUrl(currentTab.url)) {
               void processNavigation(activeInfo.tabId, currentTab.url, capturedAt);
             }
           } catch {
