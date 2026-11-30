@@ -27,6 +27,11 @@ export const localBlobKindValues = ["screenshot", "thumbnail"] as const;
 export const localBlobKindSchema = z.enum(localBlobKindValues);
 export type LocalBlobKind = z.infer<typeof localBlobKindSchema>;
 
+export const screenshotStateValues = ["pending", "ready", "none"] as const;
+
+export const screenshotStateSchema = z.enum(screenshotStateValues);
+export type ScreenshotState = z.infer<typeof screenshotStateSchema>;
+
 export const outboxLifecycleSchema = z.object({
   status: recordingStatusSchema,
   sessionId: z.string().min(1).optional(),
@@ -68,6 +73,7 @@ export const localStepSchema = z.object({
   typingSessionId: z.string().min(1).optional(),
   syncStatus: syncStatusSchema,
   retryCount: z.number().int().nonnegative(),
+  screenshotState: screenshotStateSchema.optional(),
   serverStepId: z.string().min(1).optional(),
   serverScreenshotUrl: z.string().min(1).optional(),
   screenshotBlobId: z.string().min(1).optional(),
@@ -78,6 +84,19 @@ export const localStepSchema = z.object({
   updatedAt: z.string().min(1),
 });
 export type LocalStep = z.infer<typeof localStepSchema>;
+
+export const isTerminalStatus = (status: SyncStatus): boolean =>
+  status === "synced" || status === "deleted";
+
+export const isSettledStep = (step: Pick<LocalStep, "syncStatus" | "serverStepId">): boolean =>
+  step.syncStatus === "synced" ||
+  (step.syncStatus === "deleted" && step.serverStepId === undefined);
+
+export const isAwaitingScreenshot = (step: Pick<LocalStep, "screenshotState">): boolean =>
+  step.screenshotState === "pending";
+
+export const isReadyToUpload = (step: Pick<LocalStep, "syncStatus" | "screenshotState">): boolean =>
+  !isTerminalStatus(step.syncStatus) && !isAwaitingScreenshot(step);
 
 export const localBlobSchema = z.object({
   id: z.string().min(1),
@@ -122,6 +141,7 @@ export type AppendStepInput = {
   capturedAt: DateInput;
   targetElement?: Record<string, unknown>;
   typingSessionId?: string;
+  screenshotState?: ScreenshotState;
   screenshotBlobId?: string;
   thumbnailBlobId?: string;
   now?: DateInput;

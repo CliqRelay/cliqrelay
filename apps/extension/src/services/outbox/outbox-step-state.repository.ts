@@ -1,4 +1,4 @@
-import type { DateInput, SyncStatus } from "@/models";
+import { isTerminalStatus, type DateInput } from "@/models";
 import type { OutboxDatabase } from "@/services/db";
 
 const toIso = (value: DateInput): string =>
@@ -17,8 +17,6 @@ const resolveSessionIds = async (
   const sessions = await db.sessions.where("userId").equals(scope.userId).toArray();
   return sessions.map((session) => session.id);
 };
-
-const unsyncedStatuses: SyncStatus[] = ["pending", "uploading", "failed"];
 
 export const createOutboxStepStateRepository = (db: OutboxDatabase) => {
   const getStep = (stepId: string) => db.steps.get(stepId);
@@ -47,7 +45,7 @@ export const createOutboxStepStateRepository = (db: OutboxDatabase) => {
     db.transaction("rw", db.steps, db.blobs, async () => {
       const steps = await db.steps.where("sessionId").equals(sessionId).toArray();
       const stepIds = steps
-        .filter((step) => unsyncedStatuses.includes(step.syncStatus))
+        .filter((step) => !isTerminalStatus(step.syncStatus))
         .map((step) => step.id);
 
       if (stepIds.length === 0) {
