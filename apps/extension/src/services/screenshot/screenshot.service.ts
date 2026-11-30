@@ -1,19 +1,14 @@
 import type {
   CaptureScreenshotOptions,
   CaptureVisibleTab,
+  FrameSource,
   GetTab,
   ScreenshotFrame,
-  ScreenshotFrameBuffer,
   ScreenshotResult,
   SetHighlightSuppressed,
 } from "@/models";
 import { delay } from "@/utils/async";
-import {
-  SCREENSHOT_CAPTURE_INTERVAL_MS,
-  SCREENSHOT_FRAME_MAX_AGE_MS,
-  SCREENSHOT_FRAME_RING_SIZE,
-  SCREENSHOT_LATE_PRIME_WAIT_MS,
-} from "@/utils/constants";
+import { SCREENSHOT_NAVIGATION_INTERVAL_MS } from "@/utils/constants";
 
 export type CaptureScreenshot = ReturnType<typeof captureScreenshotFactory>;
 
@@ -56,72 +51,30 @@ export const captureScreenshotFactory = (
   };
 };
 
-type FrameBufferDeps = {
+type FrameSourceDeps = {
   captureScreenshot: CaptureScreenshot;
   now?: () => number;
   wait?: (ms: number) => Promise<void>;
+  minIntervalMs?: number;
+  log?: (message: string, error: unknown) => void;
 };
 
-export const createScreenshotFrameBuffer = ({
+export const createFrameSource = ({
   captureScreenshot,
   now = Date.now,
   wait = delay,
-}: FrameBufferDeps): ScreenshotFrameBuffer => {
-  const framesByTab = new Map<number, ScreenshotFrame[]>();
-  const lastPrimeAt = new Map<number, number>();
+  minIntervalMs = SCREENSHOT_NAVIGATION_INTERVAL_MS,
+  log = (message, error) => console.warn(message, error),
+}: FrameSourceDeps): FrameSource => {
   const lastCaptureAt = new Map<number, number>();
   const captureQueues = new Map<number, Promise<void>>();
-  const tabEpochs = new Map<number, number>();
-  let globalEpoch = 0;
-
-  const epochFor = (tabId: number) => `${globalEpoch}:${tabEpochs.get(tabId) ?? 0}`;
-
-  const prune = (tabId: number, nowMs: number) => {
-    const frames = framesByTab.get(tabId);
-    if (!frames) {
-      return;
-    }
-
-    const fresh = frames.filter((frame) => nowMs - frame.capturedAt <= SCREENSHOT_FRAME_MAX_AGE_MS);
-    if (fresh.length === 0) {
-      framesByTab.delete(tabId);
-      return;
-    }
-    framesByTab.set(tabId, fresh);
-  };
-
-  const storeFrame = (tabId: number, frame: ScreenshotFrame) => {
-    const frames = [...(framesByTab.get(tabId) ?? []), frame]
-      .sort((a, b) => a.capturedAt - b.capturedAt)
-      .slice(-SCREENSHOT_FRAME_RING_SIZE);
-    framesByTab.set(tabId, frames);
-  };
-
-  const newestFrameAtOrBefore = (
-    tabId: number,
-    clickedAtMs: number,
-    expectedUrl?: string,
-  ): ScreenshotFrame | null => {
-    prune(tabId, now());
-    const candidates = (framesByTab.get(tabId) ?? []).filter(
-      (frame) =>
-        frame.capturedAt <= clickedAtMs &&
-        clickedAtMs - frame.capturedAt <= SCREENSHOT_FRAME_MAX_AGE_MS &&
-        (expectedUrl === undefined || frame.url === expectedUrl),
-    );
-
-    return candidates.reduce<ScreenshotFrame | null>(
-      (newest, frame) => (!newest || frame.capturedAt > newest.capturedAt ? frame : newest),
-      null,
-    );
-  };
 
   const enqueueCapture = <T>(tabId: number, task: () => Promise<T>): Promise<T> => {
     const previous = captureQueues.get(tabId) ?? Promise.resolve();
     const result = previous.then(async () => {
       const lastCapture = lastCaptureAt.get(tabId);
       if (lastCapture !== undefined) {
-        const remaining = SCREENSHOT_CAPTURE_INTERVAL_MS - (now() - lastCapture);
+        const remaining = minIntervalMs - (now() - lastCapture);
         if (remaining > 0) {
           await wait(remaining);
         }
@@ -142,100 +95,39 @@ export const createScreenshotFrameBuffer = ({
     return result;
   };
 
-  const captureFrame = async (
-    tabId: number,
-    options?: CaptureScreenshotOptions,
-  ): Promise<ScreenshotFrame | null> => {
-    const epoch = epochFor(tabId);
+  const toFrame = (result: ScreenshotResult): ScreenshotFrame => {
+    const capturedAt = Date.parse(result.capturedAt);
+    return {
+      dataUrl: result.dataUrl,
+      capturedAt: Number.isNaN(capturedAt) ? now() : capturedAt,
+      ...(result.url !== undefined ? { url: result.url } : {}),
+    };
+  };
 
+  const attemptNavigation = async (tabId: number, url: string): Promise<ScreenshotFrame | null> => {
     try {
-      const result = await captureScreenshot(tabId, options);
-      if (!result || epoch !== epochFor(tabId)) {
-        return null;
-      }
-
-      const frame: ScreenshotFrame = {
-        dataUrl: result.dataUrl,
-        capturedAt: Date.parse(result.capturedAt),
-        ...(result.url !== undefined ? { url: result.url } : {}),
-      };
-      storeFrame(tabId, frame);
-      return frame;
+      const result = await captureScreenshot(tabId, {
+        expectedUrl: url,
+        hideHighlightFirst: true,
+      });
+      return result ? toFrame(result) : null;
     } catch (error) {
-      console.warn("[background] Screenshot capture failed:", error);
+      log("[background] Navigation screenshot capture failed:", error);
       return null;
     }
-  };
-
-  const prime = async (tabId: number): Promise<void> => {
-    const nowMs = now();
-    const last = lastPrimeAt.get(tabId);
-    if (last !== undefined && nowMs - last < SCREENSHOT_CAPTURE_INTERVAL_MS) {
-      return;
-    }
-    lastPrimeAt.set(tabId, nowMs);
-    await enqueueCapture(tabId, () => captureFrame(tabId));
-  };
-
-  const take = async (
-    tabId: number,
-    clickedAt: string,
-    expectedUrl?: string,
-  ): Promise<ScreenshotFrame | null> => {
-    const clickedAtMs = Date.parse(clickedAt);
-    if (Number.isNaN(clickedAtMs)) {
-      return null;
-    }
-
-    const primed = newestFrameAtOrBefore(tabId, clickedAtMs, expectedUrl);
-    if (primed) {
-      return primed;
-    }
-
-    await wait(SCREENSHOT_LATE_PRIME_WAIT_MS);
-    const late = newestFrameAtOrBefore(tabId, clickedAtMs, expectedUrl);
-    if (late) {
-      return late;
-    }
-
-    if (expectedUrl === undefined) {
-      return null;
-    }
-
-    return enqueueCapture(tabId, async () => {
-      const queued = newestFrameAtOrBefore(tabId, clickedAtMs, expectedUrl);
-      if (queued) {
-        return queued;
-      }
-      return captureFrame(tabId, { expectedUrl });
-    });
   };
 
   const captureNavigation = async (tabId: number, url: string): Promise<ScreenshotFrame | null> => {
-    const capture = () =>
-      enqueueCapture(tabId, () =>
-        captureFrame(tabId, { expectedUrl: url, hideHighlightFirst: true }),
-      );
-
-    const first = await capture();
+    const first = await enqueueCapture(tabId, () => attemptNavigation(tabId, url));
     if (first) {
       return first;
     }
 
-    return capture();
+    return enqueueCapture(tabId, () => attemptNavigation(tabId, url));
   };
 
-  const clear = (tabId: number) => {
-    tabEpochs.set(tabId, (tabEpochs.get(tabId) ?? 0) + 1);
-    framesByTab.delete(tabId);
-    lastPrimeAt.delete(tabId);
+  return {
+    captureInteraction: async (frame) => frame,
+    captureNavigation,
   };
-
-  const clearAll = () => {
-    globalEpoch += 1;
-    framesByTab.clear();
-    lastPrimeAt.clear();
-  };
-
-  return { prime, take, captureNavigation, clear, clearAll };
 };

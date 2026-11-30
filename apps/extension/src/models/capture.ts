@@ -5,6 +5,7 @@ import { CliqRelayEvents } from "@repo/data-commons";
 
 import { targetElementSchema } from "./elements";
 import { getValidationResult } from "./validation";
+import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
 
 const stepActionValues = Object.values(StepAction) as [
   (typeof StepAction)[keyof typeof StepAction],
@@ -51,11 +52,21 @@ export type CaptureBridgeMessage = z.infer<typeof captureBridgeMessageSchema>;
 export const validateCaptureBridgeMessage = (data: unknown) =>
   getValidationResult(data, captureBridgeMessageSchema);
 
+export const primeScreenshotMessageSchema = z.object({
+  type: z.literal(RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT),
+  captureId: z.string().min(1),
+  url: z.string(),
+});
+export type PrimeScreenshotMessage = z.infer<typeof primeScreenshotMessageSchema>;
+
+export const validatePrimeScreenshotMessage = (data: unknown) =>
+  getValidationResult(data, primeScreenshotMessageSchema);
+
 // Types
 
 export type CaptureSink = (message: CaptureBridgeMessage) => void | Promise<void>;
 
-export type PrimeScreenshotSink = () => void | Promise<void>;
+export type PrimeScreenshotSink = (captureId: string, url: string) => void | Promise<void>;
 
 export type CaptureServiceDependencies = {
   sink: CaptureSink;

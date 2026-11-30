@@ -4,9 +4,11 @@ import { COOKIE_CONSTANTS } from "@repo/data-commons";
 
 import { createBootGate } from "@/background/boot-gate.service";
 import { createCaptureHandler } from "@/background/capture-handler";
+import { createCapturePrefetch } from "@/background/capture-prefetch";
 import { handleOnMessageExternalEvents } from "@/background/external-messages-handler";
 import { createOutboxAlarmListener } from "@/background/outbox-alarm.service";
 import { createOutboxBoot } from "@/background/outbox-boot.service";
+import { createPendingFrameService } from "@/background/pending-frame.service";
 import { restoreRecordingSession } from "@/background/recording-boot.service";
 import { createSessionManager } from "@/background/session-manager";
 import { env } from "@/constants/env";
@@ -34,7 +36,7 @@ import {
   createRecordingStateMachine,
   recordingStatusStore,
 } from "@/services/recording";
-import { screenshotFrameBuffer } from "@/services/screenshot";
+import { captureVisibleTab, frameSource, getTab } from "@/services/screenshot";
 import { getSettings, updateSettings } from "@/services/settings";
 import { isDeveloperBuild } from "@/utils/diagnostics";
 import { isMessageOfType, isSidePanelCommand } from "@/utils/message";
@@ -46,6 +48,12 @@ export default defineBackground(() => {
     void recordingStatusStore.set(status).catch(() => {});
   };
   const recording = createRecordingStateMachine("idle", mirrorRecordingStatus);
+
+  const pendingFrame = createPendingFrameService({
+    captureVisibleTab,
+    getTab,
+    storage: browser.storage.session,
+  });
 
   const stepState = createOutboxStepStateRepository(db);
   const auth = createOutboxAuth();
@@ -104,7 +112,7 @@ export default defineBackground(() => {
     stepState,
     badge,
     getActiveTab,
-    screenshotBuffer: screenshotFrameBuffer,
+    pendingFrame,
   });
 
   const diagnostics = createOutboxDiagnostics({ repository: outboxRepository, drainer });
@@ -112,7 +120,7 @@ export default defineBackground(() => {
   const outboxWriter = createOutboxWriter({
     repository: outboxRepository,
     lifecycleStore: recordingLifecycleStore,
-    screenshotBuffer: screenshotFrameBuffer,
+    frameSource,
   });
 
   const runBoot = createOutboxBoot({
@@ -121,6 +129,7 @@ export default defineBackground(() => {
     drainer,
     badge,
     runLegacyCleanup,
+    prunePendingFrames: () => pendingFrame.prune(),
     restoreRecording: () =>
       restoreRecordingSession({
         lifecycleStore: recordingLifecycleStore,
@@ -133,11 +142,13 @@ export default defineBackground(() => {
   const hydration = runBoot();
   const bootGate = createBootGate(hydration);
 
+  const capturePrefetch = createCapturePrefetch({ recording, pendingFrame });
+
   const captureHandler = createCaptureHandler({
     writer: outboxWriter,
     recording,
     lifecycleStore: recordingLifecycleStore,
-    screenshotBuffer: screenshotFrameBuffer,
+    pendingFrame,
     isPinnedTabActive: (tabId) => isTabActiveInWindow(tabId),
     onStateChanged: () => drainer.kick(),
   });
@@ -155,6 +166,8 @@ export default defineBackground(() => {
   sessionManager.setFlushPendingNavigation((tabId) => navigationListener.flushPending(tabId));
 
   browser.runtime.onMessage.addListener(async (message: unknown, sender, sendResponse) => {
+    const prefetched = capturePrefetch(message, sender);
+
     if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.GET_CSRF_TOKEN)) {
       try {
         const cookie = await browser.cookies.get({
@@ -184,7 +197,7 @@ export default defineBackground(() => {
     }
 
     return bootGate.run(async () => {
-      if (await captureHandler.handleCapture(message, sender)) {
+      if (await captureHandler.handleCapture(message, sender, prefetched)) {
         return;
       }
 

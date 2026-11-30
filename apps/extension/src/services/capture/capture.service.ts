@@ -4,7 +4,7 @@ import { CliqRelayEvents } from "@repo/data-commons";
 
 import type { CaptureEventPayload, CaptureService, CaptureServiceDependencies } from "@/models";
 import { buildKeyCombo } from "@/utils/action-text";
-import { SCREENSHOT_CAPTURE_INTERVAL_MS, TYPING_DEBOUNCE_MS } from "@/utils/constants";
+import { TYPING_DEBOUNCE_MS } from "@/utils/constants";
 import { getCaptureAction, getEventTargetElement, getNavigationAnchor } from "@/utils/dom";
 
 type BufferEntry = { kind: "char"; value: string } | { kind: "special"; label: string };
@@ -106,7 +106,7 @@ export const createCaptureService = ({
   let typingBuffer: BufferEntry[] = [];
   let lastSentText = "";
   let typingSessionId: string | null = null;
-  let lastPrimeAt = 0;
+  let lastPrimedCaptureId: string | null = null;
 
   const ensureTypingSession = (): string => {
     typingSessionId ??= crypto.randomUUID();
@@ -137,14 +137,11 @@ export const createCaptureService = ({
       return;
     }
 
-    const now = Date.now();
-    if (now - lastPrimeAt < SCREENSHOT_CAPTURE_INTERVAL_MS) {
-      return;
-    }
-    lastPrimeAt = now;
+    const captureId = crypto.randomUUID();
+    lastPrimedCaptureId = captureId;
 
     try {
-      const result = primeScreenshot();
+      const result = primeScreenshot(captureId, window.location.href);
       if (result && typeof result === "object" && "catch" in result) {
         (result as Promise<void>).catch(() => {});
       }
@@ -284,6 +281,11 @@ export const createCaptureService = ({
 
       const payload = buildCaptureEventPayload(event, window.location.href);
       if (!payload) return;
+
+      if (event.type === "click" && lastPrimedCaptureId) {
+        payload.captureId = lastPrimedCaptureId;
+        lastPrimedCaptureId = null;
+      }
 
       const navigationAnchor = getNavigationAnchor(event, event.target as Element | null);
 

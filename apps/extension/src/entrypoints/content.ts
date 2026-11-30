@@ -19,8 +19,12 @@ export default defineContentScript({
 
     const captureService = createCaptureService({
       sink: browser.runtime.sendMessage,
-      primeScreenshot: () =>
-        browser.runtime.sendMessage({ type: RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT }),
+      primeScreenshot: (captureId, url) =>
+        browser.runtime.sendMessage({
+          type: RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT,
+          captureId,
+          url,
+        }),
       shouldPrime: () => isRecording,
     });
     const stopCapture = captureService.start();

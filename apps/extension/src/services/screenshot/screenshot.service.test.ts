@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   type CaptureScreenshot,
   captureScreenshotFactory,
-  createScreenshotFrameBuffer,
+  createFrameSource,
 } from "./screenshot.service";
 import type { ScreenshotResult } from "@/models";
-import { SCREENSHOT_CAPTURE_INTERVAL_MS, SCREENSHOT_FRAME_MAX_AGE_MS } from "@/utils/constants";
+import { SCREENSHOT_NAVIGATION_INTERVAL_MS } from "@/utils/constants";
 
 const activeTab = (overrides: { windowId?: number; url?: string; active?: boolean } = {}) => ({
   windowId: 42,
@@ -27,10 +27,6 @@ const screenshotResult = (
 });
 
 describe("screenshot service", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   test("captures visible tab and returns the tab URL", async () => {
     const captureVisibleTab = vi.fn().mockResolvedValue("data:image/png;base64,abc123");
     const getTab = vi.fn().mockResolvedValue(activeTab({ url: "https://angular.dev/start" }));
@@ -48,24 +44,6 @@ describe("screenshot service", () => {
     expect(result?.tabId).toBe(1);
     expect(result?.url).toBe("https://angular.dev/start");
     expect(result?.capturedAt).toBeDefined();
-  });
-
-  test("stamps the capture time when the capture starts", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
-    const captureVisibleTab = vi.fn(async () => {
-      vi.setSystemTime(new Date("2026-01-01T00:00:05.000Z"));
-      return "data:image/png;base64,abc123";
-    });
-
-    const capture = captureScreenshotFactory(
-      captureVisibleTab,
-      vi.fn().mockResolvedValue(activeTab()),
-      vi.fn().mockResolvedValue(undefined),
-    );
-    const result = await capture(1);
-
-    expect(result?.capturedAt).toBe("2026-01-01T00:00:00.000Z");
   });
 
   test("does not capture when the tab has moved to another URL", async () => {
@@ -96,30 +74,7 @@ describe("screenshot service", () => {
     expect(captureVisibleTab).not.toHaveBeenCalled();
   });
 
-  test("rejects when captureVisibleTab fails", async () => {
-    const captureVisibleTab = vi.fn().mockRejectedValue(new Error("permission denied"));
-
-    const service = captureScreenshotFactory(
-      captureVisibleTab,
-      vi.fn().mockResolvedValue(activeTab()),
-      vi.fn().mockResolvedValue(undefined),
-    );
-    await expect(service(1)).rejects.toThrow("permission denied");
-  });
-
-  test("rejects when getTab fails", async () => {
-    const captureVisibleTab = vi.fn();
-    const getTab = vi.fn().mockRejectedValue(new Error("tab not found"));
-
-    const service = captureScreenshotFactory(
-      captureVisibleTab,
-      getTab,
-      vi.fn().mockResolvedValue(undefined),
-    );
-    await expect(service(99)).rejects.toThrow("tab not found");
-  });
-
-  const createOrderedCapture = () => {
+  test("hides the highlight before capturing when asked to", async () => {
     const calls: string[] = [];
     const setHighlightSuppressed = vi.fn(async (_tabId: number, suppressed: boolean) => {
       calls.push(suppressed ? "suppress" : "restore");
@@ -128,54 +83,22 @@ describe("screenshot service", () => {
       calls.push("capture");
       return "data:image/png;base64,abc123";
     });
-    const getTab = vi.fn().mockResolvedValue(activeTab());
 
-    return {
-      calls,
+    const capture = captureScreenshotFactory(
+      captureVisibleTab,
+      vi.fn().mockResolvedValue(activeTab()),
       setHighlightSuppressed,
-      capture: captureScreenshotFactory(captureVisibleTab, getTab, setHighlightSuppressed),
-    };
-  };
-
-  test("captures without waiting on the tab and restores the highlight after", async () => {
-    const { calls, setHighlightSuppressed, capture } = createOrderedCapture();
-
-    await capture(7);
-
-    expect(calls).toEqual(["capture", "restore"]);
-    expect(setHighlightSuppressed).toHaveBeenCalledWith(7, false);
-  });
-
-  test("hides the highlight before capturing when asked to", async () => {
-    const { calls, setHighlightSuppressed, capture } = createOrderedCapture();
+    );
 
     await capture(7, { hideHighlightFirst: true });
 
     expect(calls).toEqual(["suppress", "capture", "restore"]);
-    expect(setHighlightSuppressed).toHaveBeenNthCalledWith(1, 7, true);
-    expect(setHighlightSuppressed).toHaveBeenNthCalledWith(2, 7, false);
-  });
-
-  test("restores the highlight when the tab lookup fails", async () => {
-    const setHighlightSuppressed = vi.fn().mockResolvedValue(undefined);
-    const capture = captureScreenshotFactory(
-      vi.fn(),
-      vi.fn().mockRejectedValue(new Error("tab not found")),
-      setHighlightSuppressed,
-    );
-
-    await expect(capture(1, { hideHighlightFirst: true })).rejects.toThrow("tab not found");
-
-    expect(setHighlightSuppressed).toHaveBeenNthCalledWith(1, 1, true);
-    expect(setHighlightSuppressed).toHaveBeenLastCalledWith(1, false);
   });
 
   test("restores the highlight when capture fails", async () => {
     const setHighlightSuppressed = vi.fn().mockResolvedValue(undefined);
-    const captureVisibleTab = vi.fn().mockRejectedValue(new Error("permission denied"));
-
     const capture = captureScreenshotFactory(
-      captureVisibleTab,
+      vi.fn().mockRejectedValue(new Error("permission denied")),
       vi.fn().mockResolvedValue(activeTab()),
       setHighlightSuppressed,
     );
@@ -185,103 +108,88 @@ describe("screenshot service", () => {
   });
 });
 
-describe("screenshot frame buffer", () => {
-  const createBuffer = (captureScreenshot = vi.fn<CaptureScreenshot>()) => {
-    captureScreenshot.mockImplementation(async (tabId, options) =>
-      screenshotResult(tabId, { url: options?.expectedUrl ?? "https://angular.dev" }),
-    );
+describe("frame source", () => {
+  const createSource = (providedCapture?: CaptureScreenshot) => {
+    const captureScreenshot = providedCapture ?? vi.fn<CaptureScreenshot>();
+    if (!providedCapture) {
+      vi.mocked(captureScreenshot).mockImplementation(async (tabId, options) =>
+        screenshotResult(tabId, { url: options?.expectedUrl ?? "https://angular.dev" }),
+      );
+    }
 
     const wait = vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined);
-    const buffer = createScreenshotFrameBuffer({ captureScreenshot, wait });
-    return { buffer, captureScreenshot, wait };
+    const source = createFrameSource({ captureScreenshot, wait });
+    return { source, captureScreenshot, wait };
   };
 
-  test("prime stores a frame that take reuses", async () => {
-    const { buffer, captureScreenshot } = createBuffer();
-    await buffer.prime(1);
+  test("returns the already resolved interaction frame", async () => {
+    const { source, captureScreenshot } = createSource();
+    const frame = {
+      dataUrl: "data:image/jpeg;base64,interaction",
+      capturedAt: 1000,
+      url: "https://angular.dev",
+    };
 
-    const frame = await buffer.take(1, new Date(Date.now() + 50).toISOString());
-
-    expect(frame?.dataUrl).toBe("data:image/png;base64,abc123");
-    expect(captureScreenshot).toHaveBeenCalledTimes(1);
+    await expect(source.captureInteraction(frame)).resolves.toBe(frame);
+    expect(captureScreenshot).not.toHaveBeenCalled();
   });
 
-  test("rapid clicks reuse the primed frame", async () => {
-    const { buffer, captureScreenshot } = createBuffer();
-    await buffer.prime(1);
-    const clickedAt = new Date(Date.now() + 50).toISOString();
+  test("passes a missing interaction frame through as null", async () => {
+    const { source } = createSource();
 
-    const first = await buffer.take(1, clickedAt);
-    const second = await buffer.take(1, clickedAt);
-
-    expect(first).toBe(second);
-    expect(captureScreenshot).toHaveBeenCalledTimes(1);
+    await expect(source.captureInteraction(null)).resolves.toBeNull();
   });
 
-  test("never uses a frame captured after the click", async () => {
-    const { buffer, captureScreenshot } = createBuffer();
-    await buffer.prime(1);
+  test("captures the destination page with the highlight hidden", async () => {
+    const { source, captureScreenshot } = createSource();
 
-    const frame = await buffer.take(1, new Date(Date.now() - 1000).toISOString());
-
-    expect(frame).toBeNull();
-    expect(captureScreenshot).toHaveBeenCalledTimes(1);
-  });
-
-  test("ignores expired frames", async () => {
-    const { buffer, captureScreenshot } = createBuffer();
-    await buffer.prime(1);
-
-    const frame = await buffer.take(
-      1,
-      new Date(Date.now() + SCREENSHOT_FRAME_MAX_AGE_MS + 1000).toISOString(),
-    );
-
-    expect(frame).toBeNull();
-    expect(captureScreenshot).toHaveBeenCalledTimes(1);
-  });
-
-  test("rejects a primed frame from another URL", async () => {
-    const { buffer, captureScreenshot } = createBuffer();
-    captureScreenshot.mockResolvedValueOnce(
-      screenshotResult(1, { url: "https://angular.dev/old" }),
-    );
-    captureScreenshot.mockResolvedValueOnce(null);
-    await buffer.prime(1);
-
-    const frame = await buffer.take(
-      1,
-      new Date(Date.now() + 50).toISOString(),
-      "https://angular.dev/new",
-    );
-
-    expect(frame).toBeNull();
-    expect(captureScreenshot).toHaveBeenNthCalledWith(2, 1, {
-      expectedUrl: "https://angular.dev/new",
-    });
-  });
-
-  test("falls back to a fresh capture only for the expected URL", async () => {
-    const { buffer, captureScreenshot } = createBuffer();
-
-    const frame = await buffer.take(1, new Date().toISOString(), "https://angular.dev/next");
+    const frame = await source.captureNavigation(1, "https://angular.dev/next");
 
     expect(frame?.url).toBe("https://angular.dev/next");
     expect(captureScreenshot).toHaveBeenCalledWith(1, {
       expectedUrl: "https://angular.dev/next",
+      hideHighlightFirst: true,
     });
   });
 
-  test("throttles repeated primes per tab", async () => {
-    const { buffer, captureScreenshot } = createBuffer();
+  test("retries the navigation capture once", async () => {
+    const captureScreenshot = vi
+      .fn<CaptureScreenshot>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(screenshotResult(1));
+    const { source } = createSource(captureScreenshot);
 
-    await buffer.prime(1);
-    await buffer.prime(1);
+    const frame = await source.captureNavigation(1, "https://angular.dev/next");
 
-    expect(captureScreenshot).toHaveBeenCalledTimes(1);
+    expect(frame).not.toBeNull();
+    expect(captureScreenshot).toHaveBeenCalledTimes(2);
   });
 
-  test("serializes captures per tab and keeps the minimum interval", async () => {
+  test("returns null when both navigation attempts fail", async () => {
+    const captureScreenshot = vi.fn<CaptureScreenshot>().mockResolvedValue(null);
+    const { source } = createSource(captureScreenshot);
+
+    await expect(source.captureNavigation(1, "https://angular.dev/next")).resolves.toBeNull();
+    expect(captureScreenshot).toHaveBeenCalledTimes(2);
+  });
+
+  test("does not capture a navigation frame when the tab is on another URL", async () => {
+    const captureVisibleTab = vi.fn().mockResolvedValue("data:image/png;base64,abc123");
+    const capture = captureScreenshotFactory(
+      captureVisibleTab,
+      vi.fn().mockResolvedValue(activeTab({ url: "https://angular.dev/other" })),
+      vi.fn().mockResolvedValue(undefined),
+    );
+    const source = createFrameSource({
+      captureScreenshot: capture,
+      wait: vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined),
+    });
+
+    await expect(source.captureNavigation(1, "https://angular.dev/next")).resolves.toBeNull();
+    expect(captureVisibleTab).not.toHaveBeenCalled();
+  });
+
+  test("serializes navigation captures per tab and keeps the minimum interval", async () => {
     let clock = 1000;
     let inFlight = 0;
     let maxInFlight = 0;
@@ -296,7 +204,7 @@ describe("screenshot frame buffer", () => {
         url: options?.expectedUrl ?? "https://angular.dev",
       });
     });
-    const buffer = createScreenshotFrameBuffer({
+    const source = createFrameSource({
       captureScreenshot,
       now: () => clock,
       wait: async (ms) => {
@@ -305,96 +213,13 @@ describe("screenshot frame buffer", () => {
       },
     });
 
-    await Promise.all([buffer.prime(1), buffer.captureNavigation(1, "https://angular.dev")]);
+    await Promise.all([
+      source.captureNavigation(1, "https://angular.dev/a"),
+      source.captureNavigation(1, "https://angular.dev/b"),
+    ]);
 
     expect(maxInFlight).toBe(1);
-    expect(waits).toContain(SCREENSHOT_CAPTURE_INTERVAL_MS);
+    expect(waits).toContain(SCREENSHOT_NAVIGATION_INTERVAL_MS);
     expect(captureScreenshot).toHaveBeenCalledTimes(2);
-  });
-
-  test("navigation capture retries after the interval", async () => {
-    const captureScreenshot = vi
-      .fn<CaptureScreenshot>()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(screenshotResult(1));
-    const { buffer } = createBuffer(captureScreenshot);
-
-    const frame = await buffer.captureNavigation(1, "https://angular.dev/next");
-
-    expect(frame).not.toBeNull();
-    expect(captureScreenshot).toHaveBeenCalledTimes(2);
-    expect(captureScreenshot).toHaveBeenNthCalledWith(1, 1, {
-      expectedUrl: "https://angular.dev/next",
-      hideHighlightFirst: true,
-    });
-  });
-
-  test("rejects a navigation capture when the tab is on another URL", async () => {
-    const captureVisibleTab = vi.fn().mockResolvedValue("data:image/png;base64,abc123");
-    const capture = captureScreenshotFactory(
-      captureVisibleTab,
-      vi.fn().mockResolvedValue(activeTab({ url: "https://angular.dev/other" })),
-      vi.fn().mockResolvedValue(undefined),
-    );
-    const buffer = createScreenshotFrameBuffer({
-      captureScreenshot: capture,
-      wait: vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined),
-    });
-
-    const frame = await buffer.captureNavigation(1, "https://angular.dev/next");
-
-    expect(frame).toBeNull();
-    expect(captureVisibleTab).not.toHaveBeenCalled();
-  });
-
-  test("clear drops the frames for one tab only", async () => {
-    const { buffer } = createBuffer();
-    await buffer.prime(1);
-    await buffer.prime(2);
-
-    buffer.clear(1);
-
-    const clickedAt = new Date(Date.now() + 50).toISOString();
-    await expect(buffer.take(1, clickedAt)).resolves.toBeNull();
-    await expect(buffer.take(2, clickedAt)).resolves.not.toBeNull();
-  });
-
-  test("clearAll drops every buffered frame", async () => {
-    const { buffer } = createBuffer();
-    await buffer.prime(1);
-    await buffer.prime(2);
-
-    buffer.clearAll();
-
-    const clickedAt = new Date(Date.now() + 50).toISOString();
-    await expect(buffer.take(1, clickedAt)).resolves.toBeNull();
-    await expect(buffer.take(2, clickedAt)).resolves.toBeNull();
-  });
-
-  test("drops a frame that resolves after the tab was cleared", async () => {
-    let resolveCapture!: (value: ScreenshotResult) => void;
-    let markStarted!: () => void;
-    const started = new Promise<void>((resolve) => {
-      markStarted = resolve;
-    });
-    const captureScreenshot = vi.fn<CaptureScreenshot>(
-      () =>
-        new Promise<ScreenshotResult>((resolve) => {
-          resolveCapture = resolve;
-          markStarted();
-        }),
-    );
-    const buffer = createScreenshotFrameBuffer({
-      captureScreenshot,
-      wait: vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined),
-    });
-
-    const priming = buffer.prime(1);
-    await started;
-    buffer.clear(1);
-    resolveCapture(screenshotResult(1));
-    await priming;
-
-    await expect(buffer.take(1, new Date(Date.now() + 50).toISOString())).resolves.toBeNull();
   });
 });

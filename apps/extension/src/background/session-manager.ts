@@ -7,10 +7,10 @@ import { authulaClient } from "@/lib/authula-client";
 import { withCsrf } from "@/lib/csrf";
 import type {
   ExtensionSettings,
+  PendingFrameService,
   PinnedTab,
   RecordingLifecycleStore,
   RecordingStateMachine,
-  ScreenshotFrameBuffer,
   SidePanelCommand,
 } from "@/models";
 import { isCapturableUrl } from "@/models";
@@ -51,7 +51,7 @@ type SessionManagerDeps = {
   stepState: Pick<OutboxStepStateRepository, "retryFailedSteps" | "discardUnsyncedSteps">;
   badge: Pick<OutboxBadge, "refresh">;
   getActiveTab: () => Promise<ActiveTab | undefined>;
-  screenshotBuffer: Pick<ScreenshotFrameBuffer, "clear" | "clearAll">;
+  pendingFrame: Pick<PendingFrameService, "clearAll">;
 };
 
 const toPinnedTab = (tab: ActiveTab): PinnedTab => ({
@@ -73,8 +73,10 @@ export const createSessionManager = ({
   stepState,
   badge,
   getActiveTab,
-  screenshotBuffer,
+  pendingFrame,
 }: SessionManagerDeps) => {
+  const clearPendingFrames = (): Promise<void> => pendingFrame.clearAll();
+
   let clearPendingActivations: (() => void) | undefined;
   let clearDedupe: (() => void) | undefined;
   let flushPendingNavigation: ((tabId: number) => Promise<void>) | undefined;
@@ -127,7 +129,7 @@ export const createSessionManager = ({
     }
 
     recording.stop();
-    screenshotBuffer.clearAll();
+    await clearPendingFrames();
     await lifecycleStore.patch({
       status: "stopped",
       sessionId: undefined,
@@ -178,7 +180,7 @@ export const createSessionManager = ({
       return;
     }
 
-    screenshotBuffer.clear(tabId);
+    await clearPendingFrames();
 
     if (lifecycle.status !== "recording" && lifecycle.status !== "paused") {
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
@@ -204,7 +206,7 @@ export const createSessionManager = ({
 
     if (lifecycle.status === "recording" || lifecycle.status === "paused") {
       recording.stop();
-      screenshotBuffer.clearAll();
+      await clearPendingFrames();
       await recordingSession.expire();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
     } else {
@@ -254,7 +256,7 @@ export const createSessionManager = ({
 
   const clearSession = async (sessionId: string): Promise<void> => {
     await repository.deleteSessionData(sessionId);
-    screenshotBuffer.clearAll();
+    await clearPendingFrames();
     await lifecycleStore.patch({
       status: "idle",
       sessionId: undefined,
@@ -277,7 +279,7 @@ export const createSessionManager = ({
     }
 
     recording.stop();
-    screenshotBuffer.clearAll();
+    await clearPendingFrames();
     await lifecycleStore.patch({
       status: "stopped",
       pendingStart: undefined,
@@ -372,7 +374,7 @@ export const createSessionManager = ({
           );
         }
 
-        await screenshotBuffer.clearAll();
+        await clearPendingFrames();
 
         try {
           await recordingSession.start();
@@ -396,7 +398,7 @@ export const createSessionManager = ({
       case "pause_recording": {
         recording.pause();
         await flushNavigation();
-        screenshotBuffer.clearAll();
+        await clearPendingFrames();
         await recordingSession.pause();
         return undefined;
       }
@@ -408,7 +410,7 @@ export const createSessionManager = ({
       case "stop_recording": {
         recording.stop();
         await flushNavigation();
-        screenshotBuffer.clearAll();
+        await clearPendingFrames();
         await recordingSession.stop();
         await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
         const lifecycle = await lifecycleStore.get();

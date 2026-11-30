@@ -10,6 +10,7 @@ type OutboxBootDeps = {
   drainer: Pick<OutboxDrainer, "drainAll">;
   badge: Pick<OutboxBadge, "refresh">;
   runLegacyCleanup: () => Promise<void>;
+  prunePendingFrames: () => Promise<void>;
   restoreRecording: () => Promise<RecordingStatus>;
   log?: (message: string, error: unknown) => void;
 };
@@ -20,6 +21,7 @@ export const createOutboxBoot = ({
   drainer,
   badge,
   runLegacyCleanup,
+  prunePendingFrames,
   restoreRecording,
   log = (message, error) => console.warn(message, error),
 }: OutboxBootDeps) => {
@@ -31,6 +33,12 @@ export const createOutboxBoot = ({
     await scheduler.ensureMaintenanceAlarm();
 
     const status = await restoreRecording();
+
+    try {
+      await prunePendingFrames();
+    } catch (error) {
+      log("[background] Failed to prune pending frames after boot:", error);
+    }
 
     await scheduler.runMaintenance();
 
