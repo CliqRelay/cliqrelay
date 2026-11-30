@@ -47,6 +47,7 @@ const setup = ({
     writeCapture: vi.fn().mockResolvedValue(null),
     writeTyping: vi.fn().mockResolvedValue(null),
     writeNavigation: vi.fn().mockResolvedValue(null),
+    updateNavigationUrl: vi.fn().mockResolvedValue(undefined),
     enrichNavigationScreenshot: vi.fn().mockResolvedValue(undefined),
     abandonNavigationScreenshot: vi.fn().mockResolvedValue(0),
   };

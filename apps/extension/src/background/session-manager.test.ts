@@ -198,6 +198,7 @@ const setup = ({
     clearAll: vi.fn(),
   };
   const flushPendingNavigation = vi.fn().mockResolvedValue(undefined);
+  const clearDedupe = vi.fn();
 
   const manager = createSessionManager({
     recording,
@@ -215,6 +216,7 @@ const setup = ({
     screenshotBuffer,
   });
   manager.setFlushPendingNavigation(flushPendingNavigation);
+  manager.setClearDedupe(clearDedupe);
 
   return {
     manager,
@@ -230,6 +232,7 @@ const setup = ({
     updateSettings,
     screenshotBuffer,
     flushPendingNavigation,
+    clearDedupe,
     readLifecycle,
   };
 };
@@ -289,6 +292,16 @@ describe("session manager commands", () => {
           isBlocked: false,
         },
       });
+    });
+
+    test("clears navigation dedupe when a new recording starts", async () => {
+      const { manager, clearDedupe } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "start_recording" }));
+
+      expect(clearDedupe).toHaveBeenCalledTimes(1);
     });
 
     test("rejects a restricted page before creating the guide", async () => {

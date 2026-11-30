@@ -76,6 +76,7 @@ export const createSessionManager = ({
   screenshotBuffer,
 }: SessionManagerDeps) => {
   let clearPendingActivations: (() => void) | undefined;
+  let clearDedupe: (() => void) | undefined;
   let flushPendingNavigation: ((tabId: number) => Promise<void>) | undefined;
 
   const recordingSession = createRecordingSessionService({
@@ -101,6 +102,10 @@ export const createSessionManager = ({
 
   const setClearPendingActivations = (fn: () => void) => {
     clearPendingActivations = fn;
+  };
+
+  const setClearDedupe = (fn: () => void) => {
+    clearDedupe = fn;
   };
 
   const setFlushPendingNavigation = (fn: (tabId: number) => Promise<void>) => {
@@ -355,6 +360,7 @@ export const createSessionManager = ({
     switch (message.command) {
       case "start_recording": {
         clearPendingActivations?.();
+        clearDedupe?.();
 
         const activeTab = await getActiveTab();
         if (!activeTab) {
@@ -457,6 +463,7 @@ export const createSessionManager = ({
 
   return {
     setClearPendingActivations,
+    setClearDedupe,
     setFlushPendingNavigation,
     handleSessionExpired,
     handleGuideGone,

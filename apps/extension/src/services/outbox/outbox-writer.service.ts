@@ -246,6 +246,13 @@ export const createOutboxWriter = ({
       return repository.appendStep(navigationStepInput(session, url, capturedAt));
     });
 
+  const updateNavigationUrl = (stepId: string, url: string): Promise<void> =>
+    repository.updateNavigationStepUrl(
+      stepId,
+      url,
+      getStepActionText(undefined, "navigation", url),
+    );
+
   const enrichNavigationScreenshot = async (
     stepId: string,
     tabId: number,
@@ -267,6 +274,7 @@ export const createOutboxWriter = ({
     writeCapture,
     writeTyping,
     writeNavigation,
+    updateNavigationUrl,
     enrichNavigationScreenshot,
     abandonNavigationScreenshot,
   };

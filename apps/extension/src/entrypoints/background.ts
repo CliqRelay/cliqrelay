@@ -149,7 +149,8 @@ export default defineBackground(() => {
     onStateChanged: () => drainer.kick(),
   });
 
-  const { clearPendingActivations } = navigationListener.start();
+  const { clearDedupe, clearPendingActivations } = navigationListener.start();
+  sessionManager.setClearDedupe(clearDedupe);
   sessionManager.setClearPendingActivations(clearPendingActivations);
   sessionManager.setFlushPendingNavigation((tabId) => navigationListener.flushPending(tabId));
 
