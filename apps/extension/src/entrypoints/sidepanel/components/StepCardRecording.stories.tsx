@@ -47,3 +47,16 @@ export const DismissingPendingStepUsesLocalId: Story = {
     await expect(args.onDelete).not.toHaveBeenCalled();
   },
 };
+
+export const QueuedWithScreenshotSkeleton: Story = {
+  args: {
+    step: pendingStep,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getByText("Queued")).toBeVisible();
+    await expect(canvas.getByRole("status", { name: "Screenshot pending" })).toBeVisible();
+    await expect(canvas.queryByRole("img", { name: "Screenshot" })).toBeNull();
+  },
+};

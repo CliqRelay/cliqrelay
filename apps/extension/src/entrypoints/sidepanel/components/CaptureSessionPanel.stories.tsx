@@ -3,6 +3,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
 import {
+  activePinnedTab,
+  backgroundPinnedTab,
+  blockedPinnedTab,
   failedCounts,
   failedStep,
   pendingCounts,
@@ -33,6 +36,7 @@ const meta = {
     isDraining: false,
     guideId: "guide-1",
     stepCount: 3,
+    pinnedTab: activePinnedTab,
     isPending: false,
     error: null,
     onPause: asyncNoop,
@@ -54,9 +58,36 @@ export const Recording: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Recording")).toBeVisible();
     await expect(canvas.getByText("3 steps")).toBeVisible();
+    await expect(canvas.getByText(activePinnedTab.title)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Complete capture" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Delete guide" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Cancel recording" })).toBeNull();
+  },
+};
+
+export const BlockedPinnedTab: Story = {
+  args: {
+    pinnedTab: blockedPinnedTab,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Captures blocked on this page")).toBeVisible();
+    await expect(
+      canvas.queryByText("Screenshots deferred while the tab is in the background"),
+    ).toBeNull();
+  },
+};
+
+export const DeferredPinnedTab: Story = {
+  args: {
+    pinnedTab: backgroundPinnedTab,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("Screenshots deferred while the tab is in the background"),
+    ).toBeVisible();
+    await expect(canvas.queryByText("Captures blocked on this page")).toBeNull();
   },
 };
 

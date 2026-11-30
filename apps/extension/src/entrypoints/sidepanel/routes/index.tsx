@@ -16,6 +16,7 @@ import {
 import { useActiveTeamId } from "../hooks/useActiveTeamId";
 import { fetchAuthSession } from "../hooks/useAuthSession";
 import { useLiveSession } from "../hooks/useLiveSession";
+import { usePinnedTab } from "../hooks/usePinnedTab";
 import { useRecordingLifecycle } from "../hooks/useRecordingLifecycle";
 import { useSessionSteps } from "../hooks/useSessionSteps";
 import { useSidePanelCommands } from "../hooks/useSidePanelCommands";
@@ -39,6 +40,7 @@ function Home() {
   useSignedOutRedirect(lifecycle.isSignedOut);
 
   const commands = useSidePanelCommands();
+  const pinnedTab = usePinnedTab(lifecycle.lifecycle);
   const session = useLiveSession(lifecycle.sessionId);
   const { progress } = useSessionSteps(lifecycle.sessionId);
   const counts = useSyncCounts(lifecycle.sessionId);
@@ -164,6 +166,7 @@ function Home() {
           isDraining={isDraining}
           guideId={guideId}
           stepCount={stepCount}
+          pinnedTab={pinnedTab}
           isPending={isPending}
           error={error}
           onPause={handlePause}

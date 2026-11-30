@@ -100,10 +100,33 @@ describe("useSessionSteps", () => {
       jobId: "step-1",
       action: "click",
       actionText: 'Click "Save"',
-      phase: "persisting",
+      phase: "queued",
+      screenshotPending: false,
       targetElement: { clickX: 10, clickY: 20 },
     });
     expect(result.current.progress[0]?.thumbnail).toBeDefined();
+  });
+
+  test("drops a stale preview while the screenshot is still pending", async () => {
+    const step = makeStep({
+      screenshotState: "pending",
+      screenshotBlobId: "blob-screenshot",
+      thumbnailBlobId: "blob-thumbnail",
+    });
+    mocks.useLiveQuery.mockReturnValue({
+      steps: [step],
+      blobs: [
+        makeBlob("blob-screenshot", step.id, "screenshot"),
+        makeBlob("blob-thumbnail", step.id, "thumbnail"),
+      ],
+    });
+
+    const { result } = renderHook(() => useSessionSteps("session-1"));
+
+    await waitFor(() => expect(result.current.progress[0]?.screenshotPending).toBe(true));
+
+    expect(result.current.progress[0]?.screenshotUrl).toBeUndefined();
+    expect(result.current.progress[0]?.thumbnail).toBeUndefined();
   });
 
   test("keeps server screenshot URLs for synced steps", () => {
