@@ -3,10 +3,11 @@ import { describe, expect, test, vi } from "vitest";
 import { CliqRelayEvents } from "@repo/data-commons";
 
 import { createCaptureHandler } from "./capture-handler";
-import type { RecordingStateMachine } from "@/models";
+import type { OutboxLifecycle, RecordingStateMachine } from "@/models";
 import { createRecordingStateMachine } from "@/services/recording/recording.service";
 
 const TAB_ID = 5;
+const TAB_URL = "https://angular.dev/guide";
 
 const clickMessage = {
   source: "content-script" as const,
@@ -30,63 +31,134 @@ const typingMessage = {
   },
 };
 
-const setup = (recording: RecordingStateMachine = createRecordingStateMachine("recording")) => {
+type SetupOptions = {
+  recording?: RecordingStateMachine;
+  lifecycle?: OutboxLifecycle;
+};
+
+const setup = ({
+  recording = createRecordingStateMachine("recording"),
+  lifecycle = { status: "recording", isSignedOut: false, sessionId: "session-1", tabId: TAB_ID },
+}: SetupOptions = {}) => {
   const writer = {
     writeCapture: vi.fn().mockResolvedValue(null),
     writeTyping: vi.fn().mockResolvedValue(null),
     writeNavigation: vi.fn().mockResolvedValue(null),
   };
+  const lifecycleStore = { get: vi.fn().mockResolvedValue(lifecycle) };
   const onStateChanged = vi.fn().mockResolvedValue(undefined);
 
-  const { handleCapture } = createCaptureHandler({ writer, recording, onStateChanged });
+  const { handleCapture } = createCaptureHandler({
+    writer,
+    recording,
+    lifecycleStore,
+    onStateChanged,
+  });
 
-  return { handleCapture, writer, onStateChanged };
+  return { handleCapture, writer, lifecycleStore, onStateChanged };
 };
+
+const sender = (tabId = TAB_ID) => ({ tab: { id: tabId, url: TAB_URL } }) as never;
 
 describe("capture handler", () => {
   describe("handleCapture", () => {
-    test("writes a click through the local outbox writer", async () => {
+    test("writes a click with the tab URL and waits for the write", async () => {
       const { handleCapture, writer, onStateChanged } = setup();
+      let resolveWrite!: () => void;
+      writer.writeCapture.mockReturnValue(
+        new Promise((resolve) => {
+          resolveWrite = () => resolve(null);
+        }),
+      );
 
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
+      const handling = handleCapture(clickMessage, sender());
+      await vi.waitFor(() => expect(writer.writeCapture).toHaveBeenCalled());
+      expect(onStateChanged).not.toHaveBeenCalled();
 
-      await vi.waitFor(() => expect(onStateChanged).toHaveBeenCalled());
-      expect(writer.writeCapture).toHaveBeenCalledTimes(1);
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, TAB_ID);
+      resolveWrite();
+      await expect(handling).resolves.toBe(true);
+
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, TAB_ID, TAB_URL);
       expect(writer.writeTyping).not.toHaveBeenCalled();
+      expect(onStateChanged).toHaveBeenCalled();
     });
 
     test("writes free typing through the typing upsert path", async () => {
       const { handleCapture, writer } = setup();
 
-      handleCapture(typingMessage, { tab: { id: TAB_ID } } as never);
+      await handleCapture(typingMessage, sender());
 
-      await vi.waitFor(() => expect(writer.writeTyping).toHaveBeenCalled());
-      expect(writer.writeTyping).toHaveBeenCalledWith(typingMessage, TAB_ID);
+      expect(writer.writeTyping).toHaveBeenCalledWith(typingMessage, TAB_ID, TAB_URL);
       expect(writer.writeCapture).not.toHaveBeenCalled();
     });
 
-    test("does not write when recording is paused", () => {
-      const { handleCapture, writer } = setup(createRecordingStateMachine("paused"));
+    test("does not write when recording is paused", async () => {
+      const { handleCapture, writer } = setup({
+        recording: createRecordingStateMachine("paused"),
+      });
 
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
+      await handleCapture(clickMessage, sender());
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(writer.writeTyping).not.toHaveBeenCalled();
     });
 
-    test("warns at most once when captures arrive without a recording session", () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const { handleCapture, writer } = setup(createRecordingStateMachine("idle"));
+    test("drops a capture from a tab other than the pinned tab", async () => {
+      const { handleCapture, writer } = setup();
 
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
-      handleCapture(clickMessage, { tab: { id: TAB_ID } } as never);
+      await handleCapture(clickMessage, sender(TAB_ID + 1));
+
+      expect(writer.writeCapture).not.toHaveBeenCalled();
+    });
+
+    test("allows a legacy capture when no tab is pinned", async () => {
+      const { handleCapture, writer } = setup({
+        lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
+      });
+
+      await handleCapture(clickMessage, sender());
+
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, TAB_ID, TAB_URL);
+    });
+
+    test("warns at most once when captures arrive without a recording session", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { handleCapture, writer } = setup({
+        recording: createRecordingStateMachine("idle"),
+      });
+
+      await handleCapture(clickMessage, sender());
+      await handleCapture(clickMessage, sender());
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith("[background] Dropped capture: status=idle action=click");
 
       warn.mockRestore();
+    });
+
+    test("keeps the handler alive when the writer fails", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { handleCapture, writer, onStateChanged } = setup();
+      writer.writeCapture.mockRejectedValue(new Error("dexie down"));
+
+      await expect(handleCapture(clickMessage, sender())).resolves.toBe(true);
+
+      expect(warn).toHaveBeenCalledWith(
+        "[background] Local capture write failed:",
+        expect.any(Error),
+      );
+      expect(onStateChanged).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    test("ignores messages that are not captures", async () => {
+      const { handleCapture, writer, lifecycleStore } = setup();
+
+      await expect(handleCapture({ type: "something-else" }, sender())).resolves.toBe(false);
+
+      expect(lifecycleStore.get).not.toHaveBeenCalled();
+      expect(writer.writeCapture).not.toHaveBeenCalled();
     });
   });
 });

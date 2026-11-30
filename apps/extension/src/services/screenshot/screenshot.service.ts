@@ -5,7 +5,6 @@ import type {
   ScreenshotFrame,
   ScreenshotFrameBuffer,
   ScreenshotResult,
-  ScreenshotService,
   SetHighlightSuppressed,
 } from "@/models";
 import { delay } from "@/utils/async";
@@ -14,7 +13,6 @@ import {
   SCREENSHOT_FRAME_MAX_AGE_MS,
   SCREENSHOT_FRAME_RING_SIZE,
   SCREENSHOT_LATE_PRIME_WAIT_MS,
-  SCREENSHOT_THROTTLE_MS,
 } from "@/utils/constants";
 
 export type CaptureScreenshot = ReturnType<typeof captureScreenshotFactory>;
@@ -241,33 +239,3 @@ export const createScreenshotFrameBuffer = ({
 
   return { prime, take, captureNavigation, clear, clearAll };
 };
-
-export const createScreenshotService = (
-  captureScreenshot: CaptureScreenshot,
-): ScreenshotService => {
-  const lastScreenshotTimestamps = new Map<number, number>();
-
-  const captureWithThrottle = async (
-    tabId: number,
-    options?: CaptureScreenshotOptions,
-  ): Promise<string | null> => {
-    const now = Date.now();
-    const lastTime = lastScreenshotTimestamps.get(tabId) ?? 0;
-    if (now - lastTime < SCREENSHOT_THROTTLE_MS) {
-      return null;
-    }
-    lastScreenshotTimestamps.set(tabId, now);
-
-    try {
-      const result = await captureScreenshot(tabId, options);
-      return result?.dataUrl ?? null;
-    } catch (error) {
-      console.warn("[background] Screenshot capture failed:", error);
-      return null;
-    }
-  };
-
-  return { captureWithThrottle };
-};
-
-export type { ScreenshotService };

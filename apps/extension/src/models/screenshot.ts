@@ -32,10 +32,3 @@ export type ScreenshotFrameBuffer = {
   clear: (tabId: number) => void;
   clearAll: () => void;
 };
-
-export type ScreenshotService = {
-  captureWithThrottle: (
-    tabId: number,
-    options?: CaptureScreenshotOptions,
-  ) => Promise<string | null>;
-};

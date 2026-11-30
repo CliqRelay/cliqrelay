@@ -1,6 +1,6 @@
 import type { Browser } from "wxt/browser";
 
-import type { RecordingStateMachine } from "@/models";
+import type { RecordingLifecycleStore, RecordingStateMachine } from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
 import { createDroppedCaptureReporter } from "@/utils/diagnostics";
 import { isCaptureBridgeMessage } from "@/utils/message";
@@ -8,13 +8,22 @@ import { isCaptureBridgeMessage } from "@/utils/message";
 type CaptureHandlerDeps = {
   writer: OutboxWriter;
   recording: RecordingStateMachine;
+  lifecycleStore: Pick<RecordingLifecycleStore, "get">;
   onStateChanged?: () => void | Promise<void>;
 };
 
-export const createCaptureHandler = ({ writer, recording, onStateChanged }: CaptureHandlerDeps) => {
+export const createCaptureHandler = ({
+  writer,
+  recording,
+  lifecycleStore,
+  onStateChanged,
+}: CaptureHandlerDeps) => {
   const reportDroppedCapture = createDroppedCaptureReporter();
 
-  const handleCapture = (message: unknown, sender: Browser.runtime.MessageSender) => {
+  const handleCapture = async (
+    message: unknown,
+    sender: Browser.runtime.MessageSender,
+  ): Promise<boolean> => {
     if (!isCaptureBridgeMessage(message)) {
       return false;
     }
@@ -30,18 +39,26 @@ export const createCaptureHandler = ({ writer, recording, onStateChanged }: Capt
       return true;
     }
 
+    const lifecycle = await lifecycleStore.get();
+    if (lifecycle.tabId !== undefined && lifecycle.tabId !== tabId) {
+      return true;
+    }
+
+    const tabUrl = sender.tab?.url ?? message.payload.url;
     const isTyping = message.payload.action === "input" && message.payload.typedText != null;
     const write = isTyping
-      ? writer.writeTyping(message, tabId)
-      : writer.writeCapture(message, tabId);
+      ? writer.writeTyping(message, tabId, tabUrl)
+      : writer.writeCapture(message, tabId, tabUrl);
 
-    void write
-      .catch((error) => {
-        console.warn("[background] Local capture write failed:", error);
-      })
-      .finally(() => {
-        void onStateChanged?.();
+    try {
+      await write;
+    } catch (error) {
+      console.warn("[background] Local capture write failed:", error);
+    } finally {
+      void Promise.resolve(onStateChanged?.()).catch((error: unknown) => {
+        console.warn("[background] Capture state change handler failed:", error);
       });
+    }
 
     return true;
   };
