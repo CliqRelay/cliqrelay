@@ -34,7 +34,7 @@ import {
   createRecordingStateMachine,
   recordingStatusStore,
 } from "@/services/recording";
-import { screenshotFrameBuffer, screenshotService } from "@/services/screenshot";
+import { screenshotFrameBuffer } from "@/services/screenshot";
 import { getSettings, updateSettings } from "@/services/settings";
 import { isDeveloperBuild } from "@/utils/diagnostics";
 import { isMessageOfType, isSidePanelCommand } from "@/utils/message";
@@ -112,12 +112,13 @@ export default defineBackground(() => {
   const outboxWriter = createOutboxWriter({
     repository: outboxRepository,
     lifecycleStore: recordingLifecycleStore,
-    screenshotService,
+    screenshotBuffer: screenshotFrameBuffer,
   });
 
   const captureHandler = createCaptureHandler({
     writer: outboxWriter,
     recording,
+    lifecycleStore: recordingLifecycleStore,
     onStateChanged: () => drainer.kick(),
   });
 
@@ -156,8 +157,8 @@ export default defineBackground(() => {
       return bootGate.run(() => diagnostics.getState());
     }
 
-    return bootGate.run(() => {
-      if (captureHandler.handleCapture(message, sender)) {
+    return bootGate.run(async () => {
+      if (await captureHandler.handleCapture(message, sender)) {
         return;
       }
 

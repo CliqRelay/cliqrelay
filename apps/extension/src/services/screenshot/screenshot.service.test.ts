@@ -4,7 +4,6 @@ import {
   type CaptureScreenshot,
   captureScreenshotFactory,
   createScreenshotFrameBuffer,
-  createScreenshotService,
 } from "./screenshot.service";
 import type { ScreenshotResult } from "@/models";
 import { SCREENSHOT_CAPTURE_INTERVAL_MS, SCREENSHOT_FRAME_MAX_AGE_MS } from "@/utils/constants";
@@ -183,36 +182,6 @@ describe("screenshot service", () => {
 
     await expect(capture(1)).rejects.toThrow("permission denied");
     expect(setHighlightSuppressed).toHaveBeenLastCalledWith(1, false);
-  });
-
-  test("does not touch the highlight for throttled captures", async () => {
-    const setHighlightSuppressed = vi.fn().mockResolvedValue(undefined);
-    const capture = captureScreenshotFactory(
-      vi.fn().mockResolvedValue("data:image/png;base64,abc123"),
-      vi.fn().mockResolvedValue(activeTab()),
-      setHighlightSuppressed,
-    );
-    const service = createScreenshotService(capture);
-
-    await service.captureWithThrottle(1);
-    setHighlightSuppressed.mockClear();
-    const result = await service.captureWithThrottle(1);
-
-    expect(result).toBeNull();
-    expect(setHighlightSuppressed).not.toHaveBeenCalled();
-  });
-
-  test("returns null from the legacy service when the tab rejects the capture", async () => {
-    const captureVisibleTab = vi.fn().mockResolvedValue("data:image/png;base64,abc123");
-    const capture = captureScreenshotFactory(
-      captureVisibleTab,
-      vi.fn().mockResolvedValue(activeTab({ active: false })),
-      vi.fn().mockResolvedValue(undefined),
-    );
-    const service = createScreenshotService(capture);
-
-    await expect(service.captureWithThrottle(1)).resolves.toBeNull();
-    expect(captureVisibleTab).not.toHaveBeenCalled();
   });
 });
 
