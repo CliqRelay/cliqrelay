@@ -140,7 +140,7 @@ describe("outbox writer", () => {
         actionText: 'Navigate to "https://angular.dev"',
         url: "https://angular.dev",
         capturedAt: NOW,
-        screenshotState: "pending",
+        screenshotState: "none",
       });
       expect(vi.mocked(repository.appendStep).mock.calls[1]?.[0]).toEqual(
         expect.objectContaining({
@@ -159,7 +159,7 @@ describe("outbox writer", () => {
       enrichment.resolve(blobs);
 
       await expect(write).resolves.toMatchObject({ id: "click-1" });
-      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["nav-1", "click-1"], {
+      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["click-1"], {
         screenshot: blobs.screenshotBlob,
         thumbnail: blobs.thumbnailBlob,
       });
@@ -193,7 +193,7 @@ describe("outbox writer", () => {
       expect(screenshotBuffer.take).not.toHaveBeenCalled();
     });
 
-    test("marks every pending row unavailable when no frame is available", async () => {
+    test("marks only the interaction row unavailable when no frame is available", async () => {
       const { writer, repository, screenshotBuffer } = setup();
       vi.mocked(repository.appendStep)
         .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
@@ -204,11 +204,11 @@ describe("outbox writer", () => {
         id: "click-1",
       });
 
-      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1", "click-1"]);
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["click-1"]);
       expect(repository.attachStepBlobs).not.toHaveBeenCalled();
     });
 
-    test("marks the initial navigation unavailable when the interaction row fails", async () => {
+    test("does not mark the initial navigation when the interaction row fails", async () => {
       const { writer, repository, screenshotBuffer } = setup();
       vi.mocked(repository.appendStep)
         .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
@@ -216,7 +216,7 @@ describe("outbox writer", () => {
 
       await expect(writer.writeCapture(createMessage({}), TAB_ID)).rejects.toThrow("dexie down");
 
-      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
+      expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
       expect(screenshotBuffer.take).not.toHaveBeenCalled();
     });
 
@@ -256,7 +256,7 @@ describe("outbox writer", () => {
       expect(screenshotBuffer.take).not.toHaveBeenCalled();
     });
 
-    test("enriches the initial navigation row for the first typing capture", async () => {
+    test("creates the initial navigation row without capturing a screenshot for first typing", async () => {
       const { writer, repository, screenshotBuffer, processScreenshot } = setup();
       vi.mocked(repository.appendStep).mockResolvedValue(
         createStep({ id: "nav-1", kind: "navigation" }),
@@ -269,12 +269,20 @@ describe("outbox writer", () => {
 
       await writer.writeTyping(message, TAB_ID, "https://angular.dev/guide");
 
-      expect(screenshotBuffer.take).toHaveBeenCalledWith(TAB_ID, NOW, "https://angular.dev/guide");
-      expect(processScreenshot).toHaveBeenCalledWith("data:image/png;base64,abc123");
-      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["nav-1"], {
-        screenshot: blobs.screenshotBlob,
-        thumbnail: blobs.thumbnailBlob,
+      expect(repository.appendStep).toHaveBeenCalledWith({
+        sessionId: session.id,
+        guideId: session.guideId,
+        kind: "navigation",
+        action: "navigation",
+        actionText: 'Navigate to "https://angular.dev"',
+        url: "https://angular.dev",
+        capturedAt: NOW,
+        screenshotState: "none",
       });
+      expect(screenshotBuffer.take).not.toHaveBeenCalled();
+      expect(processScreenshot).not.toHaveBeenCalled();
+      expect(repository.attachStepBlobs).not.toHaveBeenCalled();
+      expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
     });
 
     test("deletes the typing row when the field becomes empty", async () => {

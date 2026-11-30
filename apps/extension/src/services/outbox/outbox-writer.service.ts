@@ -6,6 +6,7 @@ import type {
   ProcessedScreenshot,
   RecordingLifecycleStore,
   ScreenshotFrameBuffer,
+  ScreenshotState,
 } from "@/models";
 import type { OutboxRepository } from "@/services/outbox/outbox.repository";
 import { createScreenshotEnrichmentQueue } from "@/services/screenshot/screenshot-enrichment.service";
@@ -77,6 +78,7 @@ export const createOutboxWriter = ({
     session: LocalSession,
     url: string,
     capturedAt: string,
+    screenshotState: ScreenshotState = "pending",
   ): AppendStepInput => ({
     sessionId: session.id,
     guideId: session.guideId,
@@ -85,7 +87,7 @@ export const createOutboxWriter = ({
     actionText: getStepActionText(undefined, "navigation", url),
     url,
     capturedAt,
-    screenshotState: "pending",
+    screenshotState,
   });
 
   const ensureInitialNavigation = async (
@@ -97,7 +99,7 @@ export const createOutboxWriter = ({
       return undefined;
     }
 
-    return repository.appendStep(navigationStepInput(session, url, capturedAt));
+    return repository.appendStep(navigationStepInput(session, url, capturedAt, "none"));
   };
 
   const enrich = (stepIds: readonly string[], dataUrl: string): Promise<void> =>
@@ -116,37 +118,27 @@ export const createOutboxWriter = ({
         return null;
       }
 
-      const initial = await ensureInitialNavigation(session, payload.url, payload.capturedAt);
+      await ensureInitialNavigation(session, payload.url, payload.capturedAt);
 
-      try {
-        const step = await repository.appendStep({
-          sessionId: session.id,
-          guideId: session.guideId,
-          kind: "interaction",
-          action: payload.action,
-          actionText: buildActionText(
-            payload.action,
-            payload.targetElement,
-            payload.typedText,
-            payload.keyCombo,
-          ),
-          url: payload.url,
-          capturedAt: payload.capturedAt,
-          targetElement: payload.targetElement as Record<string, unknown> | undefined,
-          typingSessionId: payload.typingSessionId,
-          screenshotState: "pending",
-        });
+      const step = await repository.appendStep({
+        sessionId: session.id,
+        guideId: session.guideId,
+        kind: "interaction",
+        action: payload.action,
+        actionText: buildActionText(
+          payload.action,
+          payload.targetElement,
+          payload.typedText,
+          payload.keyCombo,
+        ),
+        url: payload.url,
+        capturedAt: payload.capturedAt,
+        targetElement: payload.targetElement as Record<string, unknown> | undefined,
+        typingSessionId: payload.typingSessionId,
+        screenshotState: "pending",
+      });
 
-        return {
-          step,
-          stepIds: [initial?.id, step.id].filter((id): id is string => id !== undefined),
-        };
-      } catch (error) {
-        if (initial) {
-          await repository.markScreenshotUnavailable([initial.id]);
-        }
-        throw error;
-      }
+      return { step, stepIds: [step.id] };
     });
 
     if (!rows) {
@@ -169,8 +161,8 @@ export const createOutboxWriter = ({
 
   const writeTyping = async (
     message: CaptureBridgeMessage,
-    tabId: number,
-    tabUrl?: string,
+    _tabId: number,
+    _tabUrl?: string,
   ): Promise<LocalStep | null> => {
     const payload = message.payload;
 
@@ -191,44 +183,22 @@ export const createOutboxWriter = ({
         return null;
       }
 
-      const initial = await ensureInitialNavigation(session, payload.url, payload.capturedAt);
+      await ensureInitialNavigation(session, payload.url, payload.capturedAt);
 
-      try {
-        const step = await repository.upsertTypingStep({
-          sessionId: session.id,
-          guideId: session.guideId,
-          kind: "interaction",
-          action: "input",
-          actionText: buildActionText("input", undefined, payload.typedText),
-          url: payload.url,
-          capturedAt: payload.capturedAt,
-          typingSessionId,
-          screenshotState: "none",
-        });
-
-        return { step, initialStepId: initial?.id };
-      } catch (error) {
-        if (initial) {
-          await repository.markScreenshotUnavailable([initial.id]);
-        }
-        throw error;
-      }
+      return repository.upsertTypingStep({
+        sessionId: session.id,
+        guideId: session.guideId,
+        kind: "interaction",
+        action: "input",
+        actionText: buildActionText("input", undefined, payload.typedText),
+        url: payload.url,
+        capturedAt: payload.capturedAt,
+        typingSessionId,
+        screenshotState: "none",
+      });
     });
 
-    if (!result) {
-      return null;
-    }
-
-    if (result.initialStepId) {
-      const frame = await screenshotBuffer.take(tabId, payload.capturedAt, tabUrl);
-      if (frame) {
-        await enrich([result.initialStepId], frame.dataUrl);
-      } else {
-        await repository.markScreenshotUnavailable([result.initialStepId]);
-      }
-    }
-
-    return result.step;
+    return result;
   };
 
   const writeNavigation = ({ url, capturedAt }: NavigationWriteInput): Promise<LocalStep | null> =>
