@@ -60,7 +60,8 @@ describe("screenshot frame source", () => {
   });
 
   test("consumes the pending frame by capture id when the stream is inactive", async () => {
-    const { source, consume, fallbackFrameSource } = setup(false);
+    const { source, streamFrameSource, consume, fallbackFrameSource } = setup(false);
+    streamFrameSource.captureInteraction.mockResolvedValue(null);
 
     await expect(
       source.captureInteraction(5, "2026-11-30T10:00:00.000Z", "capture-1"),
@@ -69,22 +70,20 @@ describe("screenshot frame source", () => {
       capturedAt: pendingFrame.capturedAt,
       url: pendingFrame.url,
     });
+    expect(streamFrameSource.captureInteraction).toHaveBeenCalled();
     expect(consume).toHaveBeenCalledWith("capture-1", { tabId: 5 });
     expect(fallbackFrameSource.captureInteraction).not.toHaveBeenCalled();
   });
 
-  test("falls back to captureVisibleTab when no pending frame exists", async () => {
-    const { source, consume, fallbackFrameSource } = setup(false);
+  test("does not attach a post-click interaction frame when nothing was captured", async () => {
+    const { source, streamFrameSource, consume, fallbackFrameSource } = setup(false);
+    streamFrameSource.captureInteraction.mockResolvedValue(null);
     consume.mockResolvedValue(null);
 
     await expect(
       source.captureInteraction(5, "2026-11-30T10:00:00.000Z", "capture-1"),
-    ).resolves.toEqual(fallbackFrame);
-    expect(consume).toHaveBeenCalledWith("capture-1", { tabId: 5 });
-    expect(fallbackFrameSource.captureInteraction).toHaveBeenCalledWith(
-      5,
-      "2026-11-30T10:00:00.000Z",
-    );
+    ).resolves.toBeNull();
+    expect(fallbackFrameSource.captureInteraction).not.toHaveBeenCalled();
   });
 
   test("delegates navigation captures to the fallback source", async () => {

@@ -128,18 +128,7 @@ export const createFrameSource = ({
     return enqueueCapture(tabId, () => attemptNavigation(tabId, url));
   };
 
-  const attemptInteraction = async (
-    tabId: number,
-    _clickedAt: string,
-  ): Promise<ScreenshotFrame | null> => {
-    try {
-      const result = await captureScreenshot(tabId);
-      return result ? toFrame(result) : null;
-    } catch (error) {
-      log("[background] Interaction screenshot capture failed:", error);
-      return null;
-    }
-  };
+  const attemptInteraction = async (): Promise<ScreenshotFrame | null> => null;
 
   return {
     captureInteraction: attemptInteraction,

@@ -113,8 +113,23 @@ export const createOutboxWriter = ({
     { tabId, frame }: WriteCaptureOptions,
   ): Promise<LocalStep | null> => {
     const payload = message.payload;
-    const captured =
-      frame ?? frameSource.captureInteraction(tabId, payload.capturedAt, payload.captureId);
+    const isInputChange = payload.action === "input" && payload.typedText == null;
+    const captured = (async () => {
+      const prefetched = frame ? await frame : null;
+      if (prefetched) {
+        return prefetched;
+      }
+
+      if (isInputChange) {
+        return frameSource.captureNavigation(tabId, payload.url);
+      }
+
+      if (frame) {
+        return null;
+      }
+
+      return frameSource.captureInteraction(tabId, payload.capturedAt, payload.captureId);
+    })();
 
     const rows = await enqueueRow(async () => {
       const session = await getRecordingSession();

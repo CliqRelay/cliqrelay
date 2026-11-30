@@ -43,6 +43,7 @@ export type StreamCommandResponse = z.infer<typeof streamCommandResponseSchema>;
 export type OffscreenStream = {
   start: (streamId: string) => Promise<boolean>;
   stop: () => Promise<void>;
+  rehydrate: () => Promise<void>;
   isActive: () => boolean;
 };
 
