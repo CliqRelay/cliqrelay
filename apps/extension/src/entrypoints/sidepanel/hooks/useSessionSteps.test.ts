@@ -129,6 +129,22 @@ describe("useSessionSteps", () => {
     expect(result.current.progress[0]?.thumbnail).toBeUndefined();
   });
 
+  test("reports the placeholder while a ready screenshot preview is unresolved", () => {
+    mocks.useLiveQuery.mockReturnValue({
+      steps: [makeStep({ screenshotState: "ready" })],
+      blobs: [],
+    });
+
+    const { result } = renderHook(() => useSessionSteps("session-1"));
+
+    expect(result.current.progress[0]).toMatchObject({
+      jobId: "step-1",
+      screenshotPending: true,
+    });
+    expect(result.current.progress[0]?.screenshotUrl).toBeUndefined();
+    expect(result.current.progress[0]?.thumbnail).toBeUndefined();
+  });
+
   test("keeps server screenshot URLs for synced steps", () => {
     const step = makeStep({
       syncStatus: "synced",
