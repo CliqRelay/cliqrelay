@@ -32,6 +32,7 @@ export function StepCardRecording({ step, stepNumber, onDelete, onDismiss }: Pro
       url={step.url}
       screenshotUrl={step.screenshotUrl}
       thumbnail={step.thumbnail}
+      screenshotPending={step.screenshotPending}
       targetElement={step.targetElement}
       trailing={trailing}
     />

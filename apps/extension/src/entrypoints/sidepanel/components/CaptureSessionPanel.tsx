@@ -9,7 +9,7 @@ import { UploadStatusBadges } from "./UploadStatusBadges";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import type { RecordingStatus, StepJobProgress, UploadQueueInfo } from "@/models";
+import type { PinnedTab, RecordingStatus, StepJobProgress, UploadQueueInfo } from "@/models";
 
 type CaptureSessionPanelProps = {
   status: RecordingStatus;
@@ -18,6 +18,7 @@ type CaptureSessionPanelProps = {
   isDraining: boolean;
   guideId: string | null;
   stepCount: number;
+  pinnedTab?: PinnedTab | null;
   isPending: boolean;
   error: string | null;
   onPause: () => Promise<void>;
@@ -37,6 +38,7 @@ export function CaptureSessionPanel({
   isDraining,
   guideId,
   stepCount,
+  pinnedTab = null,
   isPending,
   error,
   onPause,
@@ -54,7 +56,13 @@ export function CaptureSessionPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <SessionHeader status={status} isPaused={isPaused} stepCount={stepCount} guideId={guideId} />
+      <SessionHeader
+        status={status}
+        isPaused={isPaused}
+        stepCount={stepCount}
+        guideId={guideId}
+        pinnedTab={pinnedTab}
+      />
 
       <div className="min-h-0 flex-1">
         <StepList
@@ -109,6 +117,28 @@ export function CaptureSessionPanel({
                   <AlertCircle className="mt-px size-3.5 shrink-0 text-destructive" />
                   <p className="text-[11px] leading-relaxed text-destructive">{error}</p>
                 </div>
+              </Collapsible>
+            )}
+
+            {pinnedTab?.isBlocked && (
+              <Collapsible key="blocked">
+                <StatusStrip>
+                  <AlertCircle className="size-3.5 text-amber-600" />
+                  <span className="text-[11px] font-medium text-amber-700">
+                    Captures blocked on this page
+                  </span>
+                </StatusStrip>
+              </Collapsible>
+            )}
+
+            {pinnedTab && !pinnedTab.isActive && !pinnedTab.isBlocked && (
+              <Collapsible key="deferred">
+                <StatusStrip>
+                  <AlertCircle className="size-3.5 text-muted-foreground/70" />
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Screenshots deferred while the tab is in the background
+                  </span>
+                </StatusStrip>
               </Collapsible>
             )}
           </AnimatePresence>
@@ -207,11 +237,13 @@ function SessionHeader({
   isPaused,
   stepCount,
   guideId,
+  pinnedTab,
 }: {
   status: RecordingStatus;
   isPaused: boolean;
   stepCount: number;
   guideId: string | null;
+  pinnedTab: PinnedTab | null;
 }) {
   return (
     <div
@@ -228,6 +260,19 @@ function SessionHeader({
           {stepCount} step{stepCount !== 1 ? "s" : ""}
         </span>
       </div>
+
+      {pinnedTab && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <p className="mt-1.5 min-w-0 truncate text-[11px] font-medium text-foreground/70">
+              {pinnedTab.title || pinnedTab.url}
+            </p>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-64 text-[11px] break-all">
+            {pinnedTab.url}
+          </TooltipContent>
+        </Tooltip>
+      )}
 
       <div className="mt-1.5 flex items-end gap-2">
         <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground/70">
