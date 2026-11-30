@@ -4,4 +4,5 @@ export const RUNTIME_MESSAGE_TYPES = {
   GET_OUTBOX_STATE: "get_outbox_state",
   HIGHLIGHT_SUPPRESS: "highlight_suppress",
   HIGHLIGHT_RESTORE: "highlight_restore",
+  PRIME_SCREENSHOT: "prime_screenshot",
 } as const;

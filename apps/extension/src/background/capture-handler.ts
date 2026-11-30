@@ -1,14 +1,21 @@
 import type { Browser } from "wxt/browser";
 
-import type { RecordingLifecycleStore, RecordingStateMachine } from "@/models";
+import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
+import type {
+  RecordingLifecycleStore,
+  RecordingStateMachine,
+  ScreenshotFrameBuffer,
+} from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
 import { createDroppedCaptureReporter } from "@/utils/diagnostics";
-import { isCaptureBridgeMessage } from "@/utils/message";
+import { isCaptureBridgeMessage, isMessageOfType } from "@/utils/message";
 
 type CaptureHandlerDeps = {
   writer: OutboxWriter;
   recording: RecordingStateMachine;
   lifecycleStore: Pick<RecordingLifecycleStore, "get">;
+  screenshotBuffer: Pick<ScreenshotFrameBuffer, "prime">;
+  isPinnedTabActive: (tabId: number) => Promise<boolean>;
   onStateChanged?: () => void | Promise<void>;
 };
 
@@ -16,14 +23,51 @@ export const createCaptureHandler = ({
   writer,
   recording,
   lifecycleStore,
+  screenshotBuffer,
+  isPinnedTabActive,
   onStateChanged,
 }: CaptureHandlerDeps) => {
   const reportDroppedCapture = createDroppedCaptureReporter();
+
+  const handlePrime = async (
+    message: unknown,
+    sender: Browser.runtime.MessageSender,
+  ): Promise<boolean> => {
+    if (!isMessageOfType(message, RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT)) {
+      return false;
+    }
+
+    const tabId = sender.tab?.id;
+    if (tabId == null) {
+      return true;
+    }
+
+    const { status } = recording.getSnapshot();
+    if (status !== "recording") {
+      return true;
+    }
+
+    const lifecycle = await lifecycleStore.get();
+    if (lifecycle.tabId === undefined || lifecycle.tabId !== tabId) {
+      return true;
+    }
+
+    if (!(await isPinnedTabActive(tabId))) {
+      return true;
+    }
+
+    void screenshotBuffer.prime(tabId).catch(() => {});
+    return true;
+  };
 
   const handleCapture = async (
     message: unknown,
     sender: Browser.runtime.MessageSender,
   ): Promise<boolean> => {
+    if (await handlePrime(message, sender)) {
+      return true;
+    }
+
     if (!isCaptureBridgeMessage(message)) {
       return false;
     }

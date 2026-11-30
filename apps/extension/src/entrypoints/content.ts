@@ -15,12 +15,25 @@ export default defineContentScript({
   main: (ctx) => {
     document.documentElement.dataset.cliqrelayExtension = "true";
 
-    const captureService = createCaptureService(browser.runtime.sendMessage);
+    let isRecording = false;
+
+    const captureService = createCaptureService({
+      sink: browser.runtime.sendMessage,
+      primeScreenshot: () =>
+        browser.runtime.sendMessage({ type: RUNTIME_MESSAGE_TYPES.PRIME_SCREENSHOT }),
+      shouldPrime: () => isRecording,
+    });
     const stopCapture = captureService.start();
 
     const highlightOverlay = createHighlightOverlay();
-    const applyRecordingStatus = (status: RecordingStatus) =>
-      status === "recording" ? highlightOverlay.enable() : highlightOverlay.disable();
+    const applyRecordingStatus = (status: RecordingStatus) => {
+      isRecording = status === "recording";
+      if (isRecording) {
+        highlightOverlay.enable();
+      } else {
+        highlightOverlay.disable();
+      }
+    };
     void recordingStatusStore.get().then(applyRecordingStatus);
     const unwatchRecordingStatus = recordingStatusStore.watch(applyRecordingStatus);
 
