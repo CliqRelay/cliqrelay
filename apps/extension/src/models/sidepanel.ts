@@ -59,7 +59,6 @@ export const stepJobProgressSchema = z.object({
   attempts: z.number().optional(),
   error: z.string().optional(),
   screenshotUrl: z.string().optional(),
-  thumbnail: z.string().optional(),
   targetElement: z.record(z.string(), z.unknown()).optional(),
 });
 export type StepJobProgress = z.infer<typeof stepJobProgressSchema>;
@@ -74,7 +73,6 @@ export type SidePanelActions = {
 
 export type StepPreviewUrls = {
   screenshotUrl?: string;
-  thumbnail?: string;
 };
 
 export type LocalSyncSessionSummary = {
@@ -161,10 +159,6 @@ export const toStepJobProgress = (
   if (screenshotUrl !== undefined) {
     progress.screenshotUrl = screenshotUrl;
   }
-  if (!screenshotPending && preview.thumbnail !== undefined) {
-    progress.thumbnail = preview.thumbnail;
-  }
-
   return progress;
 };
 

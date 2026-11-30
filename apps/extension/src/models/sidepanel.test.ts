@@ -50,7 +50,6 @@ describe("sidepanel model mapping", () => {
     expect(
       toStepJobProgress(makeStep({ screenshotState: "none" }), {
         screenshotUrl: "blob:screenshot",
-        thumbnail: "blob:thumbnail",
       }),
     ).toEqual({
       jobId: "step-1",
@@ -62,7 +61,6 @@ describe("sidepanel model mapping", () => {
       phase: "queued",
       screenshotPending: false,
       screenshotUrl: "blob:screenshot",
-      thumbnail: "blob:thumbnail",
     });
   });
 
@@ -74,20 +72,17 @@ describe("sidepanel model mapping", () => {
       screenshotPending: true,
     });
     expect(progress?.screenshotUrl).toBeUndefined();
-    expect(progress?.thumbnail).toBeUndefined();
   });
 
   test("keeps ready screenshot previews and clears the pending state", () => {
     const progress = toStepJobProgress(makeStep({ screenshotState: "ready" }), {
       screenshotUrl: "blob:ready-screenshot",
-      thumbnail: "blob:ready-thumbnail",
     });
 
     expect(progress).toMatchObject({
       phase: "queued",
       screenshotPending: false,
       screenshotUrl: "blob:ready-screenshot",
-      thumbnail: "blob:ready-thumbnail",
     });
   });
 
@@ -104,7 +99,6 @@ describe("sidepanel model mapping", () => {
   test("clears stale previews while a screenshot is pending", () => {
     const progress = toStepJobProgress(makeStep({ screenshotState: "pending" }), {
       screenshotUrl: "blob:stale",
-      thumbnail: "blob:stale-thumbnail",
     });
 
     expect(progress).toMatchObject({
@@ -112,7 +106,6 @@ describe("sidepanel model mapping", () => {
       screenshotPending: true,
     });
     expect(progress?.screenshotUrl).toBeUndefined();
-    expect(progress?.thumbnail).toBeUndefined();
   });
 
   test("maps a synced step to completed using the server screenshot", () => {
