@@ -66,6 +66,41 @@ describe("sidepanel model mapping", () => {
     });
   });
 
+  test("reports ready screenshots without a preview as pending", () => {
+    const progress = toStepJobProgress(makeStep({ screenshotState: "ready" }));
+
+    expect(progress).toMatchObject({
+      phase: "queued",
+      screenshotPending: true,
+    });
+    expect(progress?.screenshotUrl).toBeUndefined();
+    expect(progress?.thumbnail).toBeUndefined();
+  });
+
+  test("keeps ready screenshot previews and clears the pending state", () => {
+    const progress = toStepJobProgress(makeStep({ screenshotState: "ready" }), {
+      screenshotUrl: "blob:ready-screenshot",
+      thumbnail: "blob:ready-thumbnail",
+    });
+
+    expect(progress).toMatchObject({
+      phase: "queued",
+      screenshotPending: false,
+      screenshotUrl: "blob:ready-screenshot",
+      thumbnail: "blob:ready-thumbnail",
+    });
+  });
+
+  test("does not report screenshots without a capture as pending", () => {
+    const progress = toStepJobProgress(makeStep({ screenshotState: "none" }));
+
+    expect(progress).toMatchObject({
+      phase: "queued",
+      screenshotPending: false,
+    });
+    expect(progress?.screenshotUrl).toBeUndefined();
+  });
+
   test("clears stale previews while a screenshot is pending", () => {
     const progress = toStepJobProgress(makeStep({ screenshotState: "pending" }), {
       screenshotUrl: "blob:stale",

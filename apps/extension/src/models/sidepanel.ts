@@ -125,13 +125,21 @@ export const toStepJobProgress = (
     return null;
   }
 
+  const screenshotUrl =
+    step.serverScreenshotUrl ??
+    (step.screenshotState === "pending" ? undefined : preview.screenshotUrl);
+
+  const screenshotPending =
+    (step.screenshotState === "pending" || step.screenshotState === "ready") &&
+    screenshotUrl === undefined;
+
   const progress: StepJobProgress = {
     jobId: step.id,
     action: step.action,
     url: step.url,
     capturedAt: step.capturedAt,
     phase: phaseBySyncStatus[step.syncStatus],
-    screenshotPending: step.screenshotState === "pending",
+    screenshotPending,
   };
 
   if (step.guideId !== null) {
@@ -150,12 +158,10 @@ export const toStepJobProgress = (
     progress.targetElement = step.targetElement;
   }
 
-  const screenshotUrl =
-    step.serverScreenshotUrl ?? (progress.screenshotPending ? undefined : preview.screenshotUrl);
   if (screenshotUrl !== undefined) {
     progress.screenshotUrl = screenshotUrl;
   }
-  if (!progress.screenshotPending && preview.thumbnail !== undefined) {
+  if (!screenshotPending && preview.thumbnail !== undefined) {
     progress.thumbnail = preview.thumbnail;
   }
 
