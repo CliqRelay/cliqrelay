@@ -197,6 +197,7 @@ const setup = ({
     clear: vi.fn(),
     clearAll: vi.fn(),
   };
+  const flushPendingNavigation = vi.fn().mockResolvedValue(undefined);
 
   const manager = createSessionManager({
     recording,
@@ -213,6 +214,7 @@ const setup = ({
     getActiveTab,
     screenshotBuffer,
   });
+  manager.setFlushPendingNavigation(flushPendingNavigation);
 
   return {
     manager,
@@ -227,6 +229,7 @@ const setup = ({
     getSettings,
     updateSettings,
     screenshotBuffer,
+    flushPendingNavigation,
     readLifecycle,
   };
 };
@@ -338,7 +341,7 @@ describe("session manager commands", () => {
       expect(readLifecycle().isSignedOut).toBe(true);
     });
 
-    test("stop marks the session stopped, kicks the drainer and re-syncs the alarm", async () => {
+    test("stop flushes pending navigation before clearing frames", async () => {
       const {
         manager,
         recording,
@@ -346,12 +349,19 @@ describe("session manager commands", () => {
         drainer,
         scheduler,
         screenshotBuffer,
+        flushPendingNavigation,
         readLifecycle,
-      } = setup();
+      } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
+      });
 
       await manager.handleSidePanelCommand(command({ command: "stop_recording" }));
 
       expect(recording.stop).toHaveBeenCalled();
+      expect(flushPendingNavigation).toHaveBeenCalledWith(7);
+      expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
+        screenshotBuffer.clearAll.mock.invocationCallOrder[0] ?? 0,
+      );
       expect(repository.updateSession).toHaveBeenCalledWith("session-1", {
         stoppedAt: expect.any(String),
       });
@@ -364,6 +374,19 @@ describe("session manager commands", () => {
         tabId: undefined,
         pinnedTab: undefined,
       });
+    });
+
+    test("pause flushes pending navigation before clearing frames", async () => {
+      const { manager, screenshotBuffer, flushPendingNavigation } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "pause_recording" }));
+
+      expect(flushPendingNavigation).toHaveBeenCalledWith(7);
+      expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
+        screenshotBuffer.clearAll.mock.invocationCallOrder[0] ?? 0,
+      );
     });
 
     test("pause and resume only touch the lifecycle and state machine", async () => {

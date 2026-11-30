@@ -312,27 +312,19 @@ describe("outbox writer", () => {
         createStep({ kind: "navigation", action: "navigation" }),
       );
 
-      await writer.writeNavigation({
-        url: "https://angular.dev",
-        capturedAt: NOW,
-        tabId: TAB_ID,
-      });
+      await writer.writeNavigation({ url: "https://angular.dev", capturedAt: NOW });
 
       expect(repository.appendStep).not.toHaveBeenCalled();
       expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
     });
 
-    test("writes a pending navigation row and enriches its screenshot", async () => {
+    test("writes a row-only navigation step marked screenshot pending", async () => {
       const { writer, repository, screenshotBuffer } = setup();
       vi.mocked(repository.appendStep).mockResolvedValue(
         createStep({ id: "nav-1", kind: "navigation", action: "navigation" }),
       );
 
-      await writer.writeNavigation({
-        url: "https://angular.dev/guide",
-        capturedAt: NOW,
-        tabId: TAB_ID,
-      });
+      await writer.writeNavigation({ url: "https://angular.dev/guide", capturedAt: NOW });
 
       expect(repository.appendStep).toHaveBeenCalledWith({
         sessionId: session.id,
@@ -344,6 +336,17 @@ describe("outbox writer", () => {
         capturedAt: NOW,
         screenshotState: "pending",
       });
+      expect(screenshotBuffer.captureNavigation).not.toHaveBeenCalled();
+      expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("enrichNavigationScreenshot", () => {
+    test("captures the destination page and attaches the screenshot", async () => {
+      const { writer, repository, screenshotBuffer } = setup();
+
+      await writer.enrichNavigationScreenshot("nav-1", TAB_ID, "https://angular.dev/guide");
+
       expect(screenshotBuffer.captureNavigation).toHaveBeenCalledWith(
         TAB_ID,
         "https://angular.dev/guide",
@@ -354,23 +357,22 @@ describe("outbox writer", () => {
       });
     });
 
-    test("marks the row unavailable without a tab or a frame", async () => {
+    test("marks the navigation screenshot unavailable when the capture fails", async () => {
       const { writer, repository, screenshotBuffer } = setup();
-      vi.mocked(repository.appendStep).mockResolvedValue(
-        createStep({ id: "nav-1", kind: "navigation", action: "navigation" }),
-      );
-
-      await writer.writeNavigation({ url: "https://angular.dev/guide", capturedAt: NOW });
-      expect(screenshotBuffer.captureNavigation).not.toHaveBeenCalled();
-      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
-
-      vi.mocked(repository.markScreenshotUnavailable).mockClear();
       screenshotBuffer.captureNavigation.mockResolvedValue(null);
-      await writer.writeNavigation({
-        url: "https://angular.dev/other",
-        capturedAt: NOW,
-        tabId: TAB_ID,
-      });
+
+      await writer.enrichNavigationScreenshot("nav-1", TAB_ID, "https://angular.dev/guide");
+
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
+    });
+  });
+
+  describe("abandonNavigationScreenshot", () => {
+    test("marks the navigation screenshot unavailable", async () => {
+      const { writer, repository } = setup();
+
+      await expect(writer.abandonNavigationScreenshot("nav-1")).resolves.toBe(2);
+
       expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
     });
   });

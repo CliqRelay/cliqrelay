@@ -75,8 +75,8 @@ export const createSessionManager = ({
   getActiveTab,
   screenshotBuffer,
 }: SessionManagerDeps) => {
-  let clearDedupe: (() => void) | undefined;
   let clearPendingActivations: (() => void) | undefined;
+  let flushPendingNavigation: ((tabId: number) => Promise<void>) | undefined;
 
   const recordingSession = createRecordingSessionService({
     lifecycleStore,
@@ -99,12 +99,20 @@ export const createSessionManager = ({
     },
   });
 
-  const setClearDedupe = (fn: () => void) => {
-    clearDedupe = fn;
-  };
-
   const setClearPendingActivations = (fn: () => void) => {
     clearPendingActivations = fn;
+  };
+
+  const setFlushPendingNavigation = (fn: (tabId: number) => Promise<void>) => {
+    flushPendingNavigation = fn;
+  };
+
+  const flushNavigation = async (): Promise<void> => {
+    const { tabId } = await lifecycleStore.get();
+    if (tabId === undefined) {
+      return;
+    }
+    await flushPendingNavigation?.(tabId);
   };
 
   const stopIfLive = async (sessionId: string): Promise<void> => {
@@ -346,7 +354,6 @@ export const createSessionManager = ({
   ): Promise<ExtensionSettings | undefined> => {
     switch (message.command) {
       case "start_recording": {
-        clearDedupe?.();
         clearPendingActivations?.();
 
         const activeTab = await getActiveTab();
@@ -382,6 +389,7 @@ export const createSessionManager = ({
       }
       case "pause_recording": {
         recording.pause();
+        await flushNavigation();
         screenshotBuffer.clearAll();
         await recordingSession.pause();
         return undefined;
@@ -393,6 +401,7 @@ export const createSessionManager = ({
       }
       case "stop_recording": {
         recording.stop();
+        await flushNavigation();
         screenshotBuffer.clearAll();
         await recordingSession.stop();
         await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
@@ -447,8 +456,8 @@ export const createSessionManager = ({
   };
 
   return {
-    setClearDedupe,
     setClearPendingActivations,
+    setFlushPendingNavigation,
     handleSessionExpired,
     handleGuideGone,
     handleSidePanelCommand,

@@ -47,6 +47,8 @@ const setup = ({
     writeCapture: vi.fn().mockResolvedValue(null),
     writeTyping: vi.fn().mockResolvedValue(null),
     writeNavigation: vi.fn().mockResolvedValue(null),
+    enrichNavigationScreenshot: vi.fn().mockResolvedValue(undefined),
+    abandonNavigationScreenshot: vi.fn().mockResolvedValue(0),
   };
   const screenshotBuffer = { prime: vi.fn().mockResolvedValue(undefined) };
   const lifecycleStore = { get: vi.fn().mockResolvedValue(lifecycle) };
