@@ -231,6 +231,10 @@ export const createCaptureService = ({
           finishTypingSession();
           const payload = buildCaptureEventPayload(event, window.location.href);
           if (payload) {
+            if (lastPrimedCaptureId) {
+              payload.captureId = lastPrimedCaptureId;
+              lastPrimedCaptureId = null;
+            }
             send(payload);
           }
           return;

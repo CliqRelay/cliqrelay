@@ -181,6 +181,21 @@ describe("capture service screenshot priming", () => {
     expect(primeScreenshot).not.toHaveBeenCalled();
   });
 
+  test("attaches the primed id to a modifier keypress and clears it", () => {
+    const { primeScreenshot, payloads } = createHarness();
+
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+    );
+
+    const captureId = primeScreenshot.mock.calls[0]?.[0];
+    const keypress = payloads().find((payload) => payload.action === "keypress");
+    expect(keypress?.captureId).toBe(captureId);
+
+    click();
+    expect(payloads().find((payload) => payload.action === "click")?.captureId).toBeUndefined();
+  });
+
   test("attaches the last prime id to the next click and clears it", () => {
     const { primeScreenshot, payloads } = createHarness();
 
