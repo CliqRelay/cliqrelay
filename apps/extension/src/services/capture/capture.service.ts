@@ -10,6 +10,7 @@ import {
   getEventTargetElement,
   getNavigationAnchor,
   isSensitiveField,
+  isSensitiveTextField,
 } from "@/utils/dom";
 import { createId } from "@/utils/id";
 
@@ -113,6 +114,7 @@ export const createCaptureService = ({
   let lastSentText = "";
   let typingSessionId: string | null = null;
   let lastPrimedCaptureId: string | null = null;
+  let suppressKeyboardActivationClick = false;
 
   const ensureTypingSession = (): string => {
     typingSessionId ??= createId();
@@ -157,10 +159,11 @@ export const createCaptureService = ({
   };
 
   const handlePointerDown = (event: PointerEvent) => {
+    suppressKeyboardActivationClick = false;
     if (event.button !== 0) {
       return;
     }
-    if (isSensitiveField(event.target as Element | null)) {
+    if (isSensitiveTextField(event.target as Element | null)) {
       lastPrimedCaptureId = null;
       return;
     }
@@ -201,6 +204,7 @@ export const createCaptureService = ({
 
   const resetForNavigation = () => {
     lastPrimedCaptureId = null;
+    suppressKeyboardActivationClick = false;
     finishTypingSession();
   };
 
@@ -237,6 +241,8 @@ export const createCaptureService = ({
           return;
         }
 
+        suppressKeyboardActivationClick = false;
+
         if (shouldPrimeKeydown(event)) {
           prime();
         }
@@ -263,6 +269,7 @@ export const createCaptureService = ({
           if (typingBuffer.length > 0 || lastSentText !== "") {
             handleKeydown(event);
             if (event.key === "Enter") {
+              suppressKeyboardActivationClick = true;
               finishTypingSession();
             }
           }
@@ -282,14 +289,16 @@ export const createCaptureService = ({
         return;
       }
 
-      const isEnterClick =
-        event.type === "click" &&
-        event instanceof MouseEvent &&
-        event.detail === 0 &&
-        typingBuffer.length > 0;
+      if (event.type === "click") {
+        const isKeyboardActivation =
+          event instanceof MouseEvent &&
+          event.detail === 0 &&
+          (suppressKeyboardActivationClick || typingBuffer.length > 0);
+        suppressKeyboardActivationClick = false;
 
-      if (isEnterClick) {
-        return;
+        if (isKeyboardActivation) {
+          return;
+        }
       }
 
       finishTypingSession();

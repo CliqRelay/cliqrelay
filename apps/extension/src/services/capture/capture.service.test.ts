@@ -174,6 +174,38 @@ describe("capture service typing session", () => {
     const afterEnter = typingPayloads().at(-1);
     expect(afterEnter?.typedText).toBe("n");
   });
+
+  test("ignores the keyboard activation click that Enter synthesizes", () => {
+    const { input, payloads, type } = createHarness();
+
+    type("a");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+
+    expect(payloads().some((payload) => payload.action === "click")).toBe(false);
+  });
+
+  test("captures a pointer click after Enter", () => {
+    const { payloads, type } = createHarness();
+
+    type("a");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.body.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }),
+    );
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+  });
+
+  test("captures the keyboard activation click of a button without typed text", () => {
+    const { input, payloads } = createHarness();
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+  });
 });
 
 describe("capture service sensitive fields", () => {
