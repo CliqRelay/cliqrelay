@@ -121,6 +121,38 @@ describe("pending frame service", () => {
     await expect(service.consume("capture-1", { tabId: 1 })).resolves.toBeNull();
   });
 
+  test("does not store a frame when the tab is not active", async () => {
+    const { service, store, getTab, log } = setup();
+    getTab.mockResolvedValue({ windowId: 2, url: "https://angular.dev", active: false });
+
+    await expect(
+      service.capture({ tabId: 1, windowId: 2, captureId: "capture-1" }),
+    ).resolves.toBeNull();
+
+    expect(store.set).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith("[background] Pending frame capture skipped:", {
+      reason: "tab-inactive",
+      tabId: 1,
+    });
+  });
+
+  test("does not store a frame when the tab is in another window", async () => {
+    const { store } = createStorage();
+    const service = createPendingFrameService({
+      captureVisibleTab: vi.fn().mockResolvedValue("data:image/jpeg;base64,abc123"),
+      getTab: vi.fn().mockResolvedValue({ windowId: 3, url: "https://angular.dev", active: true }),
+      storage: store,
+      now: () => 5000,
+      log: vi.fn(),
+    });
+
+    await expect(
+      service.capture({ tabId: 1, windowId: 2, captureId: "capture-1" }),
+    ).resolves.toBeNull();
+
+    expect(store.set).not.toHaveBeenCalled();
+  });
+
   test("waits for an in-flight capture before the frame is written", async () => {
     const { service, captureVisibleTab, store } = setup();
     const deferred = createDeferred<string>();

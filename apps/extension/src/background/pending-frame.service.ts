@@ -108,6 +108,14 @@ export const createPendingFrameService = ({
       try {
         const capturedDataUrl = await dataUrl;
         const tab = await getTab(input.tabId);
+        if (!tab.active || tab.windowId !== input.windowId) {
+          log("[background] Pending frame capture skipped:", {
+            reason: "tab-inactive",
+            tabId: input.tabId,
+          });
+          return null;
+        }
+
         const frame: PendingFrame = {
           dataUrl: capturedDataUrl,
           tabId: input.tabId,
