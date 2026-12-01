@@ -73,16 +73,16 @@ const step = (overrides: Partial<LocalStep> = {}): LocalStep => ({
 const createLifecycleStore = (initial: OutboxLifecycle) => {
   let value = initial;
 
-  const store: RecordingLifecycleStore = {
-    get: async () => value,
-    set: async (next) => {
-      value = next;
-    },
-    patch: async (changes) => {
-      value = { ...value, ...changes };
-      return value;
-    },
-  };
+  const get = vi.fn<RecordingLifecycleStore["get"]>().mockImplementation(async () => value);
+  const set = vi.fn<RecordingLifecycleStore["set"]>().mockImplementation(async (next) => {
+    value = next;
+  });
+  const patch = vi.fn<RecordingLifecycleStore["patch"]>().mockImplementation(async (changes) => {
+    value = { ...value, ...changes };
+    return value;
+  });
+
+  const store: RecordingLifecycleStore = { get, set, patch };
 
   return { store, read: () => value };
 };
@@ -225,6 +225,7 @@ const setup = ({
   return {
     manager,
     recording,
+    lifecycleStore,
     repository,
     drainer,
     deleter,
@@ -453,6 +454,38 @@ describe("session manager commands", () => {
       expect(recording.resume).toHaveBeenCalled();
       expect(stream.start).toHaveBeenCalledWith("stream-2");
       expect(readLifecycle().status).toBe("recording");
+    });
+
+    test("starts the stream before resuming the session", async () => {
+      const { manager, stream, lifecycleStore } = setup({
+        lifecycle: { status: "paused", sessionId: "session-1", isSignedOut: false },
+      });
+
+      await manager.handleSidePanelCommand(
+        command({ command: "resume_recording", streamId: "stream-2" }),
+      );
+
+      const resumePatchOrder = vi.mocked(lifecycleStore.patch).mock.invocationCallOrder.at(-1) ?? 0;
+
+      expect(stream.start.mock.invocationCallOrder[0]).toBeLessThan(resumePatchOrder);
+    });
+
+    test("stops the stream and keeps the recording paused when resume fails", async () => {
+      const { manager, recording, stream, lifecycleStore, readLifecycle } = setup({
+        lifecycle: { status: "paused", sessionId: "session-1", isSignedOut: false },
+      });
+      vi.mocked(lifecycleStore.patch).mockRejectedValueOnce(new Error("resume failed"));
+
+      await expect(
+        manager.handleSidePanelCommand(
+          command({ command: "resume_recording", streamId: "stream-2" }),
+        ),
+      ).rejects.toThrow("resume failed");
+
+      expect(stream.start).toHaveBeenCalledWith("stream-2");
+      expect(stream.stop).toHaveBeenCalled();
+      expect(recording.resume).not.toHaveBeenCalled();
+      expect(readLifecycle().status).toBe("paused");
     });
   });
 

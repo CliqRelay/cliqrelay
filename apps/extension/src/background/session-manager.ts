@@ -415,11 +415,18 @@ export const createSessionManager = ({
         return undefined;
       }
       case "resume_recording": {
-        await recordingSession.resume();
-        recording.resume();
         if (message.streamId !== undefined) {
           await stream.start(message.streamId);
         }
+
+        try {
+          await recordingSession.resume();
+        } catch (error) {
+          await stream.stop();
+          throw error;
+        }
+
+        recording.resume();
         return undefined;
       }
       case "stop_recording": {
