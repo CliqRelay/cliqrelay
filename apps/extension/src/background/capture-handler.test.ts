@@ -193,23 +193,25 @@ describe("capture handler", () => {
       expect(writer.writeCapture).not.toHaveBeenCalled();
     });
 
-    test("does not write when recording is paused", async () => {
-      const { handleCapture, writer } = setup({
+    test("does not write when recording is paused and discards the prefetched frame", async () => {
+      const { handleCapture, writer, pendingFrame } = setup({
         recording: createRecordingStateMachine("paused"),
       });
 
-      await handleCapture(clickMessage, sender());
+      await handleCapture(clickMessage, sender(), prefetchedFrame());
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(writer.writeTyping).not.toHaveBeenCalled();
+      expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
     });
 
-    test("drops a capture from a tab other than the pinned tab", async () => {
-      const { handleCapture, writer } = setup();
+    test("drops a capture from another tab and discards the prefetched frame", async () => {
+      const { handleCapture, writer, pendingFrame } = setup();
 
-      await handleCapture(clickMessage, sender(TAB_ID + 1));
+      await handleCapture(clickMessage, sender(TAB_ID + 1), prefetchedFrame());
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
+      expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
     });
 
     test("allows a legacy capture when no tab is pinned", async () => {

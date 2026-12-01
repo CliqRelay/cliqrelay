@@ -138,11 +138,17 @@ export const createCaptureHandler = ({
     const { status } = recording.getSnapshot();
     if (status !== "recording") {
       reportDroppedCapture(`status=${status} action=${message.payload.action}`);
+      if (prefetched) {
+        await pendingFrame.discard(prefetched.captureId);
+      }
       return true;
     }
 
     const lifecycle = await lifecycleStore.get();
     if (lifecycle.tabId !== undefined && lifecycle.tabId !== tabId) {
+      if (prefetched) {
+        await pendingFrame.discard(prefetched.captureId);
+      }
       return true;
     }
 
