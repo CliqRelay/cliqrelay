@@ -45,6 +45,11 @@ const setup = () => {
   const restoreRecording = vi
     .fn<BootDeps["restoreRecording"]>()
     .mockImplementation(async () => track<RecordingStatus>("restoreRecording", "recording"));
+  const prunePendingFrames = vi
+    .fn<BootDeps["prunePendingFrames"]>()
+    .mockImplementation(async () => {
+      track("prunePendingFrames", undefined);
+    });
   const log = vi.fn<NonNullable<BootDeps["log"]>>();
 
   const runBoot = createOutboxBoot({
@@ -53,6 +58,7 @@ const setup = () => {
     drainer: { drainAll },
     badge: { refresh },
     runLegacyCleanup,
+    prunePendingFrames,
     restoreRecording,
     log,
   });
@@ -67,6 +73,7 @@ const setup = () => {
     drainAll,
     refresh,
     runLegacyCleanup,
+    prunePendingFrames,
     log,
   };
 };
@@ -86,6 +93,7 @@ describe("outbox boot", () => {
       "resetInterruptedSteps",
       "ensureMaintenanceAlarm",
       "restoreRecording",
+      "prunePendingFrames",
       "runMaintenance",
       "drainAll",
       "sync",
@@ -130,6 +138,19 @@ describe("outbox boot", () => {
     );
   });
 
+  test("logs a pending frame prune failure without stopping boot", async () => {
+    const { runBoot, prunePendingFrames, log } = setup();
+    const error = new Error("storage unavailable");
+    prunePendingFrames.mockRejectedValue(error);
+
+    await expect(runBoot()).resolves.toBe("recording");
+
+    expect(log).toHaveBeenCalledWith(
+      "[background] Failed to prune pending frames after boot:",
+      error,
+    );
+  });
+
   test("keeps the drain alarm and refreshes the badge when the backlog check fails", async () => {
     const alarms: SchedulerDeps["alarms"] = {
       create: vi.fn<SchedulerDeps["alarms"]["create"]>().mockResolvedValue(undefined),
@@ -160,6 +181,7 @@ describe("outbox boot", () => {
       drainer: { drainAll: async () => {} },
       badge,
       runLegacyCleanup: async () => {},
+      prunePendingFrames: async () => {},
       restoreRecording: async () => "recording",
     });
 

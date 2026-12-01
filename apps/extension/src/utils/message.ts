@@ -1,7 +1,9 @@
 import {
   type CaptureBridgeMessage,
+  type PrimeScreenshotMessage,
   type SidePanelCommand,
   validateCaptureBridgeMessage,
+  validatePrimeScreenshotMessage,
   validateSidePanelCommand,
 } from "@/models";
 
@@ -10,6 +12,10 @@ export const isCaptureBridgeMessage = (message: unknown): message is CaptureBrid
     validateCaptureBridgeMessage(message).success &&
     (message as CaptureBridgeMessage).source === "content-script"
   );
+};
+
+export const isPrimeScreenshotMessage = (message: unknown): message is PrimeScreenshotMessage => {
+  return validatePrimeScreenshotMessage(message).success;
 };
 
 export const isSidePanelCommand = (message: unknown): message is SidePanelCommand => {

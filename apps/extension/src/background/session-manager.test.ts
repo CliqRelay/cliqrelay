@@ -193,9 +193,8 @@ const setup = ({
   const getSettings = vi.fn<GetSettings>().mockResolvedValue(settings);
   const updateSettings = vi.fn<UpdateSettings>().mockResolvedValue(updatedSettings);
 
-  const screenshotBuffer = {
-    clear: vi.fn(),
-    clearAll: vi.fn(),
+  const pendingFrame = {
+    clearAll: vi.fn().mockResolvedValue(undefined),
   };
   const flushPendingNavigation = vi.fn().mockResolvedValue(undefined);
   const clearDedupe = vi.fn();
@@ -213,7 +212,7 @@ const setup = ({
     stepState,
     badge,
     getActiveTab,
-    screenshotBuffer,
+    pendingFrame,
   });
   manager.setFlushPendingNavigation(flushPendingNavigation);
   manager.setClearDedupe(clearDedupe);
@@ -230,7 +229,7 @@ const setup = ({
     badge,
     getSettings,
     updateSettings,
-    screenshotBuffer,
+    pendingFrame,
     flushPendingNavigation,
     clearDedupe,
     readLifecycle,
@@ -361,7 +360,7 @@ describe("session manager commands", () => {
         repository,
         drainer,
         scheduler,
-        screenshotBuffer,
+        pendingFrame,
         flushPendingNavigation,
         readLifecycle,
       } = setup({
@@ -373,7 +372,7 @@ describe("session manager commands", () => {
       expect(recording.stop).toHaveBeenCalled();
       expect(flushPendingNavigation).toHaveBeenCalledWith(7);
       expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
-        screenshotBuffer.clearAll.mock.invocationCallOrder[0] ?? 0,
+        pendingFrame.clearAll.mock.invocationCallOrder[0] ?? 0,
       );
       expect(repository.updateSession).toHaveBeenCalledWith("session-1", {
         stoppedAt: expect.any(String),
@@ -381,7 +380,7 @@ describe("session manager commands", () => {
       expect(repository.flushSessionIfSettled).toHaveBeenCalledWith("session-1");
       expect(drainer.kick).toHaveBeenCalled();
       expect(scheduler.sync).toHaveBeenCalled();
-      expect(screenshotBuffer.clearAll).toHaveBeenCalled();
+      expect(pendingFrame.clearAll).toHaveBeenCalled();
       expect(readLifecycle()).toMatchObject({
         status: "stopped",
         tabId: undefined,
@@ -390,7 +389,7 @@ describe("session manager commands", () => {
     });
 
     test("pause flushes pending navigation before clearing frames", async () => {
-      const { manager, screenshotBuffer, flushPendingNavigation } = setup({
+      const { manager, pendingFrame, flushPendingNavigation } = setup({
         lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
       });
 
@@ -398,18 +397,18 @@ describe("session manager commands", () => {
 
       expect(flushPendingNavigation).toHaveBeenCalledWith(7);
       expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
-        screenshotBuffer.clearAll.mock.invocationCallOrder[0] ?? 0,
+        pendingFrame.clearAll.mock.invocationCallOrder[0] ?? 0,
       );
     });
 
     test("pause and resume only touch the lifecycle and state machine", async () => {
-      const { manager, recording, screenshotBuffer, readLifecycle } = setup({
+      const { manager, recording, pendingFrame, readLifecycle } = setup({
         lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
       });
 
       await manager.handleSidePanelCommand(command({ command: "pause_recording" }));
       expect(recording.pause).toHaveBeenCalled();
-      expect(screenshotBuffer.clearAll).toHaveBeenCalled();
+      expect(pendingFrame.clearAll).toHaveBeenCalled();
       expect(readLifecycle().status).toBe("paused");
 
       await manager.handleSidePanelCommand(command({ command: "resume_recording" }));
@@ -722,30 +721,23 @@ describe("session manager commands", () => {
 
   describe("pinned tab", () => {
     test("stops the live session when the pinned tab closes and keeps local steps", async () => {
-      const {
-        manager,
-        recording,
-        repository,
-        drainer,
-        scheduler,
-        readLifecycle,
-        screenshotBuffer,
-      } = setup({
-        lifecycle: {
-          status: "recording",
-          sessionId: "session-1",
-          tabId: 7,
-          isSignedOut: false,
-          pinnedTab: {
+      const { manager, recording, repository, drainer, scheduler, readLifecycle, pendingFrame } =
+        setup({
+          lifecycle: {
+            status: "recording",
+            sessionId: "session-1",
             tabId: 7,
-            windowId: 1,
-            title: "Angular",
-            url: "https://angular.dev",
-            isActive: true,
-            isBlocked: false,
+            isSignedOut: false,
+            pinnedTab: {
+              tabId: 7,
+              windowId: 1,
+              title: "Angular",
+              url: "https://angular.dev",
+              isActive: true,
+              isBlocked: false,
+            },
           },
-        },
-      });
+        });
 
       await manager.handlePinnedTabRemoved(7);
 
@@ -754,7 +746,7 @@ describe("session manager commands", () => {
         stoppedAt: expect.any(String),
       });
       expect(repository.deleteSessionData).not.toHaveBeenCalled();
-      expect(screenshotBuffer.clear).toHaveBeenCalledWith(7);
+      expect(pendingFrame.clearAll).toHaveBeenCalled();
       expect(drainer.kick).toHaveBeenCalled();
       expect(scheduler.sync).toHaveBeenCalled();
       expect(readLifecycle()).toMatchObject({
@@ -878,6 +870,54 @@ describe("session manager commands", () => {
 
       expect(readLifecycle()).toMatchObject({ status: "recording", isSignedOut: false });
       expect(drainer.drainAll).toHaveBeenCalled();
+    });
+  });
+
+  describe("pending frame teardown", () => {
+    const recordingLifecycle = (overrides: Partial<OutboxLifecycle> = {}): OutboxLifecycle => ({
+      status: "recording",
+      sessionId: "session-1",
+      tabId: 7,
+      isSignedOut: false,
+      ...overrides,
+    });
+
+    test("clears on start, session expiry, guide loss, discard and cancel", async () => {
+      const start = setup({ lifecycle: { status: "idle", isSignedOut: false } });
+      await start.manager.handleSidePanelCommand(command({ command: "start_recording" }));
+      expect(start.pendingFrame.clearAll).toHaveBeenCalled();
+
+      const expired = setup({ lifecycle: recordingLifecycle() });
+      await expired.manager.handleSessionExpired();
+      expect(expired.pendingFrame.clearAll).toHaveBeenCalled();
+
+      const guideGone = setup({ lifecycle: recordingLifecycle() });
+      await guideGone.manager.handleGuideGone("session-1");
+      expect(guideGone.pendingFrame.clearAll).toHaveBeenCalled();
+
+      const discarded = setup({ lifecycle: recordingLifecycle() });
+      await discarded.manager.handleSidePanelCommand(
+        command({ command: "discard_session", sessionId: "session-1" }),
+      );
+      expect(discarded.pendingFrame.clearAll).toHaveBeenCalled();
+
+      const userData = setup({ lifecycle: recordingLifecycle() });
+      await userData.manager.handleSidePanelCommand(command({ command: "discard_user_data" }));
+      expect(userData.pendingFrame.clearAll).toHaveBeenCalled();
+
+      const cancelled = setup({ lifecycle: recordingLifecycle() });
+      await cancelled.manager.handleSidePanelCommand(command({ command: "cancel_recording" }));
+      expect(cancelled.pendingFrame.clearAll).toHaveBeenCalled();
+    });
+
+    test("clears when the guide is deleted", async () => {
+      const { manager, pendingFrame } = setup({ lifecycle: recordingLifecycle() });
+
+      await manager.handleSidePanelCommand(
+        command({ command: "delete_guide", guideId: "guide-1" }),
+      );
+
+      expect(pendingFrame.clearAll).toHaveBeenCalled();
     });
   });
 

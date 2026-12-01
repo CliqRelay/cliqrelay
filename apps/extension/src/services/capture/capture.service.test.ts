@@ -5,7 +5,10 @@ import { createCaptureService } from "./capture.service";
 import type { CaptureEventPayload } from "@/models";
 
 const createHarness = (
-  options: { primeScreenshot?: () => void; shouldPrime?: () => boolean } = {},
+  options: {
+    primeScreenshot?: (captureId: string, url: string) => void;
+    shouldPrime?: () => boolean;
+  } = {},
 ) => {
   const sink = vi.fn();
   const primeScreenshot = vi.fn(options.primeScreenshot);
@@ -148,12 +151,26 @@ describe("capture service screenshot priming", () => {
       new MouseEvent("pointerdown", { button, bubbles: true, cancelable: true }),
     );
 
-  test("primes on a primary pointerdown", () => {
+  const click = () =>
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+  test("primes on a primary pointerdown with a capture id and URL", () => {
     const { primeScreenshot } = createHarness();
 
     pointerDown();
 
-    expect(primeScreenshot).toHaveBeenCalledTimes(1);
+    expect(primeScreenshot).toHaveBeenCalledWith(expect.any(String), window.location.href);
+  });
+
+  test("primes every rapid pointerdown with a distinct id", () => {
+    const { primeScreenshot } = createHarness();
+
+    pointerDown();
+    pointerDown();
+
+    expect(primeScreenshot).toHaveBeenCalledTimes(2);
+    const ids = primeScreenshot.mock.calls.map(([captureId]) => captureId);
+    expect(new Set(ids).size).toBe(2);
   });
 
   test("does not prime on a secondary pointerdown", () => {
@@ -164,11 +181,39 @@ describe("capture service screenshot priming", () => {
     expect(primeScreenshot).not.toHaveBeenCalled();
   });
 
-  test("primes for Enter and modifier keydowns", () => {
+  test("attaches the primed id to a modifier keypress and clears it", () => {
+    const { primeScreenshot, payloads } = createHarness();
+
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+    );
+
+    const captureId = primeScreenshot.mock.calls[0]?.[0];
+    const keypress = payloads().find((payload) => payload.action === "keypress");
+    expect(keypress?.captureId).toBe(captureId);
+
+    click();
+    expect(payloads().find((payload) => payload.action === "click")?.captureId).toBeUndefined();
+  });
+
+  test("attaches the last prime id to the next click and clears it", () => {
+    const { primeScreenshot, payloads } = createHarness();
+
+    pointerDown();
+    const captureId = primeScreenshot.mock.calls[0]?.[0];
+
+    click();
+    click();
+
+    const clicks = payloads().filter((payload) => payload.action === "click");
+    expect(clicks[0]?.captureId).toBe(captureId);
+    expect(clicks[1]?.captureId).toBeUndefined();
+  });
+
+  test("primes for Enter and modifier keydowns without a throttle", () => {
     const { primeScreenshot } = createHarness();
 
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    vi.advanceTimersByTime(600);
     document.body.dispatchEvent(
       new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
     );
@@ -183,22 +228,6 @@ describe("capture service screenshot priming", () => {
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
 
     expect(primeScreenshot).not.toHaveBeenCalled();
-  });
-
-  test("throttles prime messages", () => {
-    const { primeScreenshot } = createHarness();
-
-    pointerDown();
-    pointerDown();
-    vi.advanceTimersByTime(100);
-    pointerDown();
-
-    expect(primeScreenshot).toHaveBeenCalledTimes(1);
-
-    vi.advanceTimersByTime(500);
-    pointerDown();
-
-    expect(primeScreenshot).toHaveBeenCalledTimes(2);
   });
 
   test("does not prime while not recording", () => {

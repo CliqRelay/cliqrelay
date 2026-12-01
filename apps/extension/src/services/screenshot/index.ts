@@ -1,8 +1,8 @@
 import { browser } from "wxt/browser";
 
-import { captureScreenshotFactory, createScreenshotFrameBuffer } from "./screenshot.service";
+import { captureScreenshotFactory, createFrameSource } from "./screenshot.service";
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
-import type { SetHighlightSuppressed } from "@/models";
+import type { CaptureVisibleTab, GetTab, SetHighlightSuppressed } from "@/models";
 import { HIGHLIGHT_SUPPRESS_TIMEOUT_MS } from "@/utils/constants";
 
 const setHighlightSuppressed: SetHighlightSuppressed = (tabId, suppressed) =>
@@ -18,12 +18,17 @@ const setHighlightSuppressed: SetHighlightSuppressed = (tabId, suppressed) =>
     () => undefined,
   );
 
+export const captureVisibleTab: CaptureVisibleTab = (windowId, options) =>
+  browser.tabs.captureVisibleTab(windowId, options ?? {});
+
+export const getTab: GetTab = (tabId) => browser.tabs.get(tabId);
+
 export const captureScreenshot = captureScreenshotFactory(
-  (windowId, options) => browser.tabs.captureVisibleTab(windowId, options as any),
-  (tabId) => browser.tabs.get(tabId),
+  captureVisibleTab,
+  getTab,
   setHighlightSuppressed,
 );
 
-export const screenshotFrameBuffer = createScreenshotFrameBuffer({ captureScreenshot });
+export const frameSource = createFrameSource({ captureScreenshot });
 
 export type { CaptureScreenshot } from "./screenshot.service";
