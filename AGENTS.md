@@ -43,7 +43,7 @@ Skills live in `.agents/skills/` and contain the playbooks to follow for each do
 
 - Don't use `useMemo`, `useCallback` or similar memoisation hooks; the React compiler handles this.
 - Place code by scope:
-  - Shared across projects → `packages/data-commons/models/<domain>.ts` (e.g. `steps.ts`).
+  - Shared across projects → `packages/data-commons/src/models/<domain>.ts` (e.g. `steps.ts`).
   - Project-specific → that project's `models` folder, in its own domain file (e.g. `apps/web/src/models/steps.ts`), exported from the folder's index.
   - This applies to types, Zod schemas, utilities — everything.
 - Format every file you touch with `oxfmt`.
@@ -59,27 +59,25 @@ Skills live in `.agents/skills/` and contain the playbooks to follow for each do
 
 - Use the existing `Makefile` targets rather than writing commands by hand.
 
-## Further Reading
-
-### Engineering Workflow Requirements
+## Engineering Workflow
 
 For all non-trivial implementation tasks, follow this workflow.
 
-#### 1. Inspect Before Implementing
+### 1. Inspect Before Implementing
 
 - Inspect the existing project structure and relevant source files.
 - Understand existing business logic and architectural conventions.
 - Identify existing functionality that can be reused.
 - Do not assume a file, module, or abstraction needs to be created before checking whether it already exists.
 
-#### 2. Follow Relevant Agent Skills
+### 2. Follow Relevant Agent Skills
 
 - Identify and read all relevant installed skills before implementation.
 - Treat applicable skill instructions as mandatory engineering standards.
 - Follow the project's existing architecture and conventions.
 - Do not introduce alternative patterns without explaining why they are necessary.
 
-#### 3. Produce an Implementation Plan
+### 3. Produce an Implementation Plan
 
 Before modifying code, provide:
 
@@ -95,7 +93,7 @@ Before modifying code, provide:
 
 Do not begin significant implementation until the plan is approved.
 
-#### 4. Implement Within Scope
+### 4. Implement Within Scope
 
 - Follow the approved plan.
 - Keep changes focused and avoid unrelated refactoring.
@@ -103,7 +101,7 @@ Do not begin significant implementation until the plan is approved.
 - Reuse existing functionality where appropriate.
 - If the implementation requires a significant deviation, explain the reason and update the plan first.
 
-#### 5. Verify the Implementation
+### 5. Verify the Implementation
 
 - Run relevant unit and integration tests.
 - Run type checking and applicable linting.
@@ -114,7 +112,7 @@ Do not begin significant implementation until the plan is approved.
 
 Never claim tests passed unless they were actually executed successfully.
 
-#### 6. Final Report
+### 6. Final Report
 
 Summarise:
 
