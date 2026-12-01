@@ -16,7 +16,6 @@ type Props = {
   actionText?: string | null;
   url?: string | null;
   screenshotUrl?: string | null;
-  thumbnail?: string | null;
   screenshotPending?: boolean;
   screenshotMinHeightClassName?: string;
   targetElement?: Record<string, unknown> | null;
@@ -29,7 +28,6 @@ export function StepCard({
   actionText,
   url,
   screenshotUrl,
-  thumbnail,
   screenshotPending = false,
   screenshotMinHeightClassName,
   targetElement,
@@ -89,7 +87,6 @@ export function StepCard({
           {screenshotUrl && (
             <ScreenshotDisplay
               screenshotUrl={screenshotUrl}
-              thumbnail={thumbnail ?? undefined}
               minHeightClassName={screenshotMinHeightClassName}
               clickX={clickX}
               clickY={clickY}

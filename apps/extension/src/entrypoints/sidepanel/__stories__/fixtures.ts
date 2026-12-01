@@ -10,12 +10,9 @@ import type {
 
 const screenshotSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0e7ff"/><stop offset="1" stop-color="#fbcfe8"/></linearGradient></defs><rect width="320" height="200" fill="url(#g)"/><rect x="24" y="24" width="140" height="12" rx="6" fill="#94a3b8"/><rect x="24" y="48" width="220" height="8" rx="4" fill="#cbd5e1"/><rect x="24" y="70" width="180" height="8" rx="4" fill="#cbd5e1"/><rect x="24" y="110" width="96" height="28" rx="8" fill="#6366f1"/></svg>`;
 
-const thumbnailSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="50" viewBox="0 0 80 50"><rect width="80" height="50" fill="#e2e8f0"/><rect x="6" y="6" width="35" height="4" rx="2" fill="#94a3b8"/><rect x="6" y="16" width="55" height="3" rx="1.5" fill="#cbd5e1"/><rect x="6" y="30" width="24" height="8" rx="3" fill="#6366f1"/></svg>`;
-
 const toDataUrl = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 
 export const screenshotDataUrl = toDataUrl(screenshotSvg);
-export const thumbnailDataUrl = toDataUrl(thumbnailSvg);
 
 const sessionId = "6c1f7f4e-5c14-4d81-9be2-58f2f3a1f0aa";
 
@@ -71,7 +68,6 @@ export const uploadingStep: StepJobProgress = {
   phase: "uploading",
   screenshotPending: false,
   screenshotUrl: screenshotDataUrl,
-  thumbnail: thumbnailDataUrl,
 };
 
 export const failedStep: StepJobProgress = {
@@ -84,7 +80,6 @@ export const failedStep: StepJobProgress = {
   attempts: 3,
   error: "Presigned upload expired",
   screenshotUrl: screenshotDataUrl,
-  thumbnail: thumbnailDataUrl,
 };
 
 export const syncedStep: StepJobProgress = {
@@ -97,7 +92,6 @@ export const syncedStep: StepJobProgress = {
   phase: "completed",
   screenshotPending: false,
   screenshotUrl: screenshotDataUrl,
-  thumbnail: thumbnailDataUrl,
 };
 
 const baseSession: LocalSession = {

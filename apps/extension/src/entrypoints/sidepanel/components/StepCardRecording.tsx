@@ -31,7 +31,6 @@ export function StepCardRecording({ step, stepNumber, onDelete, onDismiss }: Pro
       actionText={step.actionText}
       url={step.url}
       screenshotUrl={step.screenshotUrl}
-      thumbnail={step.thumbnail}
       screenshotPending={step.screenshotPending}
       screenshotMinHeightClassName="min-h-32"
       targetElement={step.targetElement}
