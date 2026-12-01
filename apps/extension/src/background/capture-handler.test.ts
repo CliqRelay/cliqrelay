@@ -160,7 +160,11 @@ describe("capture handler", () => {
         recording: createRecordingStateMachine("paused"),
       });
 
-      await handleCapture(clickMessage, sender(), prefetchedFrame());
+      await handleCapture(
+        clickMessage,
+        sender(),
+        prefetchedFrame(Promise.resolve(resolvedFrame), "prefetched-1"),
+      );
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(writer.writeTyping).not.toHaveBeenCalled();
@@ -170,7 +174,11 @@ describe("capture handler", () => {
     test("drops a capture from another tab and discards the prefetched frame", async () => {
       const { handleCapture, writer, pendingFrame } = setup();
 
-      await handleCapture(clickMessage, sender(TAB_ID + 1), prefetchedFrame());
+      await handleCapture(
+        clickMessage,
+        sender(TAB_ID + 1),
+        prefetchedFrame(Promise.resolve(resolvedFrame), "prefetched-1"),
+      );
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
