@@ -154,6 +154,9 @@ const setup = ({
     deleteSessionData: vi
       .fn<SessionManagerDeps["repository"]["deleteSessionData"]>()
       .mockResolvedValue({ sessions: 1, steps: 1, blobs: 1 }),
+    finalizeTypingSteps: vi
+      .fn<SessionManagerDeps["repository"]["finalizeTypingSteps"]>()
+      .mockResolvedValue(0),
     flushSessionIfSettled: vi
       .fn<SessionManagerDeps["repository"]["flushSessionIfSettled"]>()
       .mockResolvedValue({ sessions: 1, steps: 0, blobs: 0 }),
@@ -404,6 +407,7 @@ describe("session manager commands", () => {
       await manager.handleSidePanelCommand(command({ command: "stop_recording" }));
 
       expect(recording.stop).toHaveBeenCalled();
+      expect(repository.finalizeTypingSteps).toHaveBeenCalledWith("session-1");
       expect(flushPendingNavigation).toHaveBeenCalledWith(7);
       expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
         pendingFrame.clearAll.mock.invocationCallOrder[0] ?? 0,
@@ -424,12 +428,13 @@ describe("session manager commands", () => {
     });
 
     test("pause flushes pending navigation before clearing frames", async () => {
-      const { manager, pendingFrame, flushPendingNavigation } = setup({
+      const { manager, repository, pendingFrame, flushPendingNavigation } = setup({
         lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
       });
 
       await manager.handleSidePanelCommand(command({ command: "pause_recording" }));
 
+      expect(repository.finalizeTypingSteps).toHaveBeenCalledWith("session-1");
       expect(flushPendingNavigation).toHaveBeenCalledWith(7);
       expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
         pendingFrame.clearAll.mock.invocationCallOrder[0] ?? 0,
@@ -781,6 +786,7 @@ describe("session manager commands", () => {
       await manager.handlePinnedTabRemoved(7);
 
       expect(recording.stop).toHaveBeenCalled();
+      expect(repository.finalizeTypingSteps).toHaveBeenCalledWith("session-1");
       expect(repository.updateSession).toHaveBeenCalledWith("session-1", {
         stoppedAt: expect.any(String),
       });
@@ -876,6 +882,7 @@ describe("session manager commands", () => {
       await manager.handleSessionExpired();
 
       expect(recording.stop).toHaveBeenCalledTimes(1);
+      expect(repository.finalizeTypingSteps).toHaveBeenCalledWith("session-1");
       expect(drainer.pause).toHaveBeenCalledTimes(1);
       expect(badge.refresh).toHaveBeenCalledTimes(1);
       expect(scheduler.sync).toHaveBeenCalledTimes(1);

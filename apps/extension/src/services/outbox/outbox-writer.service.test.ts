@@ -272,6 +272,7 @@ describe("outbox writer", () => {
         url: "https://angular.dev",
         capturedAt: NOW,
         typingSessionId: "typing-1",
+        typingActive: true,
         screenshotState: "none",
       });
       expect(frameSource.captureInteraction).not.toHaveBeenCalled();
@@ -304,6 +305,26 @@ describe("outbox writer", () => {
       expect(processScreenshot).not.toHaveBeenCalled();
       expect(repository.attachStepBlobs).not.toHaveBeenCalled();
       expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
+    });
+
+    test("marks a finalized typing update as inactive", async () => {
+      const { writer, repository } = setup();
+      const message = createMessage({
+        action: "input",
+        typedText: "helo",
+        typingSessionId: "typing-1",
+        typingComplete: true,
+      });
+
+      await writer.writeTyping(message);
+
+      expect(repository.upsertTypingStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          typingSessionId: "typing-1",
+          typingActive: false,
+          actionText: 'Type "helo"',
+        }),
+      );
     });
 
     test("deletes the typing row when the field becomes empty", async () => {

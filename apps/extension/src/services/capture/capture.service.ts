@@ -5,7 +5,12 @@ import { CliqRelayEvents } from "@repo/data-commons";
 import type { CaptureEventPayload, CaptureService, CaptureServiceDependencies } from "@/models";
 import { buildKeyCombo } from "@/utils/action-text";
 import { TYPING_DEBOUNCE_MS } from "@/utils/constants";
-import { getCaptureAction, getEventTargetElement, getNavigationAnchor } from "@/utils/dom";
+import {
+  getCaptureAction,
+  getEventTargetElement,
+  getNavigationAnchor,
+  isSensitiveField,
+} from "@/utils/dom";
 import { createId } from "@/utils/id";
 
 type BufferEntry = { kind: "char"; value: string } | { kind: "special"; label: string };
@@ -155,10 +160,14 @@ export const createCaptureService = ({
     if (event.button !== 0) {
       return;
     }
+    if (isSensitiveField(event.target as Element | null)) {
+      lastPrimedCaptureId = null;
+      return;
+    }
     prime();
   };
 
-  const sendTypingUpdate = (text: string) => {
+  const sendTypingUpdate = (text: string, typingComplete = false) => {
     const sessionId = typingSessionId;
     if (!sessionId) return;
 
@@ -168,6 +177,7 @@ export const createCaptureService = ({
       capturedAt: new Date().toISOString(),
       typedText: text,
       typingSessionId: sessionId,
+      ...(typingComplete ? { typingComplete: true } : {}),
     });
   };
 
@@ -179,14 +189,13 @@ export const createCaptureService = ({
     sendTypingUpdate(text);
   }, TYPING_DEBOUNCE_MS);
 
-  const flushTypingSession = () => {
-    debouncedUpdate.flush();
+  const finishTypingSession = () => {
+    debouncedUpdate.cancel();
+    if (typingSessionId) {
+      sendTypingUpdate(formatBuffer(typingBuffer), true);
+    }
     typingBuffer = [];
     lastSentText = "";
-  };
-
-  const finishTypingSession = () => {
-    flushTypingSession();
     endTypingSession();
   };
 
@@ -224,6 +233,10 @@ export const createCaptureService = ({
   const handleEvent = (event: Event) => {
     try {
       if (event.type === "keydown" && event instanceof KeyboardEvent) {
+        if (isSensitiveField(event.target as Element | null)) {
+          return;
+        }
+
         if (shouldPrimeKeydown(event)) {
           prime();
         }
@@ -246,8 +259,7 @@ export const createCaptureService = ({
           if (typingBuffer.length > 0 || lastSentText !== "") {
             handleKeydown(event);
             if (event.key === "Enter") {
-              debouncedUpdate.flush();
-              endTypingSession();
+              finishTypingSession();
             }
           }
           return;
@@ -261,23 +273,16 @@ export const createCaptureService = ({
         return;
       }
 
-      const isTabBlur =
-        event.type === "blur" &&
-        event.target instanceof Element &&
-        !(event.target instanceof HTMLInputElement) &&
-        !(event.target instanceof HTMLTextAreaElement) &&
-        !(event.target as HTMLElement).isContentEditable;
+      if (event.type === "blur") {
+        finishTypingSession();
+        return;
+      }
 
       const isEnterClick =
         event.type === "click" &&
         event instanceof MouseEvent &&
         event.detail === 0 &&
         typingBuffer.length > 0;
-
-      if (isTabBlur) {
-        finishTypingSession();
-        return;
-      }
 
       if (isEnterClick) {
         return;
@@ -286,7 +291,12 @@ export const createCaptureService = ({
       finishTypingSession();
 
       const payload = buildCaptureEventPayload(event, window.location.href);
-      if (!payload) return;
+      if (!payload) {
+        if (event.type === "click") {
+          lastPrimedCaptureId = null;
+        }
+        return;
+      }
 
       if (event.type === "click" && lastPrimedCaptureId) {
         payload.captureId = lastPrimedCaptureId;

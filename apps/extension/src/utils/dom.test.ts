@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, test } from "vitest";
+
+import { getCaptureAction, getEventTargetElement, isSensitiveField } from "./dom";
+
+const createInput = (attributes: Record<string, string> = {}) => {
+  const input = document.createElement("input");
+  for (const [name, value] of Object.entries(attributes)) {
+    input.setAttribute(name, value);
+  }
+  document.body.append(input);
+  return input;
+};
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("isSensitiveField", () => {
+  test("detects password inputs", () => {
+    expect(isSensitiveField(createInput({ type: "password" }))).toBe(true);
+  });
+
+  test("detects sensitive autocomplete tokens", () => {
+    expect(isSensitiveField(createInput({ autocomplete: "current-password" }))).toBe(true);
+    expect(isSensitiveField(createInput({ autocomplete: "shipping cc-number" }))).toBe(true);
+    expect(isSensitiveField(createInput({ autocomplete: "one-time-code" }))).toBe(true);
+  });
+
+  test.each([
+    ["name", "password"],
+    ["id", "user-passcode"],
+    ["placeholder", "Enter your PIN"],
+    ["aria-label", "Credit card number"],
+    ["name", "cardNumber"],
+  ])("detects sensitive %s hints", (attribute, value) => {
+    expect(isSensitiveField(createInput({ [attribute]: value }))).toBe(true);
+  });
+
+  test.each(["username", "email", "tokenize", "search"])(
+    "does not flag non-sensitive hints",
+    (value) => {
+      expect(isSensitiveField(createInput({ name: value, id: value, placeholder: value }))).toBe(
+        false,
+      );
+    },
+  );
+
+  test("ignores missing elements", () => {
+    expect(isSensitiveField(null)).toBe(false);
+  });
+});
+
+describe("getCaptureAction", () => {
+  test("returns null for sensitive clicks, keydowns and blur", () => {
+    const input = createInput({ type: "password" });
+
+    expect(getCaptureAction(new MouseEvent("click"), input)).toBeNull();
+    expect(getCaptureAction(new KeyboardEvent("keydown", { key: "a" }), input)).toBeNull();
+    expect(getCaptureAction(new FocusEvent("blur"), input)).toBeNull();
+  });
+
+  test("returns null for a blur on a normal input", () => {
+    const input = createInput();
+
+    expect(getCaptureAction(new FocusEvent("blur"), input)).toBeNull();
+  });
+
+  test("returns input for a select change", () => {
+    const select = document.createElement("select");
+    document.body.append(select);
+
+    expect(getCaptureAction(new Event("change"), select)).toBe("input");
+  });
+
+  test("keeps click and typing classification for normal fields", () => {
+    const input = createInput();
+
+    expect(getCaptureAction(new MouseEvent("click"), input)).toBe("click");
+    expect(getCaptureAction(new KeyboardEvent("keydown", { key: "a" }), input)).toBe("input");
+  });
+});
+
+describe("getEventTargetElement", () => {
+  const url = "https://example.com/page";
+
+  test("includes value for normal inputs", () => {
+    const input = createInput({ name: "username" });
+    input.value = "jane";
+
+    expect(getEventTargetElement(input, url)).toMatchObject({
+      name: "username",
+      value: "jane",
+    });
+  });
+
+  test("omits value for every sensitive field", () => {
+    const password = createInput({ type: "password" });
+    password.value = "hunter2";
+    const card = createInput({ autocomplete: "cc-number" });
+    card.value = "4242424242424242";
+
+    expect(getEventTargetElement(password, url)?.value).toBeUndefined();
+    expect(getEventTargetElement(card, url)?.value).toBeUndefined();
+  });
+});

@@ -556,6 +556,66 @@ describe("typing step lookup and deletion", () => {
   });
 });
 
+describe("typing activity", () => {
+  test("persists typingActive on insert and update", async () => {
+    const session = await createSession();
+
+    const inserted = await repository.upsertTypingStep({
+      sessionId: session.id,
+      typingSessionId: "typing-1",
+      kind: "interaction",
+      action: "input",
+      actionText: "h",
+      url: "https://example.com/form",
+      capturedAt: NOW,
+      now: NOW,
+      typingActive: true,
+    });
+
+    expect(inserted.typingActive).toBe(true);
+
+    const updated = await repository.upsertTypingStep({
+      sessionId: session.id,
+      typingSessionId: "typing-1",
+      kind: "interaction",
+      action: "input",
+      actionText: "hello",
+      url: "https://example.com/form",
+      capturedAt: NOW,
+      now: NOW,
+      typingActive: false,
+    });
+
+    expect(updated.typingActive).toBe(false);
+    expect((await db.steps.get(inserted.id))?.typingActive).toBe(false);
+  });
+
+  test("finalizes the active typing rows of a session", async () => {
+    const session = await createSession();
+    await createSession({ id: "other" });
+    const first = await appendStep(session.id, { typingActive: true });
+    const second = await appendStep(session.id, { typingActive: true });
+    const inactive = await appendStep(session.id, { typingActive: false });
+    const other = await appendStep("other", { typingActive: true });
+
+    expect(await repository.finalizeTypingSteps(session.id, NOW)).toBe(2);
+
+    expect((await db.steps.get(first.id))?.typingActive).toBe(false);
+    expect((await db.steps.get(second.id))?.typingActive).toBe(false);
+    expect((await db.steps.get(inactive.id))?.typingActive).toBe(false);
+    expect((await db.steps.get(other.id))?.typingActive).toBe(true);
+  });
+
+  test("clears stale typing activity during interrupted step recovery", async () => {
+    const session = await createSession();
+    const active = await appendStep(session.id, { typingActive: true });
+
+    await repository.resetInterruptedSteps(NOW);
+
+    expect((await db.steps.get(active.id))?.typingActive).toBe(false);
+  });
+});
+
 describe("counts and syncable steps", () => {
   test("should count every sync status", async () => {
     const session = await createSession();
