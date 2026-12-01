@@ -132,6 +132,10 @@ const setup = ({
       .mockImplementation((status) => ({ status })),
   };
 
+  const finalizeTypingSteps = vi
+    .fn<SessionManagerDeps["repository"]["finalizeTypingSteps"]>()
+    .mockResolvedValue(0);
+
   const repository: SessionManagerDeps["repository"] = {
     getSession: vi
       .fn<SessionManagerDeps["repository"]["getSession"]>()
@@ -154,9 +158,7 @@ const setup = ({
     deleteSessionData: vi
       .fn<SessionManagerDeps["repository"]["deleteSessionData"]>()
       .mockResolvedValue({ sessions: 1, steps: 1, blobs: 1 }),
-    finalizeTypingSteps: vi
-      .fn<SessionManagerDeps["repository"]["finalizeTypingSteps"]>()
-      .mockResolvedValue(0),
+    finalizeTypingSteps,
     flushSessionIfSettled: vi
       .fn<SessionManagerDeps["repository"]["flushSessionIfSettled"]>()
       .mockResolvedValue({ sessions: 1, steps: 0, blobs: 0 }),
@@ -230,6 +232,7 @@ const setup = ({
     recording,
     lifecycleStore,
     repository,
+    finalizeTypingSteps,
     drainer,
     deleter,
     scheduler,
@@ -440,6 +443,36 @@ describe("session manager commands", () => {
       expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
         pendingFrame.clearAll.mock.invocationCallOrder[0] ?? 0,
       );
+    });
+
+    test("stop finalizes typing after the lifecycle stops recording", async () => {
+      const { manager, finalizeTypingSteps, readLifecycle } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
+      });
+      const statuses: string[] = [];
+      finalizeTypingSteps.mockImplementation(async () => {
+        statuses.push(readLifecycle().status);
+        return 0;
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "stop_recording" }));
+
+      expect(statuses).toEqual(["stopped"]);
+    });
+
+    test("pause finalizes typing after the lifecycle pauses recording", async () => {
+      const { manager, finalizeTypingSteps, readLifecycle } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
+      });
+      const statuses: string[] = [];
+      finalizeTypingSteps.mockImplementation(async () => {
+        statuses.push(readLifecycle().status);
+        return 0;
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "pause_recording" }));
+
+      expect(statuses).toEqual(["paused"]);
     });
 
     test("pause stops the stream and resume restarts it", async () => {

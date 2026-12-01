@@ -193,10 +193,10 @@ export const createSessionManager = ({
       return;
     }
 
-    await finalizeActiveTyping();
     await teardownCapture();
 
     if (lifecycle.status !== "recording" && lifecycle.status !== "paused") {
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
       return;
     }
@@ -205,6 +205,7 @@ export const createSessionManager = ({
     try {
       await recordingSession.stop();
     } finally {
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
       await badge.refresh();
       await scheduler.sync();
@@ -219,13 +220,14 @@ export const createSessionManager = ({
     }
 
     await teardownCapture();
-    await finalizeActiveTyping();
 
     if (lifecycle.status === "recording" || lifecycle.status === "paused") {
       recording.stop();
       await recordingSession.expire();
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
     } else {
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ isSignedOut: true });
     }
 
@@ -419,10 +421,10 @@ export const createSessionManager = ({
       }
       case "pause_recording": {
         recording.pause();
-        await finalizeActiveTyping();
         await flushNavigation();
         await teardownCapture();
         await recordingSession.pause();
+        await finalizeActiveTyping();
         return undefined;
       }
       case "resume_recording": {
@@ -442,10 +444,10 @@ export const createSessionManager = ({
       }
       case "stop_recording": {
         recording.stop();
-        await finalizeActiveTyping();
         await flushNavigation();
         await teardownCapture();
         await recordingSession.stop();
+        await finalizeActiveTyping();
         await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
         const lifecycle = await lifecycleStore.get();
         if (lifecycle.sessionId) {
