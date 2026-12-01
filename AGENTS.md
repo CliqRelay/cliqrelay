@@ -30,6 +30,15 @@ Turborepo manages this monorepo.
 - Prioritise readability and maintainability above all else.
 - Avoid comments as they become outdated and need to be maintained alongside the code too. Make ALL code self-explanatory as much as possible. If comments are needed, only comment what cannot be explained by code.
 
+## Agent Skills
+
+Skills live in `.agents/skills/` and contain the playbooks to follow for each domain.
+
+- `web` and `extension` projects → follow the **frontend** skills.
+- `api` project → follow the **backend** skills.
+- When in plan mode → follow the **productivity** skills.
+- Always invoke and use the **don't waffle** skill by default when planning, summarising or writing documents.
+
 ## Frontend (TypeScript)
 
 - Don't use `useMemo`, `useCallback` or similar memoisation hooks; the React compiler handles this.
@@ -50,11 +59,67 @@ Turborepo manages this monorepo.
 
 - Use the existing `Makefile` targets rather than writing commands by hand.
 
-## Agent Skills
+## Further Reading
 
-Skills live in `.agents/skills/` and contain the playbooks to follow for each domain.
+### Engineering Workflow Requirements
 
-- `web` and `extension` projects → follow the **frontend** skills.
-- `api` project → follow the **backend** skills.
-- When in plan mode → follow the **productivity** skills.
-- Always invoke and use the **don't waffle** skill by default when planning, summarising or writing documents.
+For all non-trivial implementation tasks, follow this workflow.
+
+#### 1. Inspect Before Implementing
+
+- Inspect the existing project structure and relevant source files.
+- Understand existing business logic and architectural conventions.
+- Identify existing functionality that can be reused.
+- Do not assume a file, module, or abstraction needs to be created before checking whether it already exists.
+
+#### 2. Follow Relevant Agent Skills
+
+- Identify and read all relevant installed skills before implementation.
+- Treat applicable skill instructions as mandatory engineering standards.
+- Follow the project's existing architecture and conventions.
+- Do not introduce alternative patterns without explaining why they are necessary.
+
+#### 3. Produce an Implementation Plan
+
+Before modifying code, provide:
+
+- A summary of the proposed solution.
+- The files to create, modify, and potentially remove.
+- The responsibility of each affected file.
+- The business logic and execution flow.
+- Relevant domain rules and data contracts.
+- Dependencies and integration points.
+- Tests required.
+- Potential regressions and risks.
+- Acceptance criteria.
+
+Do not begin significant implementation until the plan is approved.
+
+#### 4. Implement Within Scope
+
+- Follow the approved plan.
+- Keep changes focused and avoid unrelated refactoring.
+- Respect separation of concerns and existing architectural boundaries.
+- Reuse existing functionality where appropriate.
+- If the implementation requires a significant deviation, explain the reason and update the plan first.
+
+#### 5. Verify the Implementation
+
+- Run relevant unit and integration tests.
+- Run type checking and applicable linting.
+- Add tests for new business logic.
+- Check existing behaviour for regressions.
+- Review the complete Git diff.
+- Verify that all applicable agent skills were followed.
+
+Never claim tests passed unless they were actually executed successfully.
+
+#### 6. Final Report
+
+Summarise:
+
+- What was implemented.
+- Files created, modified, or removed.
+- Business logic introduced or changed.
+- Tests and checks performed.
+- Any known limitations or outstanding risks.
