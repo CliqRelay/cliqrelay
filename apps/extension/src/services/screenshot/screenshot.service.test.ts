@@ -122,19 +122,11 @@ describe("frame source", () => {
     return { source, captureScreenshot, wait };
   };
 
-  test("captures the visible tab for an interaction fallback", async () => {
+  test("never captures a post-click interaction fallback", async () => {
     const { source, captureScreenshot } = createSource();
-    const frame = await source.captureInteraction(1, new Date().toISOString());
-
-    expect(frame?.dataUrl).toBe("data:image/png;base64,abc123");
-    expect(captureScreenshot).toHaveBeenCalledWith(1);
-  });
-
-  test("returns null when the interaction fallback cannot capture", async () => {
-    const captureScreenshot = vi.fn<CaptureScreenshot>().mockResolvedValue(null);
-    const { source } = createSource(captureScreenshot);
 
     await expect(source.captureInteraction(1, new Date().toISOString())).resolves.toBeNull();
+    expect(captureScreenshot).not.toHaveBeenCalled();
   });
 
   test("captures the destination page with the highlight hidden", async () => {

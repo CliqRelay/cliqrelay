@@ -34,11 +34,16 @@ describe("stream frame source", () => {
     });
   });
 
-  test("does not message the offscreen document while the stream is inactive", async () => {
+  test("grabs even when the in-memory active flag is stale", async () => {
     const { source, sendMessage } = setup(false);
 
-    await expect(source.captureInteraction(1, "2026-11-30T10:00:00.000Z")).resolves.toBeNull();
-    expect(sendMessage).not.toHaveBeenCalled();
+    await expect(source.captureInteraction(1, "2026-11-30T10:00:00.000Z")).resolves.toEqual({
+      dataUrl: frame.dataUrl,
+      capturedAt: frame.capturedAt,
+    });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: RUNTIME_MESSAGE_TYPES.OFFSCREEN_GRAB_FRAME,
+    });
   });
 
   test("returns null when the offscreen document is missing", async () => {

@@ -54,12 +54,16 @@ export const createCapturePrefetch =
       };
     }
 
-    if (recording.getSnapshot().status !== "recording" || !isCaptureBridgeMessage(message)) {
+    if (!isCaptureBridgeMessage(message)) {
       return null;
     }
 
     const isTyping = message.payload.action === "input" && message.payload.typedText != null;
     if (isTyping) {
+      return null;
+    }
+
+    if (message.payload.captureId === undefined && recording.getSnapshot().status !== "recording") {
       return null;
     }
 

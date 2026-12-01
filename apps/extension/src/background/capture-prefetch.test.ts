@@ -129,7 +129,20 @@ describe("capture prefetch", () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
-  test("does not capture an interaction while not recording", () => {
+  test("prefetches a cold-worker interaction that has a capture id", () => {
+    const { prefetch, captureInteraction } = setup("idle");
+
+    const result = prefetch(captureMessage({ captureId: "capture-1" }), sender());
+
+    expect(result?.frame).toBeInstanceOf(Promise);
+    expect(captureInteraction).toHaveBeenCalledWith(
+      TAB_ID,
+      "2026-09-28T12:00:00.000Z",
+      "capture-1",
+    );
+  });
+
+  test("does not capture an interaction without a capture id while not recording", () => {
     const { prefetch, capture, captureInteraction } = setup("paused");
 
     prefetch(captureMessage(), sender());

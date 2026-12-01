@@ -19,10 +19,6 @@ export const createStreamFrameSource = ({
   log = (message, error) => console.warn(message, error),
 }: StreamFrameSourceDeps): StreamFrameSource => {
   const captureInteraction = async (): Promise<ScreenshotFrame | null> => {
-    if (!isActive()) {
-      return null;
-    }
-
     try {
       const response = await sendMessage({ type: RUNTIME_MESSAGE_TYPES.OFFSCREEN_GRAB_FRAME });
       if (response === null || response === undefined) {

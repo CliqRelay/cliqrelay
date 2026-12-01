@@ -57,6 +57,22 @@ describe("offscreen stream", () => {
     expect(offscreen.createDocument).not.toHaveBeenCalled();
   });
 
+  test("rehydrates the active flag from an existing document after a worker restart", async () => {
+    const { stream } = setup(true);
+
+    await stream.rehydrate();
+
+    expect(stream.isActive()).toBe(true);
+  });
+
+  test("clears the active flag when no offscreen document exists at startup", async () => {
+    const { stream } = setup(false);
+
+    await stream.rehydrate();
+
+    expect(stream.isActive()).toBe(false);
+  });
+
   test("does not create a second document for the same session", async () => {
     const { stream, offscreen, sendMessage } = setup();
 
