@@ -63,7 +63,7 @@ export default defineConfig({
     if (isChrome) {
       permissions.push("sidePanel", "tabCapture", "offscreen");
     } else if (isFirefox) {
-      permissions.push("webRequest", "tabCapture");
+      permissions.push("webRequest");
     }
 
     // 🔒 Dynamic Content Security Policy Resolution Strategy
