@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test } from "vitest";
 
-import { getCaptureAction, getEventTargetElement, isSensitiveField } from "./dom";
+import {
+  getCaptureAction,
+  getEventTargetElement,
+  isSensitiveField,
+  isSensitiveTextField,
+} from "./dom";
 
 const createInput = (attributes: Record<string, string> = {}) => {
   const input = document.createElement("input");
@@ -46,8 +51,47 @@ describe("isSensitiveField", () => {
     },
   );
 
+  test.each([
+    ["button", "Show password"],
+    ["a", "forgot-password"],
+    ["label", "one-time-code"],
+  ])("keeps clicks capturable on %s elements that cannot hold typed text", (tagName, hint) => {
+    const element = document.createElement(tagName);
+    element.setAttribute("id", hint);
+    element.setAttribute("aria-label", hint);
+    document.body.append(element);
+
+    expect(isSensitiveField(element)).toBe(true);
+    expect(isSensitiveTextField(element)).toBe(false);
+    expect(getCaptureAction(new MouseEvent("click"), element)).toBe("click");
+  });
+
+  test("keeps toggle input clicks capturable", () => {
+    const checkbox = createInput({ type: "checkbox", name: "showPassword" });
+
+    expect(isSensitiveTextField(checkbox)).toBe(false);
+    expect(getCaptureAction(new MouseEvent("click"), checkbox)).toBe("click");
+  });
+
+  test("flags every text entry field with sensitive hints", () => {
+    const textarea = document.createElement("textarea");
+    textarea.setAttribute("name", "passphrase");
+    document.body.append(textarea);
+
+    const editable = document.createElement("div");
+    Object.defineProperty(editable, "isContentEditable", { value: true });
+    editable.setAttribute("aria-label", "One-time code");
+    document.body.append(editable);
+
+    expect(isSensitiveTextField(textarea)).toBe(true);
+    expect(isSensitiveTextField(editable)).toBe(true);
+    expect(getCaptureAction(new MouseEvent("click"), textarea)).toBeNull();
+    expect(getCaptureAction(new KeyboardEvent("keydown", { key: "a" }), editable)).toBeNull();
+  });
+
   test("ignores missing elements", () => {
     expect(isSensitiveField(null)).toBe(false);
+    expect(isSensitiveTextField(null)).toBe(false);
   });
 });
 

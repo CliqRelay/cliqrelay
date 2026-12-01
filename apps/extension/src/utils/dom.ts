@@ -48,6 +48,31 @@ const normalizeFieldHint = (value: string): string =>
     .trim()
     .toLowerCase();
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+const isTextEntryField = (element: Element): boolean => {
+  if (element instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(element.type);
+  }
+
+  if (element instanceof HTMLTextAreaElement) {
+    return true;
+  }
+
+  return element instanceof HTMLElement && element.isContentEditable === true;
+};
+
 export const isSensitiveField = (element: Element | null): boolean => {
   if (!element) {
     return false;
@@ -75,6 +100,9 @@ export const isSensitiveField = (element: Element | null): boolean => {
 
   return SENSITIVE_HINTS.some((hint) => hintPhrase.includes(` ${hint} `));
 };
+
+export const isSensitiveTextField = (element: Element | null): boolean =>
+  element !== null && isTextEntryField(element) && isSensitiveField(element);
 
 export const getSelector = (element: Element) => {
   const dataTestId = element.getAttribute("data-testid");
@@ -149,12 +177,12 @@ export const getCaptureAction = (
   event: Event,
   targetElement: Element | null,
 ): StepAction | null => {
-  if (isSensitiveField(targetElement)) {
-    return null;
+  if (event.type === "click") {
+    return isSensitiveTextField(targetElement) ? null : "click";
   }
 
-  if (event.type === "click") {
-    return "click";
+  if (isSensitiveField(targetElement)) {
+    return null;
   }
 
   if (event.type === "change" && targetElement instanceof HTMLSelectElement) {
