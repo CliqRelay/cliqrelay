@@ -67,10 +67,11 @@ describe("capture service typing session", () => {
     input.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
     type("b");
 
-    const [first, second] = typingPayloads();
+    const [first, finalize, next] = typingPayloads();
     expect(first?.typingSessionId).toEqual(expect.any(String));
-    expect(second?.typingSessionId).toEqual(expect.any(String));
-    expect(second?.typingSessionId).not.toBe(first?.typingSessionId);
+    expect(finalize?.typingComplete).toBe(true);
+    expect(next?.typingSessionId).toEqual(expect.any(String));
+    expect(next?.typingSessionId).not.toBe(first?.typingSessionId);
   });
 
   test("starts a new typing session after Enter", () => {
@@ -81,7 +82,9 @@ describe("capture service typing session", () => {
     vi.advanceTimersByTime(500);
     type("b");
 
-    const [first, , afterEnter] = typingPayloads();
+    const [first, finalize, afterEnter] = typingPayloads();
+    expect(finalize?.typingComplete).toBe(true);
+    expect(afterEnter?.typedText).toBe("b");
     expect(afterEnter?.typingSessionId).not.toBe(first?.typingSessionId);
   });
 
@@ -92,7 +95,8 @@ describe("capture service typing session", () => {
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     type("b");
 
-    const [first, second] = typingPayloads();
+    const [first, finalize, second] = typingPayloads();
+    expect(finalize?.typingComplete).toBe(true);
     expect(second?.typingSessionId).not.toBe(first?.typingSessionId);
   });
 
@@ -103,7 +107,8 @@ describe("capture service typing session", () => {
     window.dispatchEvent(new Event("pagehide"));
     type("b");
 
-    const [first, second] = typingPayloads();
+    const [first, finalize, second] = typingPayloads();
+    expect(finalize?.typingComplete).toBe(true);
     expect(second?.typingSessionId).not.toBe(first?.typingSessionId);
   });
 
@@ -132,6 +137,125 @@ describe("capture service typing session", () => {
     const [first] = typingPayloads();
     expect(first?.typedText).toBe("x");
     expect(first?.typingSessionId).toEqual(expect.any(String));
+    expect(first?.typingComplete).toBe(true);
+  });
+
+  test("emits a finalize message on blur without a second input capture", () => {
+    const { input, payloads, type } = createHarness();
+
+    type("h");
+    input.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+
+    const [update, finalize] = payloads();
+    expect(update).toMatchObject({ typedText: "h" });
+    expect(finalize).toMatchObject({ typedText: "h", typingComplete: true });
+    expect(payloads().every((payload) => payload.typedText != null)).toBe(true);
+  });
+
+  test("emits nothing on blur without typing", () => {
+    const { input, payloads } = createHarness();
+
+    input.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+
+    expect(payloads()).toHaveLength(0);
+  });
+
+  test("clears the buffer across an Enter boundary", () => {
+    const { input, typingPayloads, type } = createHarness();
+
+    type("o");
+    type("l");
+    type("d");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    vi.advanceTimersByTime(500);
+    type("n");
+
+    const afterEnter = typingPayloads().at(-1);
+    expect(afterEnter?.typedText).toBe("n");
+  });
+});
+
+describe("capture service sensitive fields", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const dispatchAll = (input: HTMLInputElement) => {
+    input.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }),
+    );
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    vi.advanceTimersByTime(500);
+    input.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    input.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+  };
+
+  test("password fields emit nothing and do not prime", () => {
+    const { input, payloads, primeScreenshot } = createHarness();
+    input.type = "password";
+
+    dispatchAll(input);
+
+    expect(payloads()).toHaveLength(0);
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("sensitive autocomplete fields emit nothing and do not prime", () => {
+    const { input, payloads, primeScreenshot } = createHarness();
+    input.setAttribute("autocomplete", "new-password");
+
+    dispatchAll(input);
+
+    expect(payloads()).toHaveLength(0);
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("sensitive keyword fields emit nothing and do not prime", () => {
+    const { input, payloads, primeScreenshot } = createHarness();
+    input.name = "cardNumber";
+
+    dispatchAll(input);
+
+    expect(payloads()).toHaveLength(0);
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("clears the primed capture id when a sensitive pointerdown is skipped", () => {
+    const { input, payloads } = createHarness();
+    input.type = "password";
+
+    document.body.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }),
+    );
+    input.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }),
+    );
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const [click] = payloads().filter((payload) => payload.action === "click");
+    expect(click?.captureId).toBeUndefined();
+  });
+
+  test("clears the primed capture id when a click produces no payload", () => {
+    const { input, payloads } = createHarness();
+    input.type = "password";
+
+    document.body.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }),
+    );
+    input.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const [click] = payloads().filter((payload) => payload.action === "click");
+    expect(click?.captureId).toBeUndefined();
   });
 });
 

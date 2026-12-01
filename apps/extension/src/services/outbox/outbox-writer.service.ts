@@ -206,6 +206,7 @@ export const createOutboxWriter = ({
         url: payload.url,
         capturedAt: payload.capturedAt,
         typingSessionId,
+        typingActive: payload.typingComplete !== true,
         screenshotState: "none",
       });
     });

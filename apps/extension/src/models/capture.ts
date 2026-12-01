@@ -38,6 +38,7 @@ export const captureEventPayloadSchema = z.object({
   navigationUrl: z.string().optional(),
   typedText: z.string().optional(),
   typingSessionId: z.string().optional(),
+  typingComplete: z.boolean().optional(),
   keyCombo: z.string().optional(),
 });
 export type CaptureEventPayload = z.infer<typeof captureEventPayloadSchema>;

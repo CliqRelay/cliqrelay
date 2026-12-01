@@ -35,6 +35,7 @@ type SessionManagerRepository = Pick<
   | "listSessions"
   | "listSteps"
   | "deleteSessionData"
+  | "finalizeTypingSteps"
   | "flushSessionIfSettled"
   | "discardForUser"
 >;
@@ -80,6 +81,13 @@ export const createSessionManager = ({
 }: SessionManagerDeps) => {
   const teardownCapture = async (): Promise<void> => {
     await Promise.all([pendingFrame.clearAll(), stream.stop()]);
+  };
+
+  const finalizeActiveTyping = async (): Promise<void> => {
+    const { sessionId } = await lifecycleStore.get();
+    if (sessionId) {
+      await repository.finalizeTypingSteps(sessionId);
+    }
   };
 
   let clearPendingActivations: (() => void) | undefined;
@@ -185,6 +193,7 @@ export const createSessionManager = ({
       return;
     }
 
+    await finalizeActiveTyping();
     await teardownCapture();
 
     if (lifecycle.status !== "recording" && lifecycle.status !== "paused") {
@@ -210,6 +219,7 @@ export const createSessionManager = ({
     }
 
     await teardownCapture();
+    await finalizeActiveTyping();
 
     if (lifecycle.status === "recording" || lifecycle.status === "paused") {
       recording.stop();
@@ -409,6 +419,7 @@ export const createSessionManager = ({
       }
       case "pause_recording": {
         recording.pause();
+        await finalizeActiveTyping();
         await flushNavigation();
         await teardownCapture();
         await recordingSession.pause();
@@ -431,6 +442,7 @@ export const createSessionManager = ({
       }
       case "stop_recording": {
         recording.stop();
+        await finalizeActiveTyping();
         await flushNavigation();
         await teardownCapture();
         await recordingSession.stop();
