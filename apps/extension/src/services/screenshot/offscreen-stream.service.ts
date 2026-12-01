@@ -3,7 +3,6 @@ import type { OffscreenStream } from "@/models";
 import { streamCommandResponseSchema } from "@/models";
 
 type OffscreenApi = {
-  hasDocument: () => Promise<boolean>;
   createDocument: (parameters: {
     reasons: ["USER_MEDIA"];
     url: string;
@@ -14,6 +13,7 @@ type OffscreenApi = {
 
 type OffscreenStreamDeps = {
   offscreen: OffscreenApi | undefined;
+  hasDocument: () => Promise<boolean>;
   sendMessage: (message: unknown) => Promise<unknown>;
   documentUrl?: string;
   log?: (message: string, error?: unknown) => void;
@@ -21,19 +21,30 @@ type OffscreenStreamDeps = {
 
 export const createOffscreenStream = ({
   offscreen,
+  hasDocument,
   sendMessage,
   documentUrl = "offscreen.html",
   log = (message, error) => console.warn(message, error),
 }: OffscreenStreamDeps): OffscreenStream => {
   let active = false;
   let documentCreation: Promise<void> | null = null;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const enqueue = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = queue.then(operation, operation);
+    queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
 
   const ensureDocument = async (): Promise<void> => {
     if (!offscreen) {
       throw new Error("The offscreen API is unavailable");
     }
 
-    if (await offscreen.hasDocument()) {
+    if (await hasDocument()) {
       return;
     }
 
@@ -50,7 +61,7 @@ export const createOffscreenStream = ({
     }
   };
 
-  const stop = async (): Promise<void> => {
+  const stopNow = async (): Promise<void> => {
     active = false;
 
     if (!offscreen) {
@@ -58,7 +69,7 @@ export const createOffscreenStream = ({
     }
 
     try {
-      if (await offscreen.hasDocument()) {
+      if (await hasDocument()) {
         try {
           await sendMessage({ type: RUNTIME_MESSAGE_TYPES.OFFSCREEN_STOP_STREAM });
         } catch (error) {
@@ -72,7 +83,7 @@ export const createOffscreenStream = ({
     }
   };
 
-  const start = async (streamId: string): Promise<boolean> => {
+  const startNow = async (streamId: string): Promise<boolean> => {
     if (!offscreen) {
       return false;
     }
@@ -96,14 +107,14 @@ export const createOffscreenStream = ({
     } catch (error) {
       log("[background] Failed to start the offscreen tab stream:", error);
       active = false;
-      await stop();
+      await stopNow();
       return false;
     }
   };
 
   return {
-    start,
-    stop,
+    start: (streamId) => enqueue(() => startNow(streamId)),
+    stop: () => enqueue(stopNow),
     isActive: () => active,
   };
 };

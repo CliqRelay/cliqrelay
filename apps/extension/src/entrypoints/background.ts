@@ -74,8 +74,16 @@ export default defineBackground(() => {
     storage: browser.storage.session,
   });
 
+  const offscreenDocumentUrl = "/offscreen.html";
   const offscreenStream = createOffscreenStream({
     offscreen: "offscreen" in browser ? browser.offscreen : undefined,
+    hasDocument: async () => {
+      const contexts = await browser.runtime.getContexts({
+        contextTypes: ["OFFSCREEN_DOCUMENT"],
+        documentUrls: [browser.runtime.getURL(offscreenDocumentUrl)],
+      });
+      return contexts.length > 0;
+    },
     sendMessage: (message) => browser.runtime.sendMessage(message),
   });
   const streamFrameSource = createStreamFrameSource({
