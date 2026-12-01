@@ -10,6 +10,7 @@ import type {
   PendingFrame,
   PendingFrameService,
   RecordingStateMachine,
+  ScreenshotFrame,
 } from "@/models";
 import { createRecordingStateMachine } from "@/services/recording/recording.service";
 
@@ -46,24 +47,27 @@ const resolvedFrame: PendingFrame = {
 };
 
 const prefetchedFrame = (
-  frame: Promise<PendingFrame | null> = Promise.resolve(resolvedFrame),
-  captureId = "prefetched-1",
-): PrefetchedFrame => ({ captureId, frame });
+  frame: Promise<ScreenshotFrame | null> = Promise.resolve(resolvedFrame),
+  captureId?: string,
+): PrefetchedFrame => ({
+  ...(captureId !== undefined ? { captureId } : {}),
+  frame,
+});
 
 type SetupOptions = {
   recording?: RecordingStateMachine;
   lifecycle?: OutboxLifecycle;
   isPinnedTabActive?: (tabId: number) => Promise<boolean>;
-  pendingFrame?: Partial<Pick<PendingFrameService, "consume" | "discard">>;
-  waitForFrameMs?: number;
+  isStreamActive?: () => boolean;
+  pendingFrame?: Partial<Pick<PendingFrameService, "discard">>;
 };
 
 const setup = ({
   recording = createRecordingStateMachine("recording"),
   lifecycle = { status: "recording", isSignedOut: false, sessionId: "session-1", tabId: TAB_ID },
   isPinnedTabActive = async () => true,
+  isStreamActive = () => false,
   pendingFrame: overrides,
-  waitForFrameMs = 50,
 }: SetupOptions = {}) => {
   const writer = {
     writeCapture: vi.fn().mockResolvedValue(null),
@@ -73,8 +77,7 @@ const setup = ({
     enrichNavigationScreenshot: vi.fn().mockResolvedValue(undefined),
     abandonNavigationScreenshot: vi.fn().mockResolvedValue(0),
   };
-  const pendingFrame: Pick<PendingFrameService, "consume" | "discard"> = {
-    consume: vi.fn<PendingFrameService["consume"]>().mockResolvedValue(resolvedFrame),
+  const pendingFrame: Pick<PendingFrameService, "discard"> = {
     discard: vi.fn<PendingFrameService["discard"]>().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -87,7 +90,7 @@ const setup = ({
     lifecycleStore,
     pendingFrame,
     isPinnedTabActive,
-    waitForFrameMs,
+    isStreamActive,
     onStateChanged,
   });
 
@@ -114,74 +117,33 @@ describe("capture handler", () => {
       resolveWrite();
       await expect(handling).resolves.toBe(true);
 
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, null);
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, { tabId: TAB_ID });
       expect(writer.writeTyping).not.toHaveBeenCalled();
       expect(onStateChanged).toHaveBeenCalled();
     });
 
-    test("consumes the capture id and writes the resolved frame", async () => {
-      const { handleCapture, writer, pendingFrame } = setup();
-      const message = {
-        ...clickMessage,
-        payload: { ...clickMessage.payload, captureId: "capture-1" },
-      };
-
-      await handleCapture(message, sender());
-
-      expect(pendingFrame.consume).toHaveBeenCalledWith("capture-1", {
-        tabId: TAB_ID,
-        expectedUrl: clickMessage.payload.url,
-      });
-      expect(writer.writeCapture).toHaveBeenCalledWith(message, resolvedFrame);
-    });
-
-    test("writes no frame when the capture id cannot be resolved", async () => {
-      const { handleCapture, writer } = setup({
-        pendingFrame: {
-          consume: vi.fn<PendingFrameService["consume"]>().mockResolvedValue(null),
-          discard: vi.fn<PendingFrameService["discard"]>().mockResolvedValue(undefined),
-        },
-      });
-      const message = {
-        ...clickMessage,
-        payload: { ...clickMessage.payload, captureId: "capture-1" },
-      };
-
-      await handleCapture(message, sender());
-
-      expect(writer.writeCapture).toHaveBeenCalledWith(message, null);
-    });
-
-    test("uses a prefetched frame when the click has no capture id", async () => {
-      const { handleCapture, writer, pendingFrame } = setup();
+    test("passes the prefetched interaction frame to the writer", async () => {
+      const { handleCapture, writer } = setup();
       const prefetched = prefetchedFrame();
 
       await handleCapture(clickMessage, sender(), prefetched);
 
-      expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, resolvedFrame);
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, {
+        tabId: TAB_ID,
+        frame: prefetched.frame,
+      });
     });
 
-    test("discards a prefetched frame from another URL", async () => {
-      const { handleCapture, writer, pendingFrame } = setup();
-      const prefetched = prefetchedFrame(
-        Promise.resolve({ ...resolvedFrame, url: "https://angular.dev/next" }),
-      );
-
-      await handleCapture(clickMessage, sender(), prefetched);
-
-      expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, null);
-    });
-
-    test("writes no frame when the prefetched capture fails", async () => {
-      const { handleCapture, writer, pendingFrame } = setup();
+    test("passes a failed prefetched frame through as null", async () => {
+      const { handleCapture, writer } = setup();
       const prefetched = prefetchedFrame(Promise.resolve(null));
 
       await expect(handleCapture(clickMessage, sender(), prefetched)).resolves.toBe(true);
 
-      expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, null);
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, {
+        tabId: TAB_ID,
+        frame: prefetched.frame,
+      });
     });
 
     test("writes free typing through the typing upsert path", async () => {
@@ -198,7 +160,11 @@ describe("capture handler", () => {
         recording: createRecordingStateMachine("paused"),
       });
 
-      await handleCapture(clickMessage, sender(), prefetchedFrame());
+      await handleCapture(
+        clickMessage,
+        sender(),
+        prefetchedFrame(Promise.resolve(resolvedFrame), "prefetched-1"),
+      );
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(writer.writeTyping).not.toHaveBeenCalled();
@@ -208,7 +174,11 @@ describe("capture handler", () => {
     test("drops a capture from another tab and discards the prefetched frame", async () => {
       const { handleCapture, writer, pendingFrame } = setup();
 
-      await handleCapture(clickMessage, sender(TAB_ID + 1), prefetchedFrame());
+      await handleCapture(
+        clickMessage,
+        sender(TAB_ID + 1),
+        prefetchedFrame(Promise.resolve(resolvedFrame), "prefetched-1"),
+      );
 
       expect(writer.writeCapture).not.toHaveBeenCalled();
       expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
@@ -221,7 +191,7 @@ describe("capture handler", () => {
 
       await handleCapture(clickMessage, sender());
 
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, null);
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, { tabId: TAB_ID });
     });
 
     test("warns at most once when captures arrive without a recording session", async () => {
@@ -283,6 +253,17 @@ describe("capture handler", () => {
       expect(writer.writeTyping).not.toHaveBeenCalled();
     });
 
+    test("ignores a prime while the stream is active", async () => {
+      const { handleCapture, writer, pendingFrame } = setup({
+        isStreamActive: () => true,
+      });
+
+      await expect(handleCapture(primeMessage, sender())).resolves.toBe(true);
+
+      expect(pendingFrame.discard).not.toHaveBeenCalled();
+      expect(writer.writeCapture).not.toHaveBeenCalled();
+    });
+
     test("discards a prime from another tab", async () => {
       const { handleCapture, pendingFrame } = setup();
 
@@ -328,7 +309,7 @@ describe("capture handler", () => {
       await handleCapture(primeMessage, sender(), prefetched);
       await handleCapture(clickMessage, sender());
 
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, null);
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, { tabId: TAB_ID });
     });
   });
 });

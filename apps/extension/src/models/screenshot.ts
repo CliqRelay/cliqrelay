@@ -27,6 +27,25 @@ export type ScreenshotFrame = {
   url?: string;
 };
 
+export const streamFrameSchema = z.object({
+  dataUrl: z.string().min(1),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  capturedAt: z.number().int().nonnegative(),
+});
+export type StreamFrame = z.infer<typeof streamFrameSchema>;
+
+export const streamCommandResponseSchema = z.object({
+  ok: z.boolean(),
+});
+export type StreamCommandResponse = z.infer<typeof streamCommandResponseSchema>;
+
+export type OffscreenStream = {
+  start: (streamId: string) => Promise<boolean>;
+  stop: () => Promise<void>;
+  isActive: () => boolean;
+};
+
 export const pendingFrameSchema = z.object({
   dataUrl: z.string().min(1),
   tabId: z.number().int().nonnegative(),
@@ -68,6 +87,11 @@ export type PendingFrameCaptureFailureReason =
   | "unknown";
 
 export type FrameSource = {
-  captureInteraction: (frame: ScreenshotFrame | null) => Promise<ScreenshotFrame | null>;
+  captureInteraction: (
+    tabId: number,
+    clickedAt: string,
+    captureId?: string,
+  ) => Promise<ScreenshotFrame | null>;
   captureNavigation: (tabId: number, url: string) => Promise<ScreenshotFrame | null>;
+  isStreamActive: () => boolean;
 };

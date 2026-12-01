@@ -6,6 +6,7 @@ import type { CaptureEventPayload, CaptureService, CaptureServiceDependencies } 
 import { buildKeyCombo } from "@/utils/action-text";
 import { TYPING_DEBOUNCE_MS } from "@/utils/constants";
 import { getCaptureAction, getEventTargetElement, getNavigationAnchor } from "@/utils/dom";
+import { createId } from "@/utils/id";
 
 type BufferEntry = { kind: "char"; value: string } | { kind: "special"; label: string };
 
@@ -109,7 +110,7 @@ export const createCaptureService = ({
   let lastPrimedCaptureId: string | null = null;
 
   const ensureTypingSession = (): string => {
-    typingSessionId ??= crypto.randomUUID();
+    typingSessionId ??= createId();
     return typingSessionId;
   };
 
@@ -137,7 +138,7 @@ export const createCaptureService = ({
       return;
     }
 
-    const captureId = crypto.randomUUID();
+    const captureId = createId();
     lastPrimedCaptureId = captureId;
 
     try {
@@ -187,6 +188,11 @@ export const createCaptureService = ({
   const finishTypingSession = () => {
     flushTypingSession();
     endTypingSession();
+  };
+
+  const resetForNavigation = () => {
+    lastPrimedCaptureId = null;
+    finishTypingSession();
   };
 
   const handleKeydown = (event: KeyboardEvent) => {
@@ -314,9 +320,9 @@ export const createCaptureService = ({
       root.addEventListener("change", handleEvent, true);
       root.addEventListener("keydown", handleEvent, true);
       root.addEventListener("pointerdown", handlePointerDown, { capture: true, passive: true });
-      view.addEventListener("pagehide", finishTypingSession);
-      view.addEventListener("popstate", finishTypingSession);
-      view.addEventListener("hashchange", finishTypingSession);
+      view.addEventListener("pagehide", resetForNavigation);
+      view.addEventListener("popstate", resetForNavigation);
+      view.addEventListener("hashchange", resetForNavigation);
 
       return () => {
         root.removeEventListener("click", handleEvent, true);
@@ -324,9 +330,9 @@ export const createCaptureService = ({
         root.removeEventListener("change", handleEvent, true);
         root.removeEventListener("keydown", handleEvent, true);
         root.removeEventListener("pointerdown", handlePointerDown, true);
-        view.removeEventListener("pagehide", finishTypingSession);
-        view.removeEventListener("popstate", finishTypingSession);
-        view.removeEventListener("hashchange", finishTypingSession);
+        view.removeEventListener("pagehide", resetForNavigation);
+        view.removeEventListener("popstate", resetForNavigation);
+        view.removeEventListener("hashchange", resetForNavigation);
         finishTypingSession();
       };
     },

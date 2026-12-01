@@ -210,6 +210,21 @@ describe("capture service screenshot priming", () => {
     expect(clicks[1]?.captureId).toBeUndefined();
   });
 
+  test("clears the primed capture id on navigation events", () => {
+    for (const eventName of ["popstate", "hashchange", "pagehide"]) {
+      const { primeScreenshot, payloads, stop } = createHarness();
+
+      pointerDown();
+      window.dispatchEvent(new Event(eventName));
+      click();
+
+      const [firstClick] = payloads().filter((payload) => payload.action === "click");
+      expect(firstClick?.captureId).toBeUndefined();
+      expect(primeScreenshot).toHaveBeenCalledTimes(1);
+      stop();
+    }
+  });
+
   test("primes for Enter and modifier keydowns without a throttle", () => {
     const { primeScreenshot } = createHarness();
 

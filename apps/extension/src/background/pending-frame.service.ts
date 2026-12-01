@@ -8,9 +8,8 @@ import type {
   PendingFrameService,
   PendingFrameStore,
 } from "@/models";
-import { pendingFrameSchema } from "@/models";
+import { isSamePageUrl, pendingFrameSchema } from "@/models";
 import {
-  PENDING_FRAME_MAX_AGE_MS,
   PENDING_FRAME_MAX_ENTRIES,
   PENDING_FRAME_TTL_MS,
   STORAGE_KEY_PENDING_FRAME,
@@ -40,7 +39,6 @@ type PendingFrameServiceDeps = {
   getTab: GetTab;
   storage: PendingFrameStore;
   now?: () => number;
-  maxAgeMs?: number;
   ttlMs?: number;
   maxEntries?: number;
   log?: (message: string, details?: Record<string, unknown>) => void;
@@ -51,7 +49,6 @@ export const createPendingFrameService = ({
   getTab,
   storage,
   now = Date.now,
-  maxAgeMs = PENDING_FRAME_MAX_AGE_MS,
   ttlMs = PENDING_FRAME_TTL_MS,
   maxEntries = PENDING_FRAME_MAX_ENTRIES,
   log = (message, details) => console.warn(message, details),
@@ -156,12 +153,11 @@ export const createPendingFrameService = ({
     }
 
     const matchesTab = frame.tabId === tabId;
-    const matchesUrl = expectedUrl === undefined || frame.url === expectedUrl;
-    const isFresh = now() - frame.capturedAt <= maxAgeMs;
+    const matchesUrl = expectedUrl === undefined || isSamePageUrl(frame.url, expectedUrl);
 
     await removeStored(captureId);
 
-    if (!matchesTab || !matchesUrl || !isFresh) {
+    if (!matchesTab || !matchesUrl) {
       return null;
     }
 

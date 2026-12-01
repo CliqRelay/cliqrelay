@@ -73,16 +73,16 @@ const step = (overrides: Partial<LocalStep> = {}): LocalStep => ({
 const createLifecycleStore = (initial: OutboxLifecycle) => {
   let value = initial;
 
-  const store: RecordingLifecycleStore = {
-    get: async () => value,
-    set: async (next) => {
-      value = next;
-    },
-    patch: async (changes) => {
-      value = { ...value, ...changes };
-      return value;
-    },
-  };
+  const get = vi.fn<RecordingLifecycleStore["get"]>().mockImplementation(async () => value);
+  const set = vi.fn<RecordingLifecycleStore["set"]>().mockImplementation(async (next) => {
+    value = next;
+  });
+  const patch = vi.fn<RecordingLifecycleStore["patch"]>().mockImplementation(async (changes) => {
+    value = { ...value, ...changes };
+    return value;
+  });
+
+  const store: RecordingLifecycleStore = { get, set, patch };
 
   return { store, read: () => value };
 };
@@ -196,6 +196,10 @@ const setup = ({
   const pendingFrame = {
     clearAll: vi.fn().mockResolvedValue(undefined),
   };
+  const stream = {
+    start: vi.fn().mockResolvedValue(true),
+    stop: vi.fn().mockResolvedValue(undefined),
+  };
   const flushPendingNavigation = vi.fn().mockResolvedValue(undefined);
   const clearDedupe = vi.fn();
 
@@ -213,6 +217,7 @@ const setup = ({
     badge,
     getActiveTab,
     pendingFrame,
+    stream,
   });
   manager.setFlushPendingNavigation(flushPendingNavigation);
   manager.setClearDedupe(clearDedupe);
@@ -220,6 +225,7 @@ const setup = ({
   return {
     manager,
     recording,
+    lifecycleStore,
     repository,
     drainer,
     deleter,
@@ -230,6 +236,7 @@ const setup = ({
     getSettings,
     updateSettings,
     pendingFrame,
+    stream,
     flushPendingNavigation,
     clearDedupe,
     readLifecycle,
@@ -291,6 +298,33 @@ describe("session manager commands", () => {
           isBlocked: false,
         },
       });
+    });
+
+    test("starts the offscreen stream with the stream id from the start command", async () => {
+      const { manager, stream } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+      });
+
+      await manager.handleSidePanelCommand(
+        command({ command: "start_recording", streamId: "stream-1" }),
+      );
+
+      expect(stream.start).toHaveBeenCalledWith("stream-1");
+    });
+
+    test("starts recording when the offscreen stream fails", async () => {
+      const { manager, recording, stream } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+      });
+      stream.start.mockResolvedValue(false);
+
+      await expect(
+        manager.handleSidePanelCommand(
+          command({ command: "start_recording", streamId: "stream-1" }),
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(recording.start).toHaveBeenCalled();
     });
 
     test("clears navigation dedupe when a new recording starts", async () => {
@@ -361,6 +395,7 @@ describe("session manager commands", () => {
         drainer,
         scheduler,
         pendingFrame,
+        stream,
         flushPendingNavigation,
         readLifecycle,
       } = setup({
@@ -374,6 +409,7 @@ describe("session manager commands", () => {
       expect(flushPendingNavigation.mock.invocationCallOrder[0]).toBeLessThan(
         pendingFrame.clearAll.mock.invocationCallOrder[0] ?? 0,
       );
+      expect(stream.stop).toHaveBeenCalled();
       expect(repository.updateSession).toHaveBeenCalledWith("session-1", {
         stoppedAt: expect.any(String),
       });
@@ -401,19 +437,55 @@ describe("session manager commands", () => {
       );
     });
 
-    test("pause and resume only touch the lifecycle and state machine", async () => {
-      const { manager, recording, pendingFrame, readLifecycle } = setup({
+    test("pause stops the stream and resume restarts it", async () => {
+      const { manager, recording, pendingFrame, stream, readLifecycle } = setup({
         lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
       });
 
       await manager.handleSidePanelCommand(command({ command: "pause_recording" }));
       expect(recording.pause).toHaveBeenCalled();
       expect(pendingFrame.clearAll).toHaveBeenCalled();
+      expect(stream.stop).toHaveBeenCalled();
       expect(readLifecycle().status).toBe("paused");
 
-      await manager.handleSidePanelCommand(command({ command: "resume_recording" }));
+      await manager.handleSidePanelCommand(
+        command({ command: "resume_recording", streamId: "stream-2" }),
+      );
       expect(recording.resume).toHaveBeenCalled();
+      expect(stream.start).toHaveBeenCalledWith("stream-2");
       expect(readLifecycle().status).toBe("recording");
+    });
+
+    test("starts the stream before resuming the session", async () => {
+      const { manager, stream, lifecycleStore } = setup({
+        lifecycle: { status: "paused", sessionId: "session-1", isSignedOut: false },
+      });
+
+      await manager.handleSidePanelCommand(
+        command({ command: "resume_recording", streamId: "stream-2" }),
+      );
+
+      const resumePatchOrder = vi.mocked(lifecycleStore.patch).mock.invocationCallOrder.at(-1) ?? 0;
+
+      expect(stream.start.mock.invocationCallOrder[0]).toBeLessThan(resumePatchOrder);
+    });
+
+    test("stops the stream and keeps the recording paused when resume fails", async () => {
+      const { manager, recording, stream, lifecycleStore, readLifecycle } = setup({
+        lifecycle: { status: "paused", sessionId: "session-1", isSignedOut: false },
+      });
+      vi.mocked(lifecycleStore.patch).mockRejectedValueOnce(new Error("resume failed"));
+
+      await expect(
+        manager.handleSidePanelCommand(
+          command({ command: "resume_recording", streamId: "stream-2" }),
+        ),
+      ).rejects.toThrow("resume failed");
+
+      expect(stream.start).toHaveBeenCalledWith("stream-2");
+      expect(stream.stop).toHaveBeenCalled();
+      expect(recording.resume).not.toHaveBeenCalled();
+      expect(readLifecycle().status).toBe("paused");
     });
   });
 
@@ -886,38 +958,45 @@ describe("session manager commands", () => {
       const start = setup({ lifecycle: { status: "idle", isSignedOut: false } });
       await start.manager.handleSidePanelCommand(command({ command: "start_recording" }));
       expect(start.pendingFrame.clearAll).toHaveBeenCalled();
+      expect(start.stream.stop).toHaveBeenCalled();
 
       const expired = setup({ lifecycle: recordingLifecycle() });
       await expired.manager.handleSessionExpired();
       expect(expired.pendingFrame.clearAll).toHaveBeenCalled();
+      expect(expired.stream.stop).toHaveBeenCalled();
 
       const guideGone = setup({ lifecycle: recordingLifecycle() });
       await guideGone.manager.handleGuideGone("session-1");
       expect(guideGone.pendingFrame.clearAll).toHaveBeenCalled();
+      expect(guideGone.stream.stop).toHaveBeenCalled();
 
       const discarded = setup({ lifecycle: recordingLifecycle() });
       await discarded.manager.handleSidePanelCommand(
         command({ command: "discard_session", sessionId: "session-1" }),
       );
       expect(discarded.pendingFrame.clearAll).toHaveBeenCalled();
+      expect(discarded.stream.stop).toHaveBeenCalled();
 
       const userData = setup({ lifecycle: recordingLifecycle() });
       await userData.manager.handleSidePanelCommand(command({ command: "discard_user_data" }));
       expect(userData.pendingFrame.clearAll).toHaveBeenCalled();
+      expect(userData.stream.stop).toHaveBeenCalled();
 
       const cancelled = setup({ lifecycle: recordingLifecycle() });
       await cancelled.manager.handleSidePanelCommand(command({ command: "cancel_recording" }));
       expect(cancelled.pendingFrame.clearAll).toHaveBeenCalled();
+      expect(cancelled.stream.stop).toHaveBeenCalled();
     });
 
     test("clears when the guide is deleted", async () => {
-      const { manager, pendingFrame } = setup({ lifecycle: recordingLifecycle() });
+      const { manager, pendingFrame, stream } = setup({ lifecycle: recordingLifecycle() });
 
       await manager.handleSidePanelCommand(
         command({ command: "delete_guide", guideId: "guide-1" }),
       );
 
       expect(pendingFrame.clearAll).toHaveBeenCalled();
+      expect(stream.stop).toHaveBeenCalled();
     });
   });
 

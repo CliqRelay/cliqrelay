@@ -7,6 +7,7 @@ import { authulaClient } from "@/lib/authula-client";
 import { withCsrf } from "@/lib/csrf";
 import type {
   ExtensionSettings,
+  OffscreenStream,
   PendingFrameService,
   PinnedTab,
   RecordingLifecycleStore,
@@ -52,6 +53,7 @@ type SessionManagerDeps = {
   badge: Pick<OutboxBadge, "refresh">;
   getActiveTab: () => Promise<ActiveTab | undefined>;
   pendingFrame: Pick<PendingFrameService, "clearAll">;
+  stream: Pick<OffscreenStream, "start" | "stop">;
 };
 
 const toPinnedTab = (tab: ActiveTab): PinnedTab => ({
@@ -74,8 +76,11 @@ export const createSessionManager = ({
   badge,
   getActiveTab,
   pendingFrame,
+  stream,
 }: SessionManagerDeps) => {
-  const clearPendingFrames = (): Promise<void> => pendingFrame.clearAll();
+  const teardownCapture = async (): Promise<void> => {
+    await Promise.all([pendingFrame.clearAll(), stream.stop()]);
+  };
 
   let clearPendingActivations: (() => void) | undefined;
   let clearDedupe: (() => void) | undefined;
@@ -129,7 +134,7 @@ export const createSessionManager = ({
     }
 
     recording.stop();
-    await clearPendingFrames();
+    await teardownCapture();
     await lifecycleStore.patch({
       status: "stopped",
       sessionId: undefined,
@@ -180,7 +185,7 @@ export const createSessionManager = ({
       return;
     }
 
-    await clearPendingFrames();
+    await teardownCapture();
 
     if (lifecycle.status !== "recording" && lifecycle.status !== "paused") {
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
@@ -204,9 +209,10 @@ export const createSessionManager = ({
       return;
     }
 
+    await teardownCapture();
+
     if (lifecycle.status === "recording" || lifecycle.status === "paused") {
       recording.stop();
-      await clearPendingFrames();
       await recordingSession.expire();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
     } else {
@@ -256,7 +262,7 @@ export const createSessionManager = ({
 
   const clearSession = async (sessionId: string): Promise<void> => {
     await repository.deleteSessionData(sessionId);
-    await clearPendingFrames();
+    await teardownCapture();
     await lifecycleStore.patch({
       status: "idle",
       sessionId: undefined,
@@ -279,7 +285,7 @@ export const createSessionManager = ({
     }
 
     recording.stop();
-    await clearPendingFrames();
+    await teardownCapture();
     await lifecycleStore.patch({
       status: "stopped",
       pendingStart: undefined,
@@ -346,6 +352,7 @@ export const createSessionManager = ({
       ? await repository.getSession(lifecycle.sessionId)
       : undefined;
 
+    await teardownCapture();
     await repository.discardForUser(userId);
 
     if (liveSession?.userId === userId) {
@@ -374,11 +381,16 @@ export const createSessionManager = ({
           );
         }
 
-        await clearPendingFrames();
+        await teardownCapture();
+
+        if (message.streamId !== undefined) {
+          await stream.start(message.streamId);
+        }
 
         try {
           await recordingSession.start();
         } catch (error) {
+          await stream.stop();
           if (isUnauthorizedError(error)) {
             await lifecycleStore.patch({ isSignedOut: true });
             drainer.pause();
@@ -398,19 +410,29 @@ export const createSessionManager = ({
       case "pause_recording": {
         recording.pause();
         await flushNavigation();
-        await clearPendingFrames();
+        await teardownCapture();
         await recordingSession.pause();
         return undefined;
       }
       case "resume_recording": {
-        await recordingSession.resume();
+        if (message.streamId !== undefined) {
+          await stream.start(message.streamId);
+        }
+
+        try {
+          await recordingSession.resume();
+        } catch (error) {
+          await stream.stop();
+          throw error;
+        }
+
         recording.resume();
         return undefined;
       }
       case "stop_recording": {
         recording.stop();
         await flushNavigation();
-        await clearPendingFrames();
+        await teardownCapture();
         await recordingSession.stop();
         await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
         const lifecycle = await lifecycleStore.get();
