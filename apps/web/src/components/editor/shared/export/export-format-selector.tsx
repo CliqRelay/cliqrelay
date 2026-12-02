@@ -52,9 +52,12 @@ export function ExportFormatSelector({ options, selectedId, onSelect, disabled =
                 variant="outline"
                 onClick={() => !isDisabled && onSelect(strategy.id)}
                 disabled={isDisabled}
+                aria-pressed={selectedId === strategy.id}
                 className={cn(
                   "flex h-auto w-full items-start justify-start gap-3 rounded-lg border p-3 text-left",
-                  selectedId === strategy.id ? "border-primary bg-primary/5" : "hover:bg-muted",
+                  selectedId === strategy.id
+                    ? "border-primary bg-primary/5 dark:border-primary dark:bg-primary/10"
+                    : "hover:bg-muted dark:hover:bg-muted/50",
                   !availability.available && "cursor-not-allowed opacity-50",
                 )}
               >

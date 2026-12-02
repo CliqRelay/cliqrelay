@@ -52,6 +52,32 @@ export const PdfSelected: Story = {
   play: async () => {
     await expect(await screen.findByText("PDF")).toBeInTheDocument();
     await expect(screen.getByText("ZIP backup")).toBeInTheDocument();
+    await expect(screen.getByRole("button", { name: /^PDF/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(screen.getByRole("button", { name: /^ZIP backup/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  },
+};
+
+export const SelectedOptionIsVisibleInDarkMode: Story = {
+  play: async ({ canvasElement }) => {
+    canvasElement.classList.add("dark");
+
+    try {
+      const selected = await screen.findByRole("button", { name: /^PDF/ });
+      const unselected = screen.getByRole("button", { name: /^ZIP backup/ });
+      const selectedStyles = getComputedStyle(selected);
+      const unselectedStyles = getComputedStyle(unselected);
+
+      await expect(selectedStyles.borderTopColor).not.toBe(unselectedStyles.borderTopColor);
+      await expect(selectedStyles.backgroundColor).not.toBe(unselectedStyles.backgroundColor);
+    } finally {
+      canvasElement.classList.remove("dark");
+    }
   },
 };
 
