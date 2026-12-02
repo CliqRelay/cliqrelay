@@ -5,7 +5,13 @@ import { CliqRelayEvents } from "@repo/data-commons";
 import type { CaptureEventPayload, CaptureService, CaptureServiceDependencies } from "@/models";
 import { buildKeyCombo } from "@/utils/action-text";
 import { TYPING_DEBOUNCE_MS } from "@/utils/constants";
-import { getCaptureAction, getEventTargetElement, getNavigationAnchor } from "@/utils/dom";
+import {
+  getCaptureAction,
+  getEventTargetElement,
+  getNavigationAnchor,
+  isSensitiveField,
+  isSensitiveTextField,
+} from "@/utils/dom";
 import { createId } from "@/utils/id";
 
 type BufferEntry = { kind: "char"; value: string } | { kind: "special"; label: string };
@@ -108,6 +114,7 @@ export const createCaptureService = ({
   let lastSentText = "";
   let typingSessionId: string | null = null;
   let lastPrimedCaptureId: string | null = null;
+  let suppressKeyboardActivationClick = false;
 
   const ensureTypingSession = (): string => {
     typingSessionId ??= createId();
@@ -152,13 +159,18 @@ export const createCaptureService = ({
   };
 
   const handlePointerDown = (event: PointerEvent) => {
+    suppressKeyboardActivationClick = false;
     if (event.button !== 0) {
+      return;
+    }
+    if (isSensitiveTextField(event.target as Element | null)) {
+      lastPrimedCaptureId = null;
       return;
     }
     prime();
   };
 
-  const sendTypingUpdate = (text: string) => {
+  const sendTypingUpdate = (text: string, typingComplete = false) => {
     const sessionId = typingSessionId;
     if (!sessionId) return;
 
@@ -168,6 +180,7 @@ export const createCaptureService = ({
       capturedAt: new Date().toISOString(),
       typedText: text,
       typingSessionId: sessionId,
+      ...(typingComplete ? { typingComplete: true } : {}),
     });
   };
 
@@ -179,19 +192,19 @@ export const createCaptureService = ({
     sendTypingUpdate(text);
   }, TYPING_DEBOUNCE_MS);
 
-  const flushTypingSession = () => {
-    debouncedUpdate.flush();
+  const finishTypingSession = () => {
+    debouncedUpdate.cancel();
+    if (typingSessionId) {
+      sendTypingUpdate(formatBuffer(typingBuffer), true);
+    }
     typingBuffer = [];
     lastSentText = "";
-  };
-
-  const finishTypingSession = () => {
-    flushTypingSession();
     endTypingSession();
   };
 
   const resetForNavigation = () => {
     lastPrimedCaptureId = null;
+    suppressKeyboardActivationClick = false;
     finishTypingSession();
   };
 
@@ -224,6 +237,12 @@ export const createCaptureService = ({
   const handleEvent = (event: Event) => {
     try {
       if (event.type === "keydown" && event instanceof KeyboardEvent) {
+        if (isSensitiveField(event.target as Element | null)) {
+          return;
+        }
+
+        suppressKeyboardActivationClick = false;
+
         if (shouldPrimeKeydown(event)) {
           prime();
         }
@@ -250,8 +269,8 @@ export const createCaptureService = ({
           if (typingBuffer.length > 0 || lastSentText !== "") {
             handleKeydown(event);
             if (event.key === "Enter") {
-              debouncedUpdate.flush();
-              endTypingSession();
+              suppressKeyboardActivationClick = true;
+              finishTypingSession();
             }
           }
           return;
@@ -265,32 +284,32 @@ export const createCaptureService = ({
         return;
       }
 
-      const isTabBlur =
-        event.type === "blur" &&
-        event.target instanceof Element &&
-        !(event.target instanceof HTMLInputElement) &&
-        !(event.target instanceof HTMLTextAreaElement) &&
-        !(event.target as HTMLElement).isContentEditable;
-
-      const isEnterClick =
-        event.type === "click" &&
-        event instanceof MouseEvent &&
-        event.detail === 0 &&
-        typingBuffer.length > 0;
-
-      if (isTabBlur) {
+      if (event.type === "blur") {
         finishTypingSession();
         return;
       }
 
-      if (isEnterClick) {
-        return;
+      if (event.type === "click") {
+        const isKeyboardActivation =
+          event instanceof MouseEvent &&
+          event.detail === 0 &&
+          (suppressKeyboardActivationClick || typingBuffer.length > 0);
+        suppressKeyboardActivationClick = false;
+
+        if (isKeyboardActivation) {
+          return;
+        }
       }
 
       finishTypingSession();
 
       const payload = buildCaptureEventPayload(event, window.location.href);
-      if (!payload) return;
+      if (!payload) {
+        if (event.type === "click") {
+          lastPrimedCaptureId = null;
+        }
+        return;
+      }
 
       if (event.type === "click" && lastPrimedCaptureId) {
         payload.captureId = lastPrimedCaptureId;

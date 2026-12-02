@@ -35,6 +35,7 @@ type SessionManagerRepository = Pick<
   | "listSessions"
   | "listSteps"
   | "deleteSessionData"
+  | "finalizeTypingSteps"
   | "flushSessionIfSettled"
   | "discardForUser"
 >;
@@ -80,6 +81,13 @@ export const createSessionManager = ({
 }: SessionManagerDeps) => {
   const teardownCapture = async (): Promise<void> => {
     await Promise.all([pendingFrame.clearAll(), stream.stop()]);
+  };
+
+  const finalizeActiveTyping = async (): Promise<void> => {
+    const { sessionId } = await lifecycleStore.get();
+    if (sessionId) {
+      await repository.finalizeTypingSteps(sessionId);
+    }
   };
 
   let clearPendingActivations: (() => void) | undefined;
@@ -188,6 +196,7 @@ export const createSessionManager = ({
     await teardownCapture();
 
     if (lifecycle.status !== "recording" && lifecycle.status !== "paused") {
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
       return;
     }
@@ -196,6 +205,7 @@ export const createSessionManager = ({
     try {
       await recordingSession.stop();
     } finally {
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
       await badge.refresh();
       await scheduler.sync();
@@ -214,8 +224,10 @@ export const createSessionManager = ({
     if (lifecycle.status === "recording" || lifecycle.status === "paused") {
       recording.stop();
       await recordingSession.expire();
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
     } else {
+      await finalizeActiveTyping();
       await lifecycleStore.patch({ isSignedOut: true });
     }
 
@@ -412,6 +424,7 @@ export const createSessionManager = ({
         await flushNavigation();
         await teardownCapture();
         await recordingSession.pause();
+        await finalizeActiveTyping();
         return undefined;
       }
       case "resume_recording": {
@@ -434,6 +447,7 @@ export const createSessionManager = ({
         await flushNavigation();
         await teardownCapture();
         await recordingSession.stop();
+        await finalizeActiveTyping();
         await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
         const lifecycle = await lifecycleStore.get();
         if (lifecycle.sessionId) {

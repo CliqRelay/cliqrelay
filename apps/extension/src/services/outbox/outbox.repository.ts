@@ -24,6 +24,7 @@ import {
   isAwaitingScreenshot,
   isSettledStep,
   isTerminalStatus,
+  isTypingActive,
   outboxRetention,
   syncStatusValues,
 } from "@/models";
@@ -66,6 +67,9 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
     }
     if (input.typingSessionId !== undefined) {
       step.typingSessionId = input.typingSessionId;
+    }
+    if (input.typingActive !== undefined) {
+      step.typingActive = input.typingActive;
     }
     if (input.screenshotBlobId !== undefined) {
       step.screenshotBlobId = input.screenshotBlobId;
@@ -116,6 +120,9 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
       }
       if (input.guideId !== undefined) {
         changes.guideId = input.guideId;
+      }
+      if (input.typingActive !== undefined) {
+        changes.typingActive = input.typingActive;
       }
 
       await db.steps.update(existing.id, changes);
@@ -179,6 +186,24 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
 
       await deleteStepRecords([step.id]);
       return true;
+    });
+
+  const finalizeTypingSteps = (sessionId: string, now: DateInput = new Date()): Promise<number> =>
+    db.transaction("rw", db.steps, async () => {
+      const timestamp = toIso(now);
+      const steps = await db.steps.where("sessionId").equals(sessionId).toArray();
+      const updates = steps
+        .filter((step) => isTypingActive(step))
+        .map((step) => ({
+          key: step.id,
+          changes: { typingActive: false, updatedAt: timestamp },
+        }));
+
+      if (updates.length > 0) {
+        await db.steps.bulkUpdate(updates);
+      }
+
+      return updates.length;
     });
 
   const createSession = async (input: CreateSessionInput): Promise<LocalSession> => {
@@ -426,6 +451,9 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
         if (isAwaitingScreenshot(step)) {
           changes.screenshotState = "none";
         }
+        if (isTypingActive(step)) {
+          changes.typingActive = false;
+        }
         if (Object.keys(changes).length === 0) {
           return [];
         }
@@ -616,6 +644,7 @@ export const createOutboxRepository = (db: OutboxDatabase) => {
     listTypingSteps,
     findTypingStep,
     deleteTypingStep,
+    finalizeTypingSteps,
     createSession,
     getSession,
     updateSession,

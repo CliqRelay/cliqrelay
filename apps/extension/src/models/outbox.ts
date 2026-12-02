@@ -83,6 +83,7 @@ export const localStepSchema = z.object({
   capturedAt: z.string().min(1),
   targetElement: z.record(z.string(), z.unknown()).optional(),
   typingSessionId: z.string().min(1).optional(),
+  typingActive: z.boolean().optional(),
   syncStatus: syncStatusSchema,
   retryCount: z.number().int().nonnegative(),
   screenshotState: screenshotStateSchema.optional(),
@@ -107,8 +108,13 @@ export const isSettledStep = (step: Pick<LocalStep, "syncStatus" | "serverStepId
 export const isAwaitingScreenshot = (step: Pick<LocalStep, "screenshotState">): boolean =>
   step.screenshotState === "pending";
 
-export const isReadyToUpload = (step: Pick<LocalStep, "syncStatus" | "screenshotState">): boolean =>
-  !isTerminalStatus(step.syncStatus) && !isAwaitingScreenshot(step);
+export const isTypingActive = (step: Pick<LocalStep, "typingActive">): boolean =>
+  step.typingActive === true;
+
+export const isReadyToUpload = (
+  step: Pick<LocalStep, "syncStatus" | "screenshotState" | "typingActive">,
+): boolean =>
+  !isTerminalStatus(step.syncStatus) && !isAwaitingScreenshot(step) && !isTypingActive(step);
 
 export const localBlobSchema = z.object({
   id: z.string().min(1),
@@ -153,6 +159,7 @@ export type AppendStepInput = {
   capturedAt: DateInput;
   targetElement?: Record<string, unknown>;
   typingSessionId?: string;
+  typingActive?: boolean;
   screenshotState?: ScreenshotState;
   screenshotBlobId?: string;
   thumbnailBlobId?: string;

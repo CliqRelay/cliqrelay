@@ -11,7 +11,7 @@ import type {
   OutboxCleanupResult,
   RecordingLifecycleStore,
 } from "@/models";
-import { isAwaitingScreenshot, isReadyToUpload, isTerminalStatus } from "@/models";
+import { isAwaitingScreenshot, isReadyToUpload, isTerminalStatus, isTypingActive } from "@/models";
 
 const DRAIN_WAIT_MS = 200;
 const DRAIN_MAX_ATTEMPTS = 3;
@@ -57,6 +57,9 @@ const uploadableSteps = (steps: readonly LocalStep[]): LocalStep[] => {
       continue;
     }
     if (isAwaitingScreenshot(step)) {
+      break;
+    }
+    if (isTypingActive(step)) {
       break;
     }
     if (isReadyToUpload(step)) {

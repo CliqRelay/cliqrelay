@@ -5,6 +5,105 @@ import type { TargetElement } from "@/models";
 const escapeAttributeValue = (value: string) =>
   value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
 
+const SENSITIVE_AUTOCOMPLETE_TOKENS = new Set([
+  "current-password",
+  "new-password",
+  "one-time-code",
+  "cc-name",
+  "cc-given-name",
+  "cc-additional-name",
+  "cc-family-name",
+  "cc-number",
+  "cc-exp",
+  "cc-exp-month",
+  "cc-exp-year",
+  "cc-csc",
+  "cc-type",
+]);
+
+const SENSITIVE_HINTS = [
+  "password",
+  "passwd",
+  "pwd",
+  "passcode",
+  "passphrase",
+  "secret",
+  "otp",
+  "one time code",
+  "pin",
+  "ssn",
+  "social security",
+  "credit card",
+  "card number",
+  "cvv",
+  "cvc",
+  "security code",
+  "api key",
+];
+
+const normalizeFieldHint = (value: string): string =>
+  value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .trim()
+    .toLowerCase();
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+const isTextEntryField = (element: Element): boolean => {
+  if (element instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(element.type);
+  }
+
+  if (element instanceof HTMLTextAreaElement) {
+    return true;
+  }
+
+  return element instanceof HTMLElement && element.isContentEditable === true;
+};
+
+export const isSensitiveField = (element: Element | null): boolean => {
+  if (!element) {
+    return false;
+  }
+
+  if (element instanceof HTMLInputElement && element.type === "password") {
+    return true;
+  }
+
+  const autocompleteTokens = (element.getAttribute("autocomplete") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => token.toLowerCase());
+
+  if (autocompleteTokens.some((token) => SENSITIVE_AUTOCOMPLETE_TOKENS.has(token))) {
+    return true;
+  }
+
+  const hintPhrase = ` ${["name", "id", "placeholder", "aria-label"]
+    .map((attribute) => element.getAttribute(attribute))
+    .filter((value): value is string => Boolean(value))
+    .map(normalizeFieldHint)
+    .filter(Boolean)
+    .join(" ")} `;
+
+  return SENSITIVE_HINTS.some((hint) => hintPhrase.includes(` ${hint} `));
+};
+
+export const isSensitiveTextField = (element: Element | null): boolean =>
+  element !== null && isTextEntryField(element) && isSensitiveField(element);
+
 export const getSelector = (element: Element) => {
   const dataTestId = element.getAttribute("data-testid");
   if (dataTestId) {
@@ -79,23 +178,11 @@ export const getCaptureAction = (
   targetElement: Element | null,
 ): StepAction | null => {
   if (event.type === "click") {
-    return "click";
+    return isSensitiveTextField(targetElement) ? null : "click";
   }
 
-  if (event.type === "blur" && targetElement instanceof HTMLInputElement) {
-    return "input";
-  }
-
-  if (event.type === "blur" && targetElement instanceof HTMLTextAreaElement) {
-    return "input";
-  }
-
-  if (
-    event.type === "blur" &&
-    targetElement instanceof HTMLElement &&
-    targetElement.isContentEditable
-  ) {
-    return "input";
+  if (isSensitiveField(targetElement)) {
+    return null;
   }
 
   if (event.type === "change" && targetElement instanceof HTMLSelectElement) {
@@ -182,7 +269,7 @@ export const getEventTargetElement = (
     role: target.getAttribute("role") || undefined,
     labelText: getLabelText(target),
     alt: target instanceof HTMLImageElement ? target.alt || undefined : undefined,
-    value: isInput && target.type !== "password" ? target.value || undefined : undefined,
+    value: isInput && !isSensitiveField(target) ? target.value || undefined : undefined,
     checked:
       isInput && (target.type === "checkbox" || target.type === "radio")
         ? target.checked

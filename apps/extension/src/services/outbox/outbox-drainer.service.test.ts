@@ -238,6 +238,12 @@ const setup = ({
         target.screenshotState = screenshotState;
       }
     },
+    setTypingActive: (stepId: string, typingActive: boolean) => {
+      const target = storedSteps.find((entry) => entry.id === stepId);
+      if (target) {
+        target.typingActive = typingActive;
+      }
+    },
     markStoredStepSynced: (stepId: string, serverStepId = `server-${stepId}`) => {
       const target = storedSteps.find((entry) => entry.id === stepId);
       if (target) {
@@ -562,6 +568,26 @@ describe("outbox drainer", () => {
       expect(context.pusher.pushStep).not.toHaveBeenCalled();
 
       context.setScreenshotState("step-1", "ready");
+      await context.drainer.kick();
+      await waitForIdle(context.drainer);
+
+      expect(context.pusher.pushStep.mock.calls.map(([input]) => input.step.id)).toEqual([
+        "step-1",
+        "step-2",
+      ]);
+    });
+
+    test("treats an active typing step as an ordered barrier", async () => {
+      const typing = step({ id: "step-1", stepIndex: 0, typingActive: true });
+      const later = step({ id: "step-2", stepIndex: 1 });
+      const context = setup({ steps: [typing, later] });
+
+      await context.drainer.drainAll();
+      await waitForIdle(context.drainer);
+
+      expect(context.pusher.pushStep).not.toHaveBeenCalled();
+
+      context.setTypingActive("step-1", false);
       await context.drainer.kick();
       await waitForIdle(context.drainer);
 
