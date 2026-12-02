@@ -54,9 +54,14 @@ const createApiError = (status: number) => new ApiError("boom", status, {}, new 
 type SetupOptions = {
   activeSession?: LocalSession;
   pendingStart?: { clientGuideId: string; startedAt: string };
+  omitThumbnailEncoder?: boolean;
 };
 
-const setup = ({ activeSession = session(), pendingStart }: SetupOptions = {}) => {
+const setup = ({
+  activeSession = session(),
+  pendingStart,
+  omitThumbnailEncoder,
+}: SetupOptions = {}) => {
   const repository: Pick<
     OutboxRepository,
     "markStepUploading" | "markStepSynced" | "setSessionGuideId"
@@ -107,7 +112,11 @@ const setup = ({ activeSession = session(), pendingStart }: SetupOptions = {}) =
     lifecycleStore,
     api,
     getActiveTeamId: vi.fn().mockResolvedValue("team-1"),
-    thumbnailToBase64: vi.fn().mockResolvedValue("thumb-base64"),
+    ...(omitThumbnailEncoder
+      ? {}
+      : {
+          thumbnailToDataUrl: vi.fn().mockResolvedValue("data:image/webp;base64,thumb-base64"),
+        }),
     measureImage: vi.fn().mockResolvedValue({ width: 1280, height: 720 }),
     now: () => NOW,
   });
@@ -276,7 +285,7 @@ describe("outbox pusher", () => {
         stepId: "server-step-1",
         storagePath: "path/one",
         fileSize: 10,
-        thumbnail: "thumb-base64",
+        thumbnail: "data:image/webp;base64,thumb-base64",
         width: 1280,
         height: 720,
       });
@@ -285,6 +294,18 @@ describe("outbox pusher", () => {
         serverScreenshotUrl: "https://cdn.test/one.webp",
         now: NOW,
       });
+    });
+
+    test("uploads the thumbnail as an image data URL", async () => {
+      const { pusher, api } = setup({ omitThumbnailEncoder: true });
+
+      await pusher.pushStep({ step: step(), guideId: "guide-1" });
+
+      expect(api.replaceUpload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          thumbnail: "data:image/webp;base64,dGh1bWI=",
+        }),
+      );
     });
 
     test("skips the create when the server step already exists", async () => {

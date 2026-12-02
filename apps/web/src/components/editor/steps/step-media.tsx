@@ -25,6 +25,7 @@ import {
   type IndicatorTargetElement,
   type MediaLayoutTarget,
 } from "@/models";
+import { resolveThumbnailSource } from "@/utils/image.utils";
 import {
   readIndicatorPosition,
   resolveIndicatorViewport,
@@ -49,6 +50,7 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
   const [showOverlay, setShowOverlay] = useState<boolean>(false);
 
   const media = step.mediaAssets?.[0];
+  const thumbnailSrc = resolveThumbnailSource(media?.thumbnail);
   const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const targetElement = step.targetElement as IndicatorTargetElement | null | undefined;
@@ -167,14 +169,16 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
             {!loaded && (
               <div className="absolute inset-0 flex items-center justify-center">
                 <Skeleton className="absolute inset-0 rounded-none" />
-                <CameraIcon className="relative h-8 w-8 text-muted-foreground/20" />
+                {!thumbnailSrc && (
+                  <CameraIcon className="relative h-8 w-8 text-muted-foreground/20" />
+                )}
               </div>
             )}
             {!error && (
               <>
-                {media.thumbnail && (
+                {thumbnailSrc && (
                   <img
-                    src={media.thumbnail}
+                    src={thumbnailSrc}
                     alt=""
                     aria-hidden
                     className={cn(
@@ -189,9 +193,9 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                   alt={mediaAltText}
                   className={cn(
                     "absolute inset-0 h-full w-full object-contain transition-opacity duration-500",
-                    !loaded && !media.thumbnail && "opacity-0",
-                    media.thumbnail && (loaded ? "opacity-100" : "opacity-0"),
-                    !media.thumbnail && loaded && "opacity-100",
+                    !loaded && !thumbnailSrc && "opacity-0",
+                    thumbnailSrc && (loaded ? "opacity-100" : "opacity-0"),
+                    !thumbnailSrc && loaded && "opacity-100",
                   )}
                   onLoad={handleImageLoad}
                   onError={() => {
@@ -232,16 +236,16 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
           )}
         >
           {mediaToolbar}
-          {!loaded && (
+          {!loaded && !thumbnailSrc && (
             <div className="flex items-center justify-center py-6">
               <CameraIcon className="h-8 w-8 text-muted-foreground/20" />
             </div>
           )}
           {!error && (
             <>
-              {media.thumbnail && (
+              {thumbnailSrc && (
                 <img
-                  src={media.thumbnail}
+                  src={thumbnailSrc}
                   alt=""
                   aria-hidden
                   className={cn(
@@ -256,9 +260,9 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                 alt={mediaAltText}
                 className={cn(
                   "w-full object-contain transition-opacity duration-500",
-                  !loaded && !media.thumbnail && "opacity-0",
-                  media.thumbnail && (loaded ? "opacity-100" : "opacity-0"),
-                  !media.thumbnail && loaded && "opacity-100",
+                  !loaded && !thumbnailSrc && "opacity-0",
+                  thumbnailSrc && (loaded ? "opacity-100" : "opacity-0"),
+                  !thumbnailSrc && loaded && "opacity-100",
                 )}
                 onLoad={handleImageLoad}
                 onError={() => {

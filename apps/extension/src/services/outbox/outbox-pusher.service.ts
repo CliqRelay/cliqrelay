@@ -13,7 +13,7 @@ import type {
   RecordingLifecycleStore,
 } from "@/models";
 import { RECORDING_PENDING_START_TTL_MS } from "@/utils/constants";
-import { blobToBase64 } from "@/utils/image";
+import { blobToDataUrl } from "@/utils/image";
 
 const AUTH_STATUSES = [401, 403];
 const GUIDE_GONE_STATUSES = [404, 409];
@@ -67,7 +67,7 @@ type OutboxPusherDeps = {
   lifecycleStore: Pick<RecordingLifecycleStore, "get">;
   api: OutboxApi;
   getActiveTeamId: () => Promise<string | undefined>;
-  thumbnailToBase64?: (blob: Blob) => Promise<string>;
+  thumbnailToDataUrl?: (blob: Blob) => Promise<string>;
   measureImage?: (blob: Blob) => Promise<{ width: number; height: number } | undefined>;
   now?: () => Date;
 };
@@ -78,7 +78,7 @@ export const createOutboxPusher = ({
   lifecycleStore,
   api,
   getActiveTeamId,
-  thumbnailToBase64 = blobToBase64,
+  thumbnailToDataUrl = blobToDataUrl,
   measureImage = measureBlob,
   now = () => new Date(),
 }: OutboxPusherDeps) => {
@@ -131,16 +131,16 @@ export const createOutboxPusher = ({
 
     await api.uploadBlob(presign.presignedUrl, screenshot.blob);
 
-    const [dimensions, thumbnailBase64] = await Promise.all([
+    const [dimensions, thumbnailDataUrl] = await Promise.all([
       measureImage(screenshot.blob),
-      thumbnail ? thumbnailToBase64(thumbnail.blob) : undefined,
+      thumbnail ? thumbnailToDataUrl(thumbnail.blob) : undefined,
     ]);
 
     const replace = await api.replaceUpload({
       stepId: serverStepId,
       storagePath: presign.storagePath,
       fileSize: screenshot.blob.size,
-      ...(thumbnailBase64 !== undefined ? { thumbnail: thumbnailBase64 } : {}),
+      ...(thumbnailDataUrl !== undefined ? { thumbnail: thumbnailDataUrl } : {}),
       ...dimensions,
     });
 

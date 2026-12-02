@@ -6,7 +6,14 @@ import { extensionRegistry } from "@repo/extensions-sdk";
 
 import { StepMedia } from "./step-media";
 import { ExtensionSlotKeys } from "@/constants/extension-slots";
-import { makeCanvasStep, makeInteractionStep, makeMediaAsset } from "@/test/fixtures/steps";
+import {
+  makeCanvasStep,
+  makeInteractionStep,
+  makeMediaAsset,
+  TEST_IMAGE_URL,
+} from "@/test/fixtures/steps";
+
+const TEST_THUMBNAIL_BASE64 = TEST_IMAGE_URL.split(",")[1] ?? "";
 
 const meta = {
   title: "Editor/Steps/StepMedia",
@@ -26,6 +33,23 @@ export const Screenshot: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("img", { name: "Click the Save button" })).toBeInTheDocument();
     await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+  },
+};
+
+export const ScreenshotWithThumbnail: Story = {
+  args: {
+    step: makeInteractionStep({
+      mediaAssets: [makeMediaAsset({ thumbnail: TEST_THUMBNAIL_BASE64 })],
+      targetElement: { viewportWidth: 2, viewportHeight: 1 },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const thumbnail = canvasElement.querySelector<HTMLImageElement>('img[aria-hidden="true"]');
+    await expect(thumbnail).toBeInTheDocument();
+    await expect(thumbnail).toHaveAttribute(
+      "src",
+      `data:image/webp;base64,${TEST_THUMBNAIL_BASE64}`,
+    );
   },
 };
 
