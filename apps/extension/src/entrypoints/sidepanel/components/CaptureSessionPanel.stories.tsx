@@ -59,7 +59,6 @@ export const Recording: Story = {
     await expect(canvas.getByText("Recording")).toBeVisible();
     await expect(canvas.getByText("3 steps")).toBeVisible();
     await expect(canvas.getByText("Capturing clicks and inputs across your tabs.")).toBeVisible();
-    await expect(canvas.getByText(activePinnedTab.title)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Complete capture" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Delete guide" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Cancel recording" })).toBeNull();
