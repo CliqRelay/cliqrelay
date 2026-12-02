@@ -136,7 +136,7 @@ export function CaptureSessionPanel({
                 <StatusStrip>
                   <AlertCircle className="size-3.5 text-muted-foreground/70" />
                   <span className="text-[11px] font-medium text-muted-foreground">
-                    Screenshots deferred while the tab is in the background
+                    Screenshots for this tab resume when you switch back.
                   </span>
                 </StatusStrip>
               </Collapsible>
@@ -278,7 +278,7 @@ function SessionHeader({
         <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground/70">
           {isPaused
             ? "Paused — actions on the page aren't captured."
-            : "Capturing clicks and inputs on the active tab."}
+            : "Capturing clicks and inputs across your tabs."}
         </p>
         {guideId && (
           <Tooltip>
