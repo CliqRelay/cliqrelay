@@ -42,16 +42,11 @@ describe("stream frame source", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  test("keeps the legacy grab when the stream owner is unknown", async () => {
+  test("returns null when the stream has no known owner", async () => {
     const { source, sendMessage } = setup(true, null);
 
-    await expect(source.captureInteraction(1, "2026-11-30T10:00:00.000Z")).resolves.toEqual({
-      dataUrl: frame.dataUrl,
-      capturedAt: frame.capturedAt,
-    });
-    expect(sendMessage).toHaveBeenCalledWith({
-      type: RUNTIME_MESSAGE_TYPES.OFFSCREEN_GRAB_FRAME,
-    });
+    await expect(source.captureInteraction(1, "2026-11-30T10:00:00.000Z")).resolves.toBeNull();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   test("grabs even when the in-memory active flag is stale", async () => {

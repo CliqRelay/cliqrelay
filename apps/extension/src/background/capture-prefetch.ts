@@ -11,8 +11,7 @@ import { isCaptureBridgeMessage, isPrimeScreenshotMessage } from "@/utils/messag
 type CapturePrefetchDeps = {
   recording: Pick<RecordingStateMachine, "getSnapshot">;
   pendingFrame: Pick<PendingFrameService, "capture">;
-  frameSource: Pick<FrameSource, "captureInteraction" | "isStreamActive">;
-  getPinnedTabId?: () => number | undefined;
+  frameSource: Pick<FrameSource, "captureInteraction" | "isStreamTab">;
 };
 
 export type PrefetchedFrame = {
@@ -21,25 +20,15 @@ export type PrefetchedFrame = {
 };
 
 export const createCapturePrefetch =
-  ({
-    recording,
-    pendingFrame,
-    frameSource,
-    getPinnedTabId = () => undefined,
-  }: CapturePrefetchDeps) =>
+  ({ recording, pendingFrame, frameSource }: CapturePrefetchDeps) =>
   (message: unknown, sender: Browser.runtime.MessageSender): PrefetchedFrame | null => {
     const tab = sender.tab;
     if (tab?.id == null || tab.windowId == null) {
       return null;
     }
 
-    const pinnedTabId = getPinnedTabId();
-    if (pinnedTabId !== undefined && pinnedTabId !== tab.id) {
-      return null;
-    }
-
     if (isPrimeScreenshotMessage(message)) {
-      if (frameSource.isStreamActive()) {
+      if (frameSource.isStreamTab(tab.id)) {
         return null;
       }
 

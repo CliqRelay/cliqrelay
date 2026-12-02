@@ -1,7 +1,7 @@
 import type { Browser } from "wxt/browser";
 
 import type { PrefetchedFrame } from "./capture-prefetch";
-import type { PendingFrameService, RecordingLifecycleStore, RecordingStateMachine } from "@/models";
+import type { PendingFrameService, RecordingStateMachine } from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
 import { createDroppedCaptureReporter } from "@/utils/diagnostics";
 import { isCaptureBridgeMessage, isPrimeScreenshotMessage } from "@/utils/message";
@@ -9,20 +9,18 @@ import { isCaptureBridgeMessage, isPrimeScreenshotMessage } from "@/utils/messag
 type CaptureHandlerDeps = {
   writer: OutboxWriter;
   recording: RecordingStateMachine;
-  lifecycleStore: Pick<RecordingLifecycleStore, "get">;
   pendingFrame: Pick<PendingFrameService, "discard">;
-  isPinnedTabActive: (tabId: number) => Promise<boolean>;
-  isStreamActive?: () => boolean;
+  isTabActive: (tabId: number) => Promise<boolean>;
+  isStreamTab: (tabId: number) => boolean;
   onStateChanged?: () => void | Promise<void>;
 };
 
 export const createCaptureHandler = ({
   writer,
   recording,
-  lifecycleStore,
   pendingFrame,
-  isPinnedTabActive,
-  isStreamActive = () => false,
+  isTabActive,
+  isStreamTab,
   onStateChanged,
 }: CaptureHandlerDeps) => {
   const reportDroppedCapture = createDroppedCaptureReporter();
@@ -32,17 +30,11 @@ export const createCaptureHandler = ({
       return false;
     }
 
-    const { status } = recording.getSnapshot();
-    if (status !== "recording") {
+    if (recording.getSnapshot().status !== "recording") {
       return false;
     }
 
-    const lifecycle = await lifecycleStore.get();
-    if (lifecycle.tabId === undefined || lifecycle.tabId !== tabId) {
-      return false;
-    }
-
-    return isPinnedTabActive(tabId);
+    return isTabActive(tabId);
   };
 
   const handlePrime = async (
@@ -54,11 +46,12 @@ export const createCaptureHandler = ({
       return false;
     }
 
-    if (isStreamActive()) {
+    const tabId = sender.tab?.id;
+    if (tabId != null && isStreamTab(tabId)) {
       return true;
     }
 
-    if (!(await shouldKeepPrime(sender.tab?.id))) {
+    if (!(await shouldKeepPrime(tabId))) {
       await pendingFrame.discard(message.captureId);
       return true;
     }
@@ -91,14 +84,6 @@ export const createCaptureHandler = ({
     const { status } = recording.getSnapshot();
     if (status !== "recording") {
       reportDroppedCapture(`status=${status} action=${message.payload.action}`);
-      if (prefetched?.captureId) {
-        await pendingFrame.discard(prefetched.captureId);
-      }
-      return true;
-    }
-
-    const lifecycle = await lifecycleStore.get();
-    if (lifecycle.tabId !== undefined && lifecycle.tabId !== tabId) {
       if (prefetched?.captureId) {
         await pendingFrame.discard(prefetched.captureId);
       }

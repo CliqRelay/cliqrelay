@@ -6,7 +6,6 @@ import { createCaptureHandler } from "./capture-handler";
 import type { PrefetchedFrame } from "./capture-prefetch";
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
 import type {
-  OutboxLifecycle,
   PendingFrame,
   PendingFrameService,
   RecordingStateMachine,
@@ -56,17 +55,15 @@ const prefetchedFrame = (
 
 type SetupOptions = {
   recording?: RecordingStateMachine;
-  lifecycle?: OutboxLifecycle;
-  isPinnedTabActive?: (tabId: number) => Promise<boolean>;
-  isStreamActive?: () => boolean;
+  isTabActive?: (tabId: number) => Promise<boolean>;
+  isStreamTab?: (tabId: number) => boolean;
   pendingFrame?: Partial<Pick<PendingFrameService, "discard">>;
 };
 
 const setup = ({
   recording = createRecordingStateMachine("recording"),
-  lifecycle = { status: "recording", isSignedOut: false, sessionId: "session-1", tabId: TAB_ID },
-  isPinnedTabActive = async () => true,
-  isStreamActive = () => false,
+  isTabActive = async () => true,
+  isStreamTab = () => false,
   pendingFrame: overrides,
 }: SetupOptions = {}) => {
   const writer = {
@@ -81,20 +78,18 @@ const setup = ({
     discard: vi.fn<PendingFrameService["discard"]>().mockResolvedValue(undefined),
     ...overrides,
   };
-  const lifecycleStore = { get: vi.fn().mockResolvedValue(lifecycle) };
   const onStateChanged = vi.fn().mockResolvedValue(undefined);
 
   const { handleCapture } = createCaptureHandler({
     writer,
     recording,
-    lifecycleStore,
     pendingFrame,
-    isPinnedTabActive,
-    isStreamActive,
+    isTabActive,
+    isStreamTab,
     onStateChanged,
   });
 
-  return { handleCapture, writer, pendingFrame, lifecycleStore, onStateChanged };
+  return { handleCapture, writer, pendingFrame, onStateChanged };
 };
 
 const sender = (tabId = TAB_ID) => ({ tab: { id: tabId, url: TAB_URL } }) as never;
@@ -171,27 +166,12 @@ describe("capture handler", () => {
       expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
     });
 
-    test("drops a capture from another tab and discards the prefetched frame", async () => {
-      const { handleCapture, writer, pendingFrame } = setup();
+    test("writes a capture from another tab while recording", async () => {
+      const { handleCapture, writer } = setup();
 
-      await handleCapture(
-        clickMessage,
-        sender(TAB_ID + 1),
-        prefetchedFrame(Promise.resolve(resolvedFrame), "prefetched-1"),
-      );
+      await handleCapture(clickMessage, sender(TAB_ID + 1));
 
-      expect(writer.writeCapture).not.toHaveBeenCalled();
-      expect(pendingFrame.discard).toHaveBeenCalledWith("prefetched-1");
-    });
-
-    test("allows a legacy capture when no tab is pinned", async () => {
-      const { handleCapture, writer } = setup({
-        lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
-      });
-
-      await handleCapture(clickMessage, sender());
-
-      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, { tabId: TAB_ID });
+      expect(writer.writeCapture).toHaveBeenCalledWith(clickMessage, { tabId: TAB_ID + 1 });
     });
 
     test("warns at most once when captures arrive without a recording session", async () => {
@@ -226,11 +206,10 @@ describe("capture handler", () => {
     });
 
     test("ignores messages that are not captures", async () => {
-      const { handleCapture, writer, lifecycleStore } = setup();
+      const { handleCapture, writer } = setup();
 
       await expect(handleCapture({ type: "something-else" }, sender())).resolves.toBe(false);
 
-      expect(lifecycleStore.get).not.toHaveBeenCalled();
       expect(writer.writeCapture).not.toHaveBeenCalled();
     });
   });
@@ -253,48 +232,42 @@ describe("capture handler", () => {
       expect(writer.writeTyping).not.toHaveBeenCalled();
     });
 
-    test("ignores a prime while the stream is active", async () => {
-      const { handleCapture, writer, pendingFrame } = setup({
-        isStreamActive: () => true,
+    test("keeps a prime from another active tab", async () => {
+      const { handleCapture, pendingFrame } = setup();
+
+      await handleCapture(
+        primeMessage,
+        sender(TAB_ID + 1),
+        prefetchedFrame(Promise.resolve(resolvedFrame), "capture-1"),
+      );
+
+      expect(pendingFrame.discard).not.toHaveBeenCalled();
+    });
+
+    test("discards a prime from an inactive tab", async () => {
+      const { handleCapture, pendingFrame } = setup({
+        isTabActive: async () => false,
       });
 
-      await expect(handleCapture(primeMessage, sender())).resolves.toBe(true);
+      await handleCapture(primeMessage, sender());
+
+      expect(pendingFrame.discard).toHaveBeenCalledWith("capture-1");
+    });
+
+    test("skips a prime only when the stream owns that tab", async () => {
+      const { handleCapture, writer, pendingFrame } = setup({
+        isStreamTab: (tabId) => tabId === TAB_ID,
+      });
+
+      await expect(handleCapture(primeMessage, sender(), prefetchedFrame())).resolves.toBe(true);
 
       expect(pendingFrame.discard).not.toHaveBeenCalled();
       expect(writer.writeCapture).not.toHaveBeenCalled();
     });
 
-    test("discards a prime from another tab", async () => {
-      const { handleCapture, pendingFrame } = setup();
-
-      await handleCapture(primeMessage, sender(TAB_ID + 1));
-
-      expect(pendingFrame.discard).toHaveBeenCalledWith("capture-1");
-    });
-
-    test("discards a prime while the pinned tab is not active", async () => {
-      const { handleCapture, pendingFrame } = setup({
-        isPinnedTabActive: async () => false,
-      });
-
-      await handleCapture(primeMessage, sender());
-
-      expect(pendingFrame.discard).toHaveBeenCalledWith("capture-1");
-    });
-
     test("discards a prime while recording is paused", async () => {
       const { handleCapture, pendingFrame } = setup({
         recording: createRecordingStateMachine("paused"),
-      });
-
-      await handleCapture(primeMessage, sender());
-
-      expect(pendingFrame.discard).toHaveBeenCalledWith("capture-1");
-    });
-
-    test("discards a prime when no tab is pinned", async () => {
-      const { handleCapture, pendingFrame } = setup({
-        lifecycle: { status: "recording", isSignedOut: false, sessionId: "session-1" },
       });
 
       await handleCapture(primeMessage, sender());
