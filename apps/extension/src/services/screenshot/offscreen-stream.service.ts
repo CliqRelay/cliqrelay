@@ -27,6 +27,7 @@ export const createOffscreenStream = ({
   log = (message, error) => console.warn(message, error),
 }: OffscreenStreamDeps): OffscreenStream => {
   let active = false;
+  let streamTabId: number | undefined;
   let documentCreation: Promise<void> | null = null;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -63,6 +64,7 @@ export const createOffscreenStream = ({
 
   const stopNow = async (): Promise<void> => {
     active = false;
+    streamTabId = undefined;
 
     if (!offscreen) {
       return;
@@ -84,6 +86,8 @@ export const createOffscreenStream = ({
   };
 
   const rehydrateNow = async (): Promise<void> => {
+    streamTabId = undefined;
+
     if (!offscreen) {
       active = false;
       return;
@@ -97,7 +101,7 @@ export const createOffscreenStream = ({
     }
   };
 
-  const startNow = async (streamId: string): Promise<boolean> => {
+  const startNow = async (streamId: string, tabId: number): Promise<boolean> => {
     if (!offscreen) {
       return false;
     }
@@ -117,6 +121,7 @@ export const createOffscreenStream = ({
       }
 
       active = true;
+      streamTabId = tabId;
       return true;
     } catch (error) {
       log("[background] Failed to start the offscreen tab stream:", error);
@@ -127,9 +132,10 @@ export const createOffscreenStream = ({
   };
 
   return {
-    start: (streamId) => enqueue(() => startNow(streamId)),
+    start: (streamId, tabId) => enqueue(() => startNow(streamId, tabId)),
     stop: () => enqueue(stopNow),
     rehydrate: () => enqueue(rehydrateNow),
     isActive: () => active,
+    getTabId: () => streamTabId,
   };
 };

@@ -51,6 +51,7 @@ export const createScreenshotFrameSource = ({
 
   return {
     isStreamActive: streamFrameSource.isStreamActive,
+    isStreamTab: streamFrameSource.isStreamTab,
     captureInteraction: async (tabId, _clickedAt, captureId) => {
       const streamFrame = await streamFrameSource.captureInteraction(tabId, _clickedAt);
       if (streamFrame) {

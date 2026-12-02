@@ -315,7 +315,7 @@ describe("session manager commands", () => {
         command({ command: "start_recording", streamId: "stream-1" }),
       );
 
-      expect(stream.start).toHaveBeenCalledWith("stream-1");
+      expect(stream.start).toHaveBeenCalledWith("stream-1", 7);
     });
 
     test("starts recording when the offscreen stream fails", async () => {
@@ -490,7 +490,7 @@ describe("session manager commands", () => {
         command({ command: "resume_recording", streamId: "stream-2" }),
       );
       expect(recording.resume).toHaveBeenCalled();
-      expect(stream.start).toHaveBeenCalledWith("stream-2");
+      expect(stream.start).toHaveBeenCalledWith("stream-2", 7);
       expect(readLifecycle().status).toBe("recording");
     });
 
@@ -508,6 +508,21 @@ describe("session manager commands", () => {
       expect(stream.start.mock.invocationCallOrder[0]).toBeLessThan(resumePatchOrder);
     });
 
+    test("resumes the recording session without a stream when no tab is active", async () => {
+      const { manager, recording, stream, readLifecycle } = setup({
+        lifecycle: { status: "paused", sessionId: "session-1", isSignedOut: false },
+        getActiveTab: async () => undefined,
+      });
+
+      await manager.handleSidePanelCommand(
+        command({ command: "resume_recording", streamId: "stream-2" }),
+      );
+
+      expect(stream.start).not.toHaveBeenCalled();
+      expect(recording.resume).toHaveBeenCalled();
+      expect(readLifecycle().status).toBe("recording");
+    });
+
     test("stops the stream and keeps the recording paused when resume fails", async () => {
       const { manager, recording, stream, lifecycleStore, readLifecycle } = setup({
         lifecycle: { status: "paused", sessionId: "session-1", isSignedOut: false },
@@ -520,7 +535,7 @@ describe("session manager commands", () => {
         ),
       ).rejects.toThrow("resume failed");
 
-      expect(stream.start).toHaveBeenCalledWith("stream-2");
+      expect(stream.start).toHaveBeenCalledWith("stream-2", 7);
       expect(stream.stop).toHaveBeenCalled();
       expect(recording.resume).not.toHaveBeenCalled();
       expect(readLifecycle().status).toBe("paused");

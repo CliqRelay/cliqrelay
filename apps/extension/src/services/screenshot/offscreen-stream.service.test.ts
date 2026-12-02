@@ -24,7 +24,7 @@ describe("offscreen stream", () => {
   test("detects an existing document through the runtime contexts", async () => {
     const { stream, offscreen, hasDocument } = setup(true);
 
-    await stream.start("stream-1");
+    await stream.start("stream-1", 7);
 
     expect(hasDocument).toHaveBeenCalled();
     expect(offscreen.createDocument).not.toHaveBeenCalled();
@@ -33,7 +33,7 @@ describe("offscreen stream", () => {
   test("creates one offscreen document and starts the stream", async () => {
     const { stream, offscreen, sendMessage } = setup();
 
-    await expect(stream.start("stream-1")).resolves.toBe(true);
+    await expect(stream.start("stream-1", 7)).resolves.toBe(true);
 
     expect(offscreen.createDocument).toHaveBeenCalledTimes(1);
     expect(offscreen.createDocument).toHaveBeenCalledWith(
@@ -47,12 +47,13 @@ describe("offscreen stream", () => {
       streamId: "stream-1",
     });
     expect(stream.isActive()).toBe(true);
+    expect(stream.getTabId()).toBe(7);
   });
 
   test("reuses an existing offscreen document", async () => {
     const { stream, offscreen } = setup(true);
 
-    await stream.start("stream-1");
+    await stream.start("stream-1", 7);
 
     expect(offscreen.createDocument).not.toHaveBeenCalled();
   });
@@ -63,6 +64,7 @@ describe("offscreen stream", () => {
     await stream.rehydrate();
 
     expect(stream.isActive()).toBe(true);
+    expect(stream.getTabId()).toBeUndefined();
   });
 
   test("clears the active flag when no offscreen document exists at startup", async () => {
@@ -71,22 +73,34 @@ describe("offscreen stream", () => {
     await stream.rehydrate();
 
     expect(stream.isActive()).toBe(false);
+    expect(stream.getTabId()).toBeUndefined();
   });
 
   test("does not create a second document for the same session", async () => {
     const { stream, offscreen, sendMessage } = setup();
 
-    await stream.start("stream-1");
-    await stream.start("stream-1");
+    await stream.start("stream-1", 7);
+    await stream.start("stream-1", 7);
 
     expect(offscreen.createDocument).toHaveBeenCalledTimes(1);
     expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(stream.getTabId()).toBe(7);
+  });
+
+  test("keeps the current owner when the stream is already active", async () => {
+    const { stream, sendMessage } = setup();
+
+    await stream.start("stream-1", 7);
+    await expect(stream.start("stream-2", 9)).resolves.toBe(true);
+
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(stream.getTabId()).toBe(7);
   });
 
   test("a stop issued during a start closes the stream that just started", async () => {
     const { stream, offscreen } = setup();
 
-    const started = stream.start("stream-1");
+    const started = stream.start("stream-1", 7);
     const stopped = stream.stop();
 
     await expect(started).resolves.toBe(true);
@@ -94,12 +108,13 @@ describe("offscreen stream", () => {
 
     expect(offscreen.closeDocument).toHaveBeenCalledTimes(1);
     expect(stream.isActive()).toBe(false);
+    expect(stream.getTabId()).toBeUndefined();
   });
 
-  test("stops the stream and closes the document", async () => {
+  test("stops the stream, closes the document and clears the owner", async () => {
     const { stream, offscreen, sendMessage } = setup();
 
-    await stream.start("stream-1");
+    await stream.start("stream-1", 7);
     await stream.stop();
 
     expect(sendMessage).toHaveBeenLastCalledWith({
@@ -107,15 +122,17 @@ describe("offscreen stream", () => {
     });
     expect(offscreen.closeDocument).toHaveBeenCalledTimes(1);
     expect(stream.isActive()).toBe(false);
+    expect(stream.getTabId()).toBeUndefined();
   });
 
   test("keeps the fallback available when startup fails", async () => {
     const { stream, offscreen, sendMessage, log } = setup();
     sendMessage.mockResolvedValue({ ok: false });
 
-    await expect(stream.start("stream-1")).resolves.toBe(false);
+    await expect(stream.start("stream-1", 7)).resolves.toBe(false);
 
     expect(stream.isActive()).toBe(false);
+    expect(stream.getTabId()).toBeUndefined();
     expect(log).toHaveBeenCalledWith(
       "[background] Failed to start the offscreen tab stream:",
       expect.any(Error),

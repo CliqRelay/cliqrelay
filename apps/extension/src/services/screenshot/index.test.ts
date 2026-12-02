@@ -34,6 +34,7 @@ const setup = (streamActive: boolean) => {
   const streamFrameSource = {
     captureInteraction: vi.fn().mockResolvedValue(streamFrame),
     isStreamActive: vi.fn().mockReturnValue(streamActive),
+    isStreamTab: vi.fn().mockReturnValue(streamActive),
   };
   const consume = vi.fn().mockResolvedValue(pendingFrame);
   const fallbackFrameSource = {
@@ -103,5 +104,12 @@ describe("screenshot frame source", () => {
 
     expect(source.isStreamActive()).toBe(true);
     expect(streamFrameSource.isStreamActive).toHaveBeenCalled();
+  });
+
+  test("exposes the stream tab ownership to the capture handler", () => {
+    const { source, streamFrameSource } = setup(true);
+
+    expect(source.isStreamTab(5)).toBe(true);
+    expect(streamFrameSource.isStreamTab).toHaveBeenCalledWith(5);
   });
 });
