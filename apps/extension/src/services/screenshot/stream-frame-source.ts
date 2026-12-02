@@ -27,8 +27,7 @@ export const createStreamFrameSource = ({
   };
 
   const captureInteraction = async (tabId: number): Promise<ScreenshotFrame | null> => {
-    const ownerTabId = getTabId();
-    if (ownerTabId !== undefined && ownerTabId !== tabId) {
+    if (!ownsTab(tabId)) {
       return null;
     }
 

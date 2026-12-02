@@ -35,8 +35,7 @@ const captureMessage = (payload: Record<string, unknown> = {}) => ({
 
 const setup = (
   status: "idle" | "recording" | "paused" | "stopped" = "recording",
-  streamActive = false,
-  pinnedTabId?: number,
+  streamTabId?: number,
 ) => {
   const capture = vi.fn().mockResolvedValue(null);
   const captureInteraction = vi.fn().mockResolvedValue(null);
@@ -49,9 +48,8 @@ const setup = (
     pendingFrame: { capture },
     frameSource: {
       captureInteraction,
-      isStreamActive: () => streamActive,
+      isStreamTab: (tabId) => tabId === streamTabId,
     },
-    getPinnedTabId: () => pinnedTabId,
   });
   return { prefetch, capture, captureInteraction };
 };
@@ -78,8 +76,22 @@ describe("capture prefetch", () => {
     });
   });
 
-  test("skips a prime while the stream is active", () => {
-    const { prefetch, capture } = setup("recording", true);
+  test("prefetches a prime from a non-stream tab while the stream is active", () => {
+    const { prefetch, capture } = setup("recording", TAB_ID + 1);
+
+    const result = prefetch(primeMessage, sender());
+
+    expect(result?.captureId).toBe("capture-1");
+    expect(capture).toHaveBeenCalledWith({
+      tabId: TAB_ID,
+      windowId: WINDOW_ID,
+      captureId: "capture-1",
+      url: "https://angular.dev",
+    });
+  });
+
+  test("skips a prime from the stream tab", () => {
+    const { prefetch, capture } = setup("recording", TAB_ID);
 
     expect(prefetch(primeMessage, sender())).toBeNull();
     expect(capture).not.toHaveBeenCalled();
@@ -158,15 +170,6 @@ describe("capture prefetch", () => {
     prefetch(primeMessage, sender({ id: TAB_ID }));
     prefetch(primeMessage, { tab: undefined } as never);
 
-    expect(capture).not.toHaveBeenCalled();
-    expect(captureInteraction).not.toHaveBeenCalled();
-  });
-
-  test("does not capture a prime or click from another tab", () => {
-    const { prefetch, capture, captureInteraction } = setup("recording", false, TAB_ID + 1);
-
-    expect(prefetch(primeMessage, sender())).toBeNull();
-    expect(prefetch(captureMessage(), sender())).toBeNull();
     expect(capture).not.toHaveBeenCalled();
     expect(captureInteraction).not.toHaveBeenCalled();
   });
