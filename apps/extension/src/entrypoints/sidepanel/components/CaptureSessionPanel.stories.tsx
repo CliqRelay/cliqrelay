@@ -58,6 +58,7 @@ export const Recording: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Recording")).toBeVisible();
     await expect(canvas.getByText("3 steps")).toBeVisible();
+    await expect(canvas.getByText("Capturing clicks and inputs across your tabs.")).toBeVisible();
     await expect(canvas.getByText(activePinnedTab.title)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Complete capture" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Delete guide" })).toBeVisible();
@@ -73,7 +74,7 @@ export const BlockedPinnedTab: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Captures blocked on this page")).toBeVisible();
     await expect(
-      canvas.queryByText("Screenshots deferred while the tab is in the background"),
+      canvas.queryByText("Screenshots for this tab resume when you switch back."),
     ).toBeNull();
   },
 };
@@ -85,7 +86,7 @@ export const DeferredPinnedTab: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
-      canvas.getByText("Screenshots deferred while the tab is in the background"),
+      canvas.getByText("Screenshots for this tab resume when you switch back."),
     ).toBeVisible();
     await expect(canvas.queryByText("Captures blocked on this page")).toBeNull();
   },
