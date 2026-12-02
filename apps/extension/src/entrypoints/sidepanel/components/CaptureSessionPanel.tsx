@@ -56,13 +56,7 @@ export function CaptureSessionPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <SessionHeader
-        status={status}
-        isPaused={isPaused}
-        stepCount={stepCount}
-        guideId={guideId}
-        pinnedTab={pinnedTab}
-      />
+      <SessionHeader status={status} isPaused={isPaused} stepCount={stepCount} guideId={guideId} />
 
       <div className="min-h-0 flex-1">
         <StepList
@@ -237,13 +231,11 @@ function SessionHeader({
   isPaused,
   stepCount,
   guideId,
-  pinnedTab,
 }: {
   status: RecordingStatus;
   isPaused: boolean;
   stepCount: number;
   guideId: string | null;
-  pinnedTab: PinnedTab | null;
 }) {
   return (
     <div
@@ -260,19 +252,6 @@ function SessionHeader({
           {stepCount} step{stepCount !== 1 ? "s" : ""}
         </span>
       </div>
-
-      {pinnedTab && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <p className="mt-1.5 min-w-0 truncate text-[11px] font-medium text-foreground/70">
-              {pinnedTab.title || pinnedTab.url}
-            </p>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-64 text-[11px] break-all">
-            {pinnedTab.url}
-          </TooltipContent>
-        </Tooltip>
-      )}
 
       <div className="mt-1.5 flex items-end gap-2">
         <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground/70">
