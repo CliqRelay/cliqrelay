@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { dataUrlToBlob, sniffImageMimeType } from "./image.utils";
+import { dataUrlToBlob, resolveThumbnailSource, sniffImageMimeType } from "./image.utils";
 
 const bytes = (...values: number[]) => Uint8Array.from(values);
 
@@ -51,5 +51,21 @@ describe("dataUrlToBlob", () => {
   test("returns null for malformed data URLs", () => {
     expect(dataUrlToBlob("not-a-data-url")).toBeNull();
     expect(dataUrlToBlob("data:image/webp;base64,%%%")).toBeNull();
+  });
+});
+
+describe("resolveThumbnailSource", () => {
+  test("prefixes raw base64 thumbnails as WebP data URLs", () => {
+    expect(resolveThumbnailSource("AAAA")).toBe("data:image/webp;base64,AAAA");
+  });
+
+  test("keeps existing data URLs unchanged", () => {
+    expect(resolveThumbnailSource("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
+  });
+
+  test("returns null for missing thumbnails", () => {
+    expect(resolveThumbnailSource(null)).toBeNull();
+    expect(resolveThumbnailSource(undefined)).toBeNull();
+    expect(resolveThumbnailSource("")).toBeNull();
   });
 });

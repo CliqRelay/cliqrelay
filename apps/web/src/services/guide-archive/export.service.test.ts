@@ -144,6 +144,36 @@ describe("createGuideArchiveExport", () => {
     expect(Object.values(assets)).toEqual([bytes, bytes]);
   });
 
+  test("normalizes legacy raw base64 thumbnails when exporting", async () => {
+    const legacyStep = makeStep({
+      id: "step-legacy",
+      action: "click",
+      mediaAssets: [
+        {
+          id: "media-legacy",
+          stepId: "step-legacy",
+          storagePath: "uploads/legacy.webp",
+          url: "https://cdn.example.com/legacy.webp",
+          mimeType: "image/webp",
+          thumbnail: "AAAA",
+          width: 100,
+          height: 50,
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+        },
+      ],
+    });
+    const deps = {
+      ...makeDeps(),
+      fetchSteps: vi.fn().mockResolvedValue([legacyStep]),
+    };
+
+    await createGuideArchiveExport(deps)({ guide });
+
+    const [manifest] = deps.pack.mock.calls[0];
+    expect(manifest.steps[0].media[0].thumbnail).toBe("data:image/webp;base64,AAAA");
+  });
+
   test("fails closed with the affected steps when a screenshot cannot be fetched", async () => {
     const deps = makeDeps();
     deps.fetchAsset.mockRejectedValueOnce(new Error("CDN exploded"));

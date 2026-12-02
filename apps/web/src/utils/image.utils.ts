@@ -60,6 +60,16 @@ export const dataUrlToBlob = (dataUrl: string): Blob | null => {
   }
 };
 
+export const resolveThumbnailSource = (thumbnail?: string | null): string | null => {
+  if (!thumbnail) {
+    return null;
+  }
+
+  return thumbnail.startsWith("data:")
+    ? thumbnail
+    : `data:${GuideArchiveValue.WebpMimeType};base64,${thumbnail}`;
+};
+
 const assertBrowser = () => {
   if (typeof window === "undefined") {
     throw new Error("Image processing is only available in the browser");

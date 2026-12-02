@@ -19,6 +19,7 @@ import {
   type GuideArchiveExportFailure,
   type GuideArchiveProgress,
 } from "@/models";
+import { resolveThumbnailSource } from "@/utils/image.utils";
 
 export class GuideArchiveExportError extends Error {
   readonly failures: GuideArchiveExportFailure[];
@@ -179,7 +180,7 @@ export const createGuideArchiveExport =
           assetPath,
           mimeType,
           altText: task.media.altText ?? null,
-          thumbnail: task.media.thumbnail ?? null,
+          thumbnail: resolveThumbnailSource(task.media.thumbnail),
           width: task.media.width ?? null,
           height: task.media.height ?? null,
           byteSize: fetched.bytes.byteLength,
