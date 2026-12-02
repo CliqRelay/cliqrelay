@@ -41,10 +41,11 @@ export const streamCommandResponseSchema = z.object({
 export type StreamCommandResponse = z.infer<typeof streamCommandResponseSchema>;
 
 export type OffscreenStream = {
-  start: (streamId: string) => Promise<boolean>;
+  start: (streamId: string, tabId: number) => Promise<boolean>;
   stop: () => Promise<void>;
   rehydrate: () => Promise<void>;
   isActive: () => boolean;
+  getTabId: () => number | undefined;
 };
 
 export const pendingFrameSchema = z.object({
@@ -95,4 +96,5 @@ export type FrameSource = {
   ) => Promise<ScreenshotFrame | null>;
   captureNavigation: (tabId: number, url: string) => Promise<ScreenshotFrame | null>;
   isStreamActive: () => boolean;
+  isStreamTab: (tabId: number) => boolean;
 };

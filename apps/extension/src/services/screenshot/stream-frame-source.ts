@@ -5,20 +5,33 @@ import { streamFrameSchema } from "@/models";
 type StreamFrameSourceDeps = {
   sendMessage: (message: unknown) => Promise<unknown>;
   isActive: () => boolean;
+  getTabId: () => number | undefined;
   log?: (message: string, error: unknown) => void;
 };
 
 export type StreamFrameSource = {
   captureInteraction: (tabId: number, clickedAt: string) => Promise<ScreenshotFrame | null>;
   isStreamActive: () => boolean;
+  isStreamTab: (tabId: number) => boolean;
 };
 
 export const createStreamFrameSource = ({
   sendMessage,
   isActive,
+  getTabId,
   log = (message, error) => console.warn(message, error),
 }: StreamFrameSourceDeps): StreamFrameSource => {
-  const captureInteraction = async (): Promise<ScreenshotFrame | null> => {
+  const ownsTab = (tabId: number): boolean => {
+    const ownerTabId = getTabId();
+    return ownerTabId !== undefined && ownerTabId === tabId;
+  };
+
+  const captureInteraction = async (tabId: number): Promise<ScreenshotFrame | null> => {
+    const ownerTabId = getTabId();
+    if (ownerTabId !== undefined && ownerTabId !== tabId) {
+      return null;
+    }
+
     try {
       const response = await sendMessage({ type: RUNTIME_MESSAGE_TYPES.OFFSCREEN_GRAB_FRAME });
       if (response === null || response === undefined) {
@@ -44,5 +57,6 @@ export const createStreamFrameSource = ({
   return {
     captureInteraction,
     isStreamActive: isActive,
+    isStreamTab: ownsTab,
   };
 };

@@ -396,7 +396,7 @@ export const createSessionManager = ({
         await teardownCapture();
 
         if (message.streamId !== undefined) {
-          await stream.start(message.streamId);
+          await stream.start(message.streamId, activeTab.tabId);
         }
 
         try {
@@ -428,8 +428,10 @@ export const createSessionManager = ({
         return undefined;
       }
       case "resume_recording": {
-        if (message.streamId !== undefined) {
-          await stream.start(message.streamId);
+        const activeTab = await getActiveTab();
+
+        if (message.streamId !== undefined && activeTab) {
+          await stream.start(message.streamId, activeTab.tabId);
         }
 
         try {

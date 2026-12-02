@@ -10,20 +10,40 @@ const frame = {
   capturedAt: 1000,
 };
 
-const setup = (active = true) => {
+const setup = (active = true, ownerTabId: number | null = 1) => {
   const sendMessage = vi.fn().mockResolvedValue(frame);
   const log = vi.fn();
   const source = createStreamFrameSource({
     sendMessage,
     isActive: () => active,
+    getTabId: () => ownerTabId ?? undefined,
     log,
   });
   return { source, sendMessage, log };
 };
 
 describe("stream frame source", () => {
-  test("grabs a frame from the offscreen document", async () => {
+  test("grabs a frame from the offscreen document for the owned tab", async () => {
     const { source, sendMessage } = setup();
+
+    await expect(source.captureInteraction(1, "2026-11-30T10:00:00.000Z")).resolves.toEqual({
+      dataUrl: frame.dataUrl,
+      capturedAt: frame.capturedAt,
+    });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: RUNTIME_MESSAGE_TYPES.OFFSCREEN_GRAB_FRAME,
+    });
+  });
+
+  test("returns null for a different tab without grabbing a frame", async () => {
+    const { source, sendMessage } = setup(true, 1);
+
+    await expect(source.captureInteraction(2, "2026-11-30T10:00:00.000Z")).resolves.toBeNull();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  test("keeps the legacy grab when the stream owner is unknown", async () => {
+    const { source, sendMessage } = setup(true, null);
 
     await expect(source.captureInteraction(1, "2026-11-30T10:00:00.000Z")).resolves.toEqual({
       dataUrl: frame.dataUrl,
@@ -69,5 +89,18 @@ describe("stream frame source", () => {
       "[background] Invalid offscreen frame response:",
       expect.anything(),
     );
+  });
+
+  test("reports ownership only for the tab that owns the stream", () => {
+    const { source } = setup(true, 1);
+
+    expect(source.isStreamTab(1)).toBe(true);
+    expect(source.isStreamTab(2)).toBe(false);
+  });
+
+  test("reports no owner when the stream has no tab", () => {
+    const { source } = setup(true, null);
+
+    expect(source.isStreamTab(1)).toBe(false);
   });
 });

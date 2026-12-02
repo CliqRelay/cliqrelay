@@ -90,6 +90,7 @@ export default defineBackground(() => {
   const streamFrameSource = createStreamFrameSource({
     sendMessage: (message) => browser.runtime.sendMessage(message),
     isActive: offscreenStream.isActive,
+    getTabId: () => offscreenStream.getTabId(),
   });
   const frameSource = createScreenshotFrameSource({ streamFrameSource, pendingFrame });
 
