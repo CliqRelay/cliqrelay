@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createNavigationListener } from "./navigation-listener.service";
-import type { OutboxLifecycle } from "@/models";
 import { createRecordingStateMachine } from "@/services/recording/recording.service";
 
 const TAB_ID = 5;
@@ -52,14 +51,6 @@ const { browserMock } = vi.hoisted(() => {
 
 vi.mock("wxt/browser", () => ({ browser: browserMock }));
 
-const lifecycle = (overrides: Partial<OutboxLifecycle> = {}): OutboxLifecycle => ({
-  status: "recording",
-  sessionId: "session-1",
-  tabId: TAB_ID,
-  isSignedOut: false,
-  ...overrides,
-});
-
 const createWriter = () => {
   let sequence = 0;
   return {
@@ -71,7 +62,6 @@ const createWriter = () => {
 };
 
 type SetupOptions = {
-  lifecycle?: OutboxLifecycle;
   isActiveTab?: (tabId: number) => Promise<boolean>;
   navigationCapMs?: number;
   redirectWindowMs?: number;
@@ -80,7 +70,6 @@ type SetupOptions = {
 };
 
 const setup = ({
-  lifecycle: lifecycleValue = lifecycle(),
   isActiveTab,
   navigationCapMs = 5000,
   redirectWindowMs = 1000,
@@ -89,7 +78,6 @@ const setup = ({
 }: SetupOptions = {}) => {
   const writer = createWriter();
   const listener = createNavigationListener(createRecordingStateMachine("recording"), writer, {
-    getLifecycle: async () => lifecycleValue,
     ...(isActiveTab ? { isActiveTab } : {}),
     navigationCapMs,
     redirectWindowMs,
@@ -139,10 +127,37 @@ const createDeferred = <T>() => {
   return { promise, resolve };
 };
 
+const setupTabSwitching = () => {
+  const urls = new Map<number, string>([
+    [TAB_ID, "https://react.dev"],
+    [6, "https://angular.dev"],
+  ]);
+  let activeTabId = TAB_ID;
+
+  browserMock.tabs.get.mockImplementation(async (tabId: number) => ({
+    id: tabId,
+    windowId: 1,
+    url: urls.get(tabId),
+    status: "complete",
+  }));
+
+  return {
+    activate: (tabId: number) => {
+      activeTabId = tabId;
+    },
+    isActiveTab: async (tabId: number) => tabId === activeTabId,
+  };
+};
+
 describe("navigation listener", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    browserMock.tabs.get.mockResolvedValue({ id: TAB_ID, windowId: 1 });
+    browserMock.tabs.get.mockResolvedValue({
+      id: TAB_ID,
+      windowId: 1,
+      url: "https://angular.dev",
+      status: "complete",
+    });
     browserMock.tabs.query.mockResolvedValue([{ id: TAB_ID }]);
   });
 
@@ -264,14 +279,30 @@ describe("navigation listener", () => {
     expect(writer.writeNavigation).not.toHaveBeenCalled();
   });
 
-  test("ignores commits from other tabs and subframes", async () => {
-    const { writer, committed } = setup();
+  test("ignores commits from inactive tabs and subframes", async () => {
+    const { writer, committed } = setup({
+      isActiveTab: async (tabId) => tabId === TAB_ID,
+    });
 
     committed({ url: "https://angular.dev", tabId: 6, frameId: 0, documentId: "doc-1" });
     committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 1, documentId: "doc-2" });
     await flush();
 
     expect(writer.writeNavigation).not.toHaveBeenCalled();
+  });
+
+  test("records a commit from a different tab when that tab is active", async () => {
+    const { writer, committed } = setup({
+      isActiveTab: async (tabId) => tabId === 6,
+    });
+
+    committed({ url: "https://react.dev", tabId: 6, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledWith({
+      url: "https://react.dev",
+      capturedAt: expect.any(String),
+    });
   });
 
   test("does not write for a non-capturable destination", async () => {
@@ -401,13 +432,16 @@ describe("navigation listener", () => {
     expect(writer.enrichNavigationScreenshot).not.toHaveBeenCalled();
   });
 
-  test("defers the screenshot while the pinned tab is inactive, then flushes on activation", async () => {
-    let active = false;
+  test("defers the screenshot while the tab is inactive, then flushes on activation", async () => {
+    let active = true;
     const { writer, committed, completed, activated } = setup({
       isActiveTab: async () => active,
     });
 
     committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    active = false;
     completed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
     await flush();
 
@@ -424,13 +458,22 @@ describe("navigation listener", () => {
     );
   });
 
-  test("defers an SPA screenshot while inactive, then flushes it on activation", async () => {
-    let active = false;
+  test("records an SPA navigation on activation when the tab was inactive", async () => {
+    let active = true;
     const { writer, committed, history, activated } = setup({
       isActiveTab: async () => active,
     });
+    browserMock.tabs.get.mockResolvedValue({
+      id: TAB_ID,
+      windowId: 1,
+      url: "https://angular.dev/app/settings",
+      status: "complete",
+    });
 
     committed({ url: "https://angular.dev/app", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    active = false;
     history({ url: "https://angular.dev/app/settings", tabId: TAB_ID, frameId: 0 });
     await flush();
 
@@ -440,6 +483,8 @@ describe("navigation listener", () => {
     activated({ tabId: TAB_ID, windowId: 1 });
     await flush();
 
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(2);
+    expect(writer.abandonNavigationScreenshot).toHaveBeenCalledWith("nav-1");
     expect(writer.enrichNavigationScreenshot).toHaveBeenCalledWith(
       "nav-2",
       TAB_ID,
@@ -447,8 +492,97 @@ describe("navigation listener", () => {
     );
   });
 
+  test("writes a navigation step and screenshot when switching to an already loaded tab", async () => {
+    const switching = setupTabSwitching();
+    const { writer, committed, completed, activated } = setup({
+      isActiveTab: switching.isActiveTab,
+    });
+
+    committed({ url: "https://react.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    completed({ url: "https://react.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    switching.activate(6);
+    activated({ tabId: 6, windowId: 1 });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(2);
+    expect(writer.writeNavigation).toHaveBeenLastCalledWith({
+      url: "https://angular.dev",
+      capturedAt: expect.any(String),
+    });
+    expect(writer.enrichNavigationScreenshot).toHaveBeenLastCalledWith(
+      "nav-2",
+      6,
+      "https://angular.dev",
+    );
+  });
+
+  test("writes another navigation step when switching back to the first tab", async () => {
+    const switching = setupTabSwitching();
+    const { writer, committed, completed, activated } = setup({
+      isActiveTab: switching.isActiveTab,
+    });
+
+    committed({ url: "https://react.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    completed({ url: "https://react.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    switching.activate(6);
+    activated({ tabId: 6, windowId: 1 });
+    await flush();
+
+    switching.activate(TAB_ID);
+    activated({ tabId: TAB_ID, windowId: 1 });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(3);
+    expect(writer.writeNavigation).toHaveBeenLastCalledWith({
+      url: "https://react.dev",
+      capturedAt: expect.any(String),
+    });
+    expect(writer.enrichNavigationScreenshot).toHaveBeenLastCalledWith(
+      "nav-3",
+      TAB_ID,
+      "https://react.dev",
+    );
+  });
+
+  test("merges a same-URL commit after activation without abandoning the pending screenshot", async () => {
+    const { writer, activated, committed, completed } = setup({
+      isActiveTab: async () => true,
+    });
+    browserMock.tabs.get.mockResolvedValue({
+      id: TAB_ID,
+      windowId: 1,
+      url: "https://angular.dev",
+      status: "loading",
+    });
+
+    activated({ tabId: TAB_ID, windowId: 1 });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(1);
+
+    committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    expect(writer.writeNavigation).toHaveBeenCalledTimes(1);
+    expect(writer.abandonNavigationScreenshot).not.toHaveBeenCalled();
+
+    completed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
+    await flush();
+
+    expect(writer.enrichNavigationScreenshot).toHaveBeenCalledWith(
+      "nav-1",
+      TAB_ID,
+      "https://angular.dev",
+    );
+    expect(writer.abandonNavigationScreenshot).not.toHaveBeenCalled();
+  });
+
   test("abandons a pending navigation after the cap", async () => {
-    const { writer, committed } = setup({ isActiveTab: async () => false, navigationCapMs: 5 });
+    const { writer, committed } = setup({ navigationCapMs: 5 });
 
     committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
 
@@ -471,8 +605,15 @@ describe("navigation listener", () => {
 
   test("lets abandon win when the cap fires during a deferred flush", async () => {
     const active = createDeferred<boolean>();
+    let isFirstCheck = true;
     const { writer, committed, completed } = setup({
-      isActiveTab: () => active.promise,
+      isActiveTab: () => {
+        if (isFirstCheck) {
+          isFirstCheck = false;
+          return Promise.resolve(true);
+        }
+        return active.promise;
+      },
       navigationCapMs: 5,
     });
 
@@ -492,9 +633,7 @@ describe("navigation listener", () => {
 
   test("does not write while recording is paused", async () => {
     const writer = createWriter();
-    const listener = createNavigationListener(createRecordingStateMachine("paused"), writer, {
-      getLifecycle: async () => lifecycle(),
-    });
+    const listener = createNavigationListener(createRecordingStateMachine("paused"), writer, {});
     listener.start();
     const committed = browserMock.webNavigation.onCommitted.addListener.mock
       .calls[0]?.[0] as OnCommitted;
@@ -519,7 +658,7 @@ describe("navigation listener", () => {
   });
 
   test("abandons pending work when stopped", async () => {
-    const { writer, committed, stop } = setup({ isActiveTab: async () => false });
+    const { writer, committed, stop } = setup();
 
     committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
     await flush();
@@ -531,9 +670,7 @@ describe("navigation listener", () => {
   });
 
   test("clears pending activations on demand", async () => {
-    const { writer, committed, clearPendingActivations } = setup({
-      isActiveTab: async () => false,
-    });
+    const { writer, committed, clearPendingActivations } = setup();
 
     committed({ url: "https://angular.dev", tabId: TAB_ID, frameId: 0, documentId: "doc-1" });
     await flush();

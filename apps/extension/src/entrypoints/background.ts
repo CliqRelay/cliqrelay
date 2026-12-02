@@ -200,7 +200,6 @@ export default defineBackground(() => {
   });
 
   const navigationListener = createNavigationListener(recording, outboxWriter, {
-    getLifecycle: () => recordingLifecycleStore.get(),
     isActiveTab: (tabId) => isTabActiveInWindow(tabId),
     ready: bootGate.ready,
     onStateChanged: () => drainer.kick(),

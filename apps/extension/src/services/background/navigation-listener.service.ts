@@ -1,7 +1,7 @@
 import { browser } from "wxt/browser";
 
 import { isTabActiveInWindow } from "./tab-activity.service";
-import type { OutboxLifecycle, RecordingStateMachine } from "@/models";
+import type { RecordingStateMachine } from "@/models";
 import { isCapturableUrl, isSamePageUrl } from "@/models";
 import type { OutboxWriter } from "@/services/outbox/outbox-writer.service";
 import { CLIENT_REDIRECT_WINDOW_MS, NAVIGATION_SCREENSHOT_CAP_MS } from "@/utils/constants";
@@ -15,7 +15,6 @@ type NavigationWriter = Pick<
 >;
 
 type NavigationListenerDeps = {
-  getLifecycle: () => Promise<OutboxLifecycle>;
   isActiveTab?: (tabId: number) => Promise<boolean>;
   ready?: Promise<unknown>;
   now?: () => number;
@@ -70,7 +69,6 @@ export const createNavigationListener = (
   recording: RecordingStateMachine,
   writer: NavigationWriter,
   {
-    getLifecycle,
     isActiveTab = isTabActiveInWindow,
     ready = Promise.resolve(),
     now = Date.now,
@@ -95,12 +93,11 @@ export const createNavigationListener = (
 
   const isRecording = () => recording.getSnapshot().status === "recording";
 
-  const isPinnedTab = async (tabId: number): Promise<boolean> => {
+  const isActiveRecordingTab = async (tabId: number): Promise<boolean> => {
     if (!isRecording()) {
       return false;
     }
-    const lifecycle = await getLifecycle();
-    return lifecycle.status === "recording" && lifecycle.tabId === tabId;
+    return isActiveTab(tabId);
   };
 
   const hasSeenDocument = (tabId: number, documentId: string): boolean =>
@@ -223,7 +220,7 @@ export const createNavigationListener = (
   const processCommit = async (details: CommitDetails) => {
     await ready;
 
-    if (!(await isPinnedTab(details.tabId))) {
+    if (!(await isActiveRecordingTab(details.tabId))) {
       return;
     }
     if (!isCapturableUrl(details.url)) {
@@ -282,6 +279,19 @@ export const createNavigationListener = (
       return;
     }
 
+    if (existing && existing.documentId === undefined && isSamePageUrl(existing.url, details.url)) {
+      if (details.documentId !== undefined) {
+        existing.documentId = details.documentId;
+        markDocumentSeen(details.tabId, details.documentId);
+      }
+      lastUrlByTab.set(details.tabId, details.url);
+      if (existing.timeoutId !== undefined) {
+        clearTimeout(existing.timeoutId);
+      }
+      scheduleCap(details.tabId, existing);
+      return;
+    }
+
     if (details.documentId !== undefined && hasSeenDocument(details.tabId, details.documentId)) {
       return;
     }
@@ -293,7 +303,7 @@ export const createNavigationListener = (
   const processHistoryState = async (details: HistoryDetails) => {
     await ready;
 
-    if (!(await isPinnedTab(details.tabId))) {
+    if (!(await isActiveRecordingTab(details.tabId))) {
       return;
     }
     if (!isCapturableUrl(details.url)) {
@@ -347,7 +357,7 @@ export const createNavigationListener = (
   const processCompleted = async (details: CompletedDetails) => {
     await ready;
 
-    if (!(await isPinnedTab(details.tabId))) {
+    if (!isRecording()) {
       return;
     }
 
@@ -368,11 +378,39 @@ export const createNavigationListener = (
   const processActivated = async (tabId: number) => {
     await ready;
 
-    if (!(await isPinnedTab(tabId))) {
+    if (!isRecording()) {
       return;
     }
 
-    await flushPending(tabId);
+    let tab: { url?: string; status?: string };
+    try {
+      tab = await browser.tabs.get(tabId);
+    } catch (error) {
+      log("[navigation-listener] Failed to read the activated tab", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
+    const url = tab.url;
+    if (!url || !isCapturableUrl(url)) {
+      await abandonPending(tabId);
+      return;
+    }
+
+    if (!(await isActiveTab(tabId))) {
+      return;
+    }
+
+    const pending = pendingByTab.get(tabId);
+    if (!pending || !isSamePageUrl(pending.url, url)) {
+      await abandonPending(tabId);
+      await writePendingNavigation(tabId, url);
+    }
+
+    if (tab.status === "complete") {
+      await flushPending(tabId);
+    }
   };
 
   let eventChain: Promise<void> = Promise.resolve();
