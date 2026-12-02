@@ -193,14 +193,26 @@ export const createSessionManager = ({
       return;
     }
 
-    await teardownCapture();
-
     if (lifecycle.status !== "recording" && lifecycle.status !== "paused") {
+      await teardownCapture();
       await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
       return;
     }
 
+    const activeTab = await getActiveTab();
+    if (activeTab && activeTab.tabId !== tabId && isCapturableUrl(activeTab.url)) {
+      await finalizeActiveTyping();
+      await stream.stop();
+      await lifecycleStore.patch({
+        tabId: activeTab.tabId,
+        pinnedTab: toPinnedTab(activeTab),
+      });
+      await drainer.kick();
+      return;
+    }
+
+    await teardownCapture();
     recording.stop();
     try {
       await recordingSession.stop();

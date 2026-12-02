@@ -845,6 +845,47 @@ describe("session manager commands", () => {
   });
 
   describe("pinned tab", () => {
+    test("re-anchors to the active tab when the pinned tab closes", async () => {
+      const { manager, recording, repository, drainer, scheduler, readLifecycle, stream } = setup({
+        lifecycle: {
+          status: "recording",
+          sessionId: "session-1",
+          tabId: 7,
+          isSignedOut: false,
+          pinnedTab: {
+            tabId: 7,
+            windowId: 1,
+            title: "Angular",
+            url: "https://angular.dev",
+            isActive: true,
+            isBlocked: false,
+          },
+        },
+        activeTab: { tabId: 9, title: "Docs", url: "https://react.dev", windowId: 1 },
+      });
+
+      await manager.handlePinnedTabRemoved(7);
+
+      expect(recording.stop).not.toHaveBeenCalled();
+      expect(repository.finalizeTypingSteps).toHaveBeenCalledWith("session-1");
+      expect(stream.stop).toHaveBeenCalled();
+      expect(repository.updateSession).not.toHaveBeenCalled();
+      expect(drainer.kick).toHaveBeenCalled();
+      expect(scheduler.sync).not.toHaveBeenCalled();
+      expect(readLifecycle()).toMatchObject({
+        status: "recording",
+        tabId: 9,
+        pinnedTab: {
+          tabId: 9,
+          windowId: 1,
+          title: "Docs",
+          url: "https://react.dev",
+          isActive: true,
+          isBlocked: false,
+        },
+      });
+    });
+
     test("stops the live session when the pinned tab closes and keeps local steps", async () => {
       const { manager, recording, repository, drainer, scheduler, readLifecycle, pendingFrame } =
         setup({
@@ -862,6 +903,7 @@ describe("session manager commands", () => {
               isBlocked: false,
             },
           },
+          getActiveTab: async () => undefined,
         });
 
       await manager.handlePinnedTabRemoved(7);
@@ -875,6 +917,28 @@ describe("session manager commands", () => {
       expect(pendingFrame.clearAll).toHaveBeenCalled();
       expect(drainer.kick).toHaveBeenCalled();
       expect(scheduler.sync).toHaveBeenCalled();
+      expect(readLifecycle()).toMatchObject({
+        status: "stopped",
+        tabId: undefined,
+        pinnedTab: undefined,
+      });
+    });
+
+    test("stops the live session when the remaining active tab is not capturable", async () => {
+      const { manager, recording, pendingFrame, readLifecycle } = setup({
+        lifecycle: {
+          status: "recording",
+          sessionId: "session-1",
+          tabId: 7,
+          isSignedOut: false,
+        },
+        activeTab: { tabId: 9, title: "Settings", url: "chrome://settings", windowId: 1 },
+      });
+
+      await manager.handlePinnedTabRemoved(7);
+
+      expect(recording.stop).toHaveBeenCalled();
+      expect(pendingFrame.clearAll).toHaveBeenCalled();
       expect(readLifecycle()).toMatchObject({
         status: "stopped",
         tabId: undefined,
