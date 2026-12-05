@@ -54,6 +54,8 @@ Legend:
 - `webNavigation` — record navigation steps on `onCompleted` and discard stale ones on `onErrorOccurred`.
 - `alarms` — wake the MV3 worker every minute to drain the outbox and daily to prune expired data. Required because service workers die when idle.
 - `sidePanel` (Chrome) — open the side panel from the toolbar action and external messages.
+- `tabCapture` (Chrome) — obtain a media stream id for the recorded tab so screenshots can be grabbed from a live stream instead of repeated `captureVisibleTab` calls.
+- `offscreen` (Chrome) — create the hidden offscreen document that holds the `getUserMedia` tab stream and returns frame captures to the background worker. `tabCapture` and `offscreen` require Chrome 116+, which matches the manifest's `minimum_chrome_version`.
 - `webRequest` (Firefox) — Firefox manifest compatibility; no current code path uses it.
 - `<all_urls>` host permission — inject the content script on any page and allow visible-tab captures.
 
