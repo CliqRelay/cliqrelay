@@ -332,8 +332,8 @@ func InitAuth(envConfig *constants.EnvConfig, authServiceHooks config.AuthServic
 		ratelimitplugin.New(ratelimitplugintypes.RateLimitPluginConfig{
 			Enabled:  true,
 			Provider: ratelimitplugintypes.RateLimitProviderRedis,
-			Window:   time.Minute,
-			Max:      200,
+			Window:   time.Second,
+			Max:      10,
 			CustomRules: map[string]ratelimitplugintypes.RateLimitRule{
 				"/api/v1/guides/{id}/export": {
 					Window: time.Minute,
