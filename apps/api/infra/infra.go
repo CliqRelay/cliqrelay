@@ -47,12 +47,7 @@ func Init(envConfig *constants.EnvConfig) (*Infrastructure, error) {
 		return nil, err
 	}
 
-	s3Client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
-		if envConfig.S3Endpoint != "" {
-			o.BaseEndpoint = aws.String(envConfig.S3Endpoint)
-			o.UsePathStyle = true
-		}
-	})
+	s3Client := s3.NewFromConfig(awsCfg, s3ClientOptions(envConfig.S3Endpoint))
 
 	bucket := envConfig.S3Bucket
 	if bucket != "" {
@@ -84,6 +79,22 @@ func Init(envConfig *constants.EnvConfig) (*Infrastructure, error) {
 		S3Client:    s3Client,
 		S3Bucket:    bucket,
 	}, nil
+}
+
+// S3-compatible stores reject the aws-chunked encoding the SDK uses to attach
+// default checksum trailers once a single chunk exceeds their limit, so checksums
+// are only calculated when an operation explicitly requires them.
+func s3ClientOptions(endpoint string) func(*s3.Options) {
+	return func(o *s3.Options) {
+		if endpoint == "" {
+			return
+		}
+
+		o.BaseEndpoint = aws.String(endpoint)
+		o.UsePathStyle = true
+		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
+	}
 }
 
 // Browsers upload straight to presigned URLs, so the bucket must allow the web origin.
