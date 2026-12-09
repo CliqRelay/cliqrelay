@@ -38,13 +38,15 @@ describe("masking service", () => {
     password.type = "password";
     const card = document.createElement("input");
     card.name = "cardNumber";
+    const email = document.createElement("input");
+    email.type = "email";
     const marked = document.createElement("div");
     marked.dataset.mask = "true";
     const ordinary = document.createElement("input");
     ordinary.type = "text";
-    document.body.append(password, card, marked, ordinary);
+    document.body.append(password, card, email, marked, ordinary);
 
-    for (const element of [password, card, marked, ordinary]) {
+    for (const element of [password, card, email, marked, ordinary]) {
       stubRect(element, { left: 0, top: 0, width: 100, height: 20 });
     }
 
@@ -52,6 +54,7 @@ describe("masking service", () => {
 
     expect(elements).toContain(password);
     expect(elements).toContain(card);
+    expect(elements).toContain(email);
     expect(elements).toContain(marked);
     expect(elements).not.toContain(ordinary);
   });

@@ -106,15 +106,18 @@ export const isSensitiveTextField = (element: Element | null): boolean =>
 
 export const EXPLICIT_SENSITIVE_SELECTOR = [
   'input[type="password"]',
+  'input[type="email"]',
   'input[autocomplete*="cc-"]',
   'input[autocomplete*="one-time-code"]',
   'input[autocomplete*="current-password"]',
   'input[autocomplete*="new-password"]',
+  'input[autocomplete="email"]',
   'input[name*="cvv" i]',
   'input[name*="cvc" i]',
   'input[name*="card" i]',
   'input[name*="otp" i]',
   'input[name*="ssn" i]',
+  'input[name*="email" i]',
   '[data-mask="true"]',
   "[data-sensitive]",
   ".private-data",

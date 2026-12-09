@@ -263,6 +263,20 @@ export const IndicatorCanBeShown: Story = {
   },
 };
 
+export const MaskModeCanBeOpened: Story = {
+  args: {
+    step: makeInteractionStep({ mediaAssets: [makeMediaAsset({ mimeType: "image/webp" })] }),
+    onUpdate: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Mask screenshot" }));
+    await expect(canvasElement.querySelector("[data-slot='mask-editor']")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Apply" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  },
+};
+
 export const HiddenIndicatorRendersNoCircle: Story = {
   args: {
     step: indicatorStep({ viewportWidth: 2000, viewportHeight: 1000 }),
