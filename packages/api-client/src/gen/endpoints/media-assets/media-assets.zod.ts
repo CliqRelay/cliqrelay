@@ -8,6 +8,8 @@
 import * as zod from "zod";
 
 import {
+  ApplyRedactionsRequest,
+  ApplyRedactionsResponse,
   CreateMediaAssetRequest,
   CreateMediaAssetResponse,
   CreateMediaAssetsRequest,
@@ -76,3 +78,15 @@ export const UpdateMediaAssetParams = zod.object({
 export const UpdateMediaAssetBody = UpdateMediaAssetRequest;
 
 export const UpdateMediaAssetResponseSchema = UpdateMediaAssetResponse;
+
+/**
+ * Destructively bakes the supplied mask boxes into the stored image
+ * @summary Apply redactions to a media asset
+ */
+export const ApplyMediaAssetRedactionsParams = zod.object({
+  id: zod.string(),
+});
+
+export const ApplyMediaAssetRedactionsBody = ApplyRedactionsRequest;
+
+export const ApplyMediaAssetRedactionsResponse = ApplyRedactionsResponse;

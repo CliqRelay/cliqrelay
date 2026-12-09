@@ -7,10 +7,20 @@ import { CheckCircle2 } from "lucide-react";
 import { LocalSyncSection, type LocalSyncSectionProps } from "./LocalSyncSection";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   defaultExtensionSettings,
   type ExtensionSettings,
   extensionSettingsSchema,
+  type MaskMode,
 } from "@/models";
 
 type SettingsViewProps = {
@@ -63,9 +73,49 @@ export function SettingsView({ settings, onUpdate, localSync }: SettingsViewProp
     <div className="flex flex-col gap-4">
       <Card size="sm" className="overflow-hidden border-border/60 shadow-sm">
         <CardContent className="flex flex-col gap-0 p-0">
-          <p className="px-4 py-3 text-[11px] text-muted-foreground">
-            There are no settings to configure yet.
-          </p>
+          <form.Field name="masking">
+            {(field) => (
+              <div className="flex flex-col gap-3 px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="masking-enabled" className="text-xs font-medium">
+                      Mask sensitive fields
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Hide passwords, card numbers and marked elements in captured screenshots.
+                    </p>
+                  </div>
+                  <Switch
+                    id="masking-enabled"
+                    checked={field.state.value.enabled}
+                    onCheckedChange={(checked) =>
+                      field.handleChange({ ...field.state.value, enabled: checked })
+                    }
+                  />
+                </div>
+
+                {field.state.value.enabled && (
+                  <div className="flex items-center justify-between gap-3">
+                    <Label className="text-xs font-medium">Mask style</Label>
+                    <Select
+                      value={field.state.value.mode}
+                      onValueChange={(mode) =>
+                        field.handleChange({ ...field.state.value, mode: mode as MaskMode })
+                      }
+                    >
+                      <SelectTrigger className="h-7 w-28 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="blur">Blur</SelectItem>
+                        <SelectItem value="solid">Solid fill</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            )}
+          </form.Field>
         </CardContent>
 
         {isDirty && (

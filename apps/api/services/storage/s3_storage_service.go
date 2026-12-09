@@ -42,6 +42,20 @@ func (s *S3StorageService) PutObject(ctx context.Context, bucket string, key str
 	return err
 }
 
+func (s *S3StorageService) PutObjectWithCacheControl(ctx context.Context, bucket string, key string, body io.Reader, contentType string, cacheControl string) error {
+	input := &s3.PutObjectInput{
+		Bucket:      &bucket,
+		Key:         &key,
+		Body:        body,
+		ContentType: &contentType,
+	}
+	if cacheControl != "" {
+		input.CacheControl = &cacheControl
+	}
+	_, err := s.client.PutObject(ctx, input)
+	return err
+}
+
 func (s *S3StorageService) DeleteObject(ctx context.Context, bucket string, key string) error {
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: &bucket,

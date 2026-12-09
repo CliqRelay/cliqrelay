@@ -35,7 +35,8 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("There are no settings to configure yet.")).toBeVisible();
+    await expect(canvas.getByText("Mask sensitive fields")).toBeVisible();
+    await expect(canvas.getByRole("switch")).toBeVisible();
     await expect(canvas.getByText("Local sync")).toBeVisible();
     await expect(canvas.getByText("Synced")).toBeVisible();
   },

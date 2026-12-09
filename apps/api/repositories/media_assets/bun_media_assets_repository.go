@@ -3,6 +3,7 @@ package media_assets
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -42,6 +43,22 @@ func (r *BunMediaAssetsRepository) LockStepForUpdate(ctx context.Context, stepID
 		return constants.ErrStepNotFound
 	}
 	return err
+}
+
+func (r *BunMediaAssetsRepository) LockByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.MediaAsset, error) {
+	mediaAsset := &models.MediaAsset{}
+	err := r.db.NewSelect().
+		Model(mediaAsset).
+		Where("id = ?", id).
+		For("UPDATE").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, constants.ErrMediaAssetNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return mediaAsset, nil
 }
 
 func (r *BunMediaAssetsRepository) Create(ctx context.Context, dto *types.CreateMediaAssetDTO) (*models.MediaAsset, error) {
@@ -158,6 +175,14 @@ func (r *BunMediaAssetsRepository) Update(ctx context.Context, dto *types.Update
 	}
 	if dto.ByteSize != nil {
 		set("byte_size", *dto.ByteSize)
+	}
+	if dto.Redactions != nil {
+		payload, err := json.Marshal(dto.Redactions)
+		if err != nil {
+			return nil, err
+		}
+		hasChanges = true
+		query.Set("redactions = ?::jsonb", string(payload))
 	}
 
 	if !hasChanges {

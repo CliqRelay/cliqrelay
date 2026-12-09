@@ -7,17 +7,22 @@ import {
   ImageIcon,
   ImageUpIcon,
   Loader2Icon,
+  ScanEyeIcon,
+  ShieldCheckIcon,
   UploadIcon,
 } from "lucide-react";
 
 import type { Step } from "@repo/api-client";
+import { type RedactionBox, redactionBoxesSchema } from "@repo/data-commons";
 import { ExtensionSlot, extensionRegistry } from "@repo/extensions-sdk";
 
+import { MaskEditor } from "./mask-editor";
 import { StepMediaToolbar, StepMediaToolbarButton } from "./step-media-toolbar";
 import { StepOverlay } from "./step-overlay";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ExtensionSlotKeys } from "@/constants/extension-slots";
+import { useApplyRedactions } from "@/hooks/useApplyRedactions";
 import { useIndicatorDrag } from "@/hooks/useIndicatorDrag";
 import { cn } from "@/lib/utils";
 import {
@@ -63,6 +68,13 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
   const hasAspectRatio = containerAspectRatio != null;
   const hasOverlay = overlay != null;
   const supportsIndicator = step.type !== "canvas";
+
+  const [maskMode, setMaskMode] = useState<boolean>(false);
+  const [maskBoxes, setMaskBoxes] = useState<RedactionBox[]>([]);
+  const [maskError, setMaskError] = useState<string | null>(null);
+  const { applyRedactions, isApplying } = useApplyRedactions(step.guideId);
+  const canMask = media != null && media.mimeType === "image/webp" && onUpdate != null;
+  const isRedacted = media?.redactions != null;
 
   const canDragIndicator = supportsIndicator && onUpdate != null && indicatorViewport != null;
 
@@ -123,12 +135,46 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
     });
   };
 
+  const handleToggleMask = () => {
+    setMaskMode((current) => !current);
+    setMaskBoxes([]);
+    setMaskError(null);
+  };
+
+  const handleAddMask = (box: RedactionBox) => {
+    const next = [...maskBoxes, box];
+    const result = redactionBoxesSchema.safeParse(next);
+    if (!result.success) {
+      setMaskError(result.error.issues[0]?.message ?? "Invalid mask");
+      return;
+    }
+    setMaskError(null);
+    setMaskBoxes(next);
+  };
+
+  const handleRemoveMask = (index: number) => {
+    setMaskBoxes((boxes) => boxes.filter((_, current) => current !== index));
+    setMaskError(null);
+  };
+
+  const handleApplyMasks = async () => {
+    if (!media) return;
+    try {
+      await applyRedactions(media.id, { boxes: maskBoxes, mode: "blur" });
+      setMaskMode(false);
+      setMaskBoxes([]);
+      setMaskError(null);
+    } catch {
+      setMaskError("Could not apply the masks. Try again.");
+    }
+  };
+
   const slotName = ExtensionSlotKeys.STEP_MEDIA_TOOLBAR;
   const hasSlot = extensionRegistry.getSlot(slotName) != null;
 
   const mediaToolbar =
-    onReplaceMedia || hasSlot || canToggleIndicator ? (
-      <StepMediaToolbar visible={isReplacing}>
+    onReplaceMedia || hasSlot || canToggleIndicator || canMask ? (
+      <StepMediaToolbar visible={isReplacing || maskMode}>
         {onReplaceMedia && (
           <StepMediaToolbarButton
             label={isReplacing ? "Uploading…" : "Replace screenshot"}
@@ -145,8 +191,36 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
             icon={hasIndicator ? <CircleOffIcon /> : <CircleDotIcon />}
           />
         )}
+        {canMask && (
+          <StepMediaToolbarButton
+            label={maskMode ? "Cancel masking" : "Mask screenshot"}
+            disabled={isApplying}
+            onClick={handleToggleMask}
+            icon={<ScanEyeIcon />}
+          />
+        )}
         <ExtensionSlot name={slotName} props={{ step }} />
       </StepMediaToolbar>
+    ) : null;
+
+  const maskOverlay = maskMode ? (
+    <MaskEditor
+      boxes={maskBoxes}
+      error={maskError}
+      isApplying={isApplying}
+      onAdd={handleAddMask}
+      onRemove={handleRemoveMask}
+      onApply={handleApplyMasks}
+      onCancel={handleToggleMask}
+    />
+  ) : null;
+
+  const redactedBadge =
+    isRedacted && !maskMode ? (
+      <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[10px] font-medium text-muted-foreground shadow-sm">
+        <ShieldCheckIcon className="h-3 w-3" />
+        Redacted
+      </div>
     ) : null;
 
   if (media) {
@@ -203,7 +277,7 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                     setError(true);
                   }}
                 />
-                {hasOverlay && indicatorPosition && showOverlay && (
+                {hasOverlay && indicatorPosition && showOverlay && !maskMode && (
                   <StepOverlay
                     left={`${renderedIndicatorPosition.x * 100}%`}
                     top={`${renderedIndicatorPosition.y * 100}%`}
@@ -218,6 +292,8 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                 )}
               </>
             )}
+            {maskOverlay}
+            {redactedBadge}
             {error && (
               <div className="flex aspect-video items-center justify-center gap-2">
                 <ImageIcon className="h-4 w-4 text-muted-foreground/40" />
@@ -272,6 +348,8 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
               />
             </>
           )}
+          {maskOverlay}
+          {redactedBadge}
           {error && (
             <div className="flex items-center justify-center gap-2 py-6">
               <ImageIcon className="h-4 w-4 text-muted-foreground/40" />

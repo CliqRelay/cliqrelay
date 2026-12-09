@@ -958,6 +958,47 @@
         }
       }
     },
+    "/api/v1/media-assets/{id}/redactions/apply": {
+      "post": {
+        "tags": [
+          "Media Assets"
+        ],
+        "summary": "Apply redactions to a media asset",
+        "description": "Destructively bakes the supplied mask boxes into the stored image",
+        "operationId": "applyMediaAssetRedactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRedactionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyRedactionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{org_id}/members/me": {
       "get": {
         "tags": [
@@ -1386,6 +1427,64 @@
   },
   "components": {
     "schemas": {
+      "AppliedRedactions": {
+        "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "applied_by": {
+            "type": "string"
+          },
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionBox"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApplyRedactionsRequest": {
+        "properties": {
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionBox"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "boxes"
+        ],
+        "type": "object"
+      },
+      "ApplyRedactionsResponse": {
+        "properties": {
+          "media_asset": {
+            "$ref": "#/components/schemas/MediaAsset"
+          }
+        },
+        "required": [
+          "media_asset"
+        ],
+        "type": "object"
+      },
       "ArchiveGuideResponse": {
         "properties": {
           "guide": {
@@ -2267,6 +2366,16 @@
               "string"
             ]
           },
+          "redactions": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AppliedRedactions"
+              }
+            ]
+          },
           "step_id": {
             "$ref": "#/components/schemas/UUID"
           },
@@ -2453,6 +2562,27 @@
         "required": [
           "guide"
         ],
+        "type": "object"
+      },
+      "RedactionBox": {
+        "properties": {
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "ReorderStepsRequest": {

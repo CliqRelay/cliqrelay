@@ -9,6 +9,8 @@ import { HttpResponse, http } from "msw";
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from "msw";
 
 import type {
+  ApplyRedactionsRequest,
+  ApplyRedactionsResponse,
   CreateMediaAssetRequest,
   CreateMediaAssetResponse,
   CreateMediaAssetsRequest,
@@ -21,6 +23,7 @@ import type {
 } from "../../models";
 
 import {
+  getApplyMediaAssetRedactionsResponseMock,
   getCreateMediaAssetResponseMock,
   getCreateMediaAssetsBatchResponseMock,
   getDeleteMediaAssetResponseMock,
@@ -36,6 +39,7 @@ export {
   getGetMediaAssetByIdResponseMock,
   getDeleteMediaAssetResponseMock,
   getUpdateMediaAssetResponseMock,
+  getApplyMediaAssetRedactionsResponseMock,
 } from "./media-assets.faker";
 
 export const getGetAllMediaAssetsByStepIdMockHandler = (
@@ -181,6 +185,30 @@ export const getUpdateMediaAssetMockHandler = (
     options,
   );
 };
+
+export const getApplyMediaAssetRedactionsMockHandler = (
+  overrideResponse?:
+    | ApplyRedactionsResponse
+    | ((
+        info: Parameters<HttpResponseResolver<{ id: string }, ApplyRedactionsRequest>>[0],
+      ) => Promise<ApplyRedactionsResponse> | ApplyRedactionsResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ id: string }, ApplyRedactionsRequest>(
+    "*/api/v1/media-assets/:id/redactions/apply",
+    async (info: Parameters<HttpResponseResolver<{ id: string }, ApplyRedactionsRequest>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApplyMediaAssetRedactionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getMediaAssetsMock = () => [
   getGetAllMediaAssetsByStepIdMockHandler(),
   getCreateMediaAssetMockHandler(),
@@ -188,4 +216,5 @@ export const getMediaAssetsMock = () => [
   getGetMediaAssetByIdMockHandler(),
   getDeleteMediaAssetMockHandler(),
   getUpdateMediaAssetMockHandler(),
+  getApplyMediaAssetRedactionsMockHandler(),
 ];
