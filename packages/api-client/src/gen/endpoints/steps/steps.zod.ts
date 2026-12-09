@@ -10,6 +10,8 @@ import * as zod from "zod";
 import {
   CreateStepRequest,
   CreateStepResponse,
+  CreateStepsRequest,
+  CreateStepsResponse,
   DeleteStepResponse,
   DuplicateStepRequest,
   DuplicateStepResponse,
@@ -40,6 +42,14 @@ export const GetAllStepsByGuideIdResponse = GetAllStepsResponse;
 export const CreateStepBody = CreateStepRequest;
 
 export const CreateStepResponseSchema = CreateStepResponse;
+
+/**
+ * Creates multiple steps within one guide in a single request
+ * @summary Create steps in a batch
+ */
+export const CreateStepsBatchBody = CreateStepsRequest;
+
+export const CreateStepsBatchResponse = CreateStepsResponse;
 
 /**
  * Reorders steps within a guide

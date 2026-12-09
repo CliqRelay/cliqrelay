@@ -154,6 +154,28 @@ export const CreateMediaAssetResponse = zod.object({
 export type CreateMediaAssetResponse = zod.input<typeof CreateMediaAssetResponse>;
 export type CreateMediaAssetResponseOutput = zod.output<typeof CreateMediaAssetResponse>;
 
+export const CreateMediaAssetResult = zod.object({
+  error: zod.string().nullish(),
+  mediaAsset: zod.union([zod.null(), MediaAsset]).optional(),
+});
+
+export type CreateMediaAssetResult = zod.input<typeof CreateMediaAssetResult>;
+export type CreateMediaAssetResultOutput = zod.output<typeof CreateMediaAssetResult>;
+
+export const CreateMediaAssetsRequest = zod.object({
+  mediaAssets: zod.array(CreateMediaAssetRequest).nullable(),
+});
+
+export type CreateMediaAssetsRequest = zod.input<typeof CreateMediaAssetsRequest>;
+export type CreateMediaAssetsRequestOutput = zod.output<typeof CreateMediaAssetsRequest>;
+
+export const CreateMediaAssetsResponse = zod.object({
+  results: zod.array(CreateMediaAssetResult),
+});
+
+export type CreateMediaAssetsResponse = zod.input<typeof CreateMediaAssetsResponse>;
+export type CreateMediaAssetsResponseOutput = zod.output<typeof CreateMediaAssetsResponse>;
+
 export const StepAction = zod
   .enum(["click", "input", "navigation", "keypress"])
   .describe("The browser interaction type captured for the step");
@@ -229,6 +251,21 @@ export const CreateStepResponse = zod.object({
 
 export type CreateStepResponse = zod.input<typeof CreateStepResponse>;
 export type CreateStepResponseOutput = zod.output<typeof CreateStepResponse>;
+
+export const CreateStepsRequest = zod.object({
+  guideId: Uuid,
+  steps: zod.array(CreateStepRequest).nullable(),
+});
+
+export type CreateStepsRequest = zod.input<typeof CreateStepsRequest>;
+export type CreateStepsRequestOutput = zod.output<typeof CreateStepsRequest>;
+
+export const CreateStepsResponse = zod.object({
+  steps: zod.array(Step),
+});
+
+export type CreateStepsResponse = zod.input<typeof CreateStepsResponse>;
+export type CreateStepsResponseOutput = zod.output<typeof CreateStepsResponse>;
 
 export const DeleteGuideResponse = zod.object({
   guide: Guide,
@@ -446,6 +483,30 @@ export type PermanentlyDeleteGuideResponse = zod.input<typeof PermanentlyDeleteG
 export type PermanentlyDeleteGuideResponseOutput = zod.output<
   typeof PermanentlyDeleteGuideResponse
 >;
+
+export const PresignUploadBatchItem = zod.object({
+  presignedUrl: zod.string(),
+  stepId: zod.string(),
+  storagePath: zod.string(),
+});
+
+export type PresignUploadBatchItem = zod.input<typeof PresignUploadBatchItem>;
+export type PresignUploadBatchItemOutput = zod.output<typeof PresignUploadBatchItem>;
+
+export const PresignUploadBatchRequest = zod.object({
+  guideId: zod.string(),
+  stepIds: zod.array(zod.string()).nullable(),
+});
+
+export type PresignUploadBatchRequest = zod.input<typeof PresignUploadBatchRequest>;
+export type PresignUploadBatchRequestOutput = zod.output<typeof PresignUploadBatchRequest>;
+
+export const PresignUploadBatchResponse = zod.object({
+  uploads: zod.array(PresignUploadBatchItem),
+});
+
+export type PresignUploadBatchResponse = zod.input<typeof PresignUploadBatchResponse>;
+export type PresignUploadBatchResponseOutput = zod.output<typeof PresignUploadBatchResponse>;
 
 export const PresignUploadRequest = zod.object({
   guideId: zod.string(),

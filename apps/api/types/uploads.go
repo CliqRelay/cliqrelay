@@ -19,6 +19,25 @@ type PresignUploadResponse struct {
 	StoragePath  string `json:"storage_path"  required:"true"`
 }
 
+type PresignUploadBatchRequest struct {
+	GuideID string   `json:"guide_id" validate:"required,uuid" required:"true"`
+	StepIDs []string `json:"step_ids" validate:"required,min=1,max=100,dive,uuid" required:"true"`
+}
+
+func (r *PresignUploadBatchRequest) Validate() error {
+	return validator.Validate.Struct(r)
+}
+
+type PresignUploadBatchItem struct {
+	StepID       string `json:"step_id" required:"true"`
+	PresignedURL string `json:"presigned_url" required:"true"`
+	StoragePath  string `json:"storage_path" required:"true"`
+}
+
+type PresignUploadBatchResponse struct {
+	Uploads []*PresignUploadBatchItem `json:"uploads" required:"true" nullable:"false"`
+}
+
 type PresignedURLResult struct {
 	URL         string
 	StoragePath string

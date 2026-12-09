@@ -16,6 +16,7 @@ import (
 
 func StepsRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) []authulamodels.Route {
 	createHandler := steps.NewCreateStepHandler(stepsUseCase)
+	createBatchHandler := steps.NewCreateStepsHandler(stepsUseCase)
 	getAllHandler := steps.NewGetAllStepsHandler(stepsUseCase)
 	getByIDHandler := steps.NewGetStepByIDHandler(stepsUseCase)
 	updateHandler := steps.NewUpdateStepHandler(stepsUseCase)
@@ -41,6 +42,12 @@ func StepsRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) [
 			Path:       fmt.Sprintf("%s/steps", base),
 			Middleware: authMiddleware,
 			Handler:    createHandler.Handle(),
+		},
+		{
+			Method:     "POST",
+			Path:       fmt.Sprintf("%s/steps/batch", base),
+			Middleware: authMiddleware,
+			Handler:    createBatchHandler.Handle(),
 		},
 		{
 			Method:     "GET",
@@ -91,6 +98,17 @@ func RegisterStepsOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
 		openapi.WithTags("Steps"),
 		openapi.WithRequest(&types.CreateStepRequest{}),
 		openapi.WithResponseStatus(http.StatusCreated, &types.CreateStepResponse{}),
+	)
+
+	_ = svc.AddOperation(
+		http.MethodPost,
+		fmt.Sprintf("%s/steps/batch", basePath),
+		openapi.WithOperationID("createStepsBatch"),
+		openapi.WithSummary("Create steps in a batch"),
+		openapi.WithDescription("Creates multiple steps within one guide in a single request"),
+		openapi.WithTags("Steps"),
+		openapi.WithRequest(&types.CreateStepsRequest{}),
+		openapi.WithResponseStatus(http.StatusCreated, &types.CreateStepsResponse{}),
 	)
 
 	_ = svc.AddOperation(

@@ -7,13 +7,30 @@
  */
 import { faker } from "@faker-js/faker";
 
-import type { PresignUploadResponse, ReplaceUploadResponse } from "../../models";
+import type {
+  PresignUploadBatchResponse,
+  PresignUploadResponse,
+  ReplaceUploadResponse,
+} from "../../models";
 
 export const getPresignUploadResponseMock = (
   overrideResponse: Partial<Extract<PresignUploadResponse, object>> = {},
 ): PresignUploadResponse => ({
   presignedUrl: faker.string.alpha({ length: { min: 10, max: 20 } }),
   storagePath: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ...overrideResponse,
+});
+
+export const getPresignUploadBatchResponseMock = (
+  overrideResponse: Partial<Extract<PresignUploadBatchResponse, object>> = {},
+): PresignUploadBatchResponse => ({
+  uploads: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      presignedUrl: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      stepId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      storagePath: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
   ...overrideResponse,
 });
 

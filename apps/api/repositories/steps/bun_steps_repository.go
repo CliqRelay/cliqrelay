@@ -184,6 +184,71 @@ func (r *BunStepsRepository) Create(ctx context.Context, dto *types.CreateStepDT
 	return step, nil
 }
 
+func (r *BunStepsRepository) CreateBatch(ctx context.Context, dtos []*types.CreateStepDTO) ([]*models.Step, error) {
+	steps := make([]*models.Step, 0, len(dtos))
+	if len(dtos) == 0 {
+		return steps, nil
+	}
+
+	guideID := dtos[0].GuideID
+	for _, dto := range dtos {
+		if dto.GuideID != guideID {
+			return nil, fmt.Errorf("all steps in a batch must belong to the same guide")
+		}
+	}
+
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var lastSort string
+		err := tx.NewSelect().
+			Model((*models.Step)(nil)).
+			Column("sort_order").
+			Where("guide_id = ?", guideID).
+			Order("sort_order DESC").
+			Limit(1).
+			For("UPDATE").
+			Scan(ctx, &lastSort)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("get last sort_order: %w", err)
+		}
+
+		for _, dto := range dtos {
+			key, err := fracdex.KeyBetween(lastSort, "")
+			if err != nil {
+				return fmt.Errorf("generate key after %q: %w", lastSort, err)
+			}
+			lastSort = key
+
+			step := &models.Step{
+				ID:            uuid.New(),
+				GuideID:       dto.GuideID,
+				Type:          dto.Type,
+				Action:        dto.Action,
+				ActionText:    dto.ActionText,
+				URL:           dto.URL,
+				Notes:         dto.Notes,
+				TargetElement: dto.TargetElement,
+				CanvasContent: dto.CanvasContent,
+				ClientStepID:  dto.ClientStepID,
+				SortOrder:     key,
+			}
+
+			if _, err := tx.NewInsert().Model(step).Returning("*").Exec(ctx); err != nil {
+				return err
+			}
+			steps = append(steps, step)
+		}
+		return nil
+	})
+	if err != nil {
+		if isClientStepIDConflict(err) {
+			return nil, constants.ErrDuplicateClientID
+		}
+		return nil, err
+	}
+
+	return steps, nil
+}
+
 func isClientStepIDConflict(err error) bool {
 	var pqErr *pq.Error
 	return errors.As(err, &pqErr) &&

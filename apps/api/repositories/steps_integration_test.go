@@ -219,6 +219,60 @@ func TestBunStepsRepository_Create(t *testing.T) {
 	}
 }
 
+func TestBunStepsRepository_CreateBatch(t *testing.T) {
+	t.Parallel()
+
+	db := stepsDB
+	repo := stepsrepositories.NewBunStepsRepository(db)
+	ctx := context.Background()
+	guide := seedGuide(t, db, "", "Batch Test Guide")
+
+	created, err := repo.CreateBatch(ctx, []*types.CreateStepDTO{
+		{GuideID: guide.ID, Action: new(models.StepActionClick)},
+		{GuideID: guide.ID, Action: new(models.StepActionInput)},
+		{GuideID: guide.ID, Action: new(models.StepActionNavigation)},
+	})
+	require.NoError(t, err)
+	require.Len(t, created, 3)
+
+	assert.Less(t, created[0].SortOrder, created[1].SortOrder)
+	assert.Less(t, created[1].SortOrder, created[2].SortOrder)
+
+	steps, err := repo.GetByGuideID(ctx, guide.ID.String())
+	require.NoError(t, err)
+	require.Len(t, steps, 3)
+	assert.Equal(t, created[0].ID, steps[0].ID)
+	assert.Equal(t, created[1].ID, steps[1].ID)
+	assert.Equal(t, created[2].ID, steps[2].ID)
+}
+
+func TestBunStepsRepository_CreateBatch_DuplicateClientIDRollsBack(t *testing.T) {
+	t.Parallel()
+
+	db := stepsDB
+	repo := stepsrepositories.NewBunStepsRepository(db)
+	ctx := context.Background()
+	guide := seedGuide(t, db, "", "Batch Duplicate Test Guide")
+	clientStepID := uuid.New().String()
+
+	_, err := repo.Create(ctx, &types.CreateStepDTO{
+		GuideID:      guide.ID,
+		Action:       new(models.StepActionClick),
+		ClientStepID: &clientStepID,
+	})
+	require.NoError(t, err)
+
+	_, err = repo.CreateBatch(ctx, []*types.CreateStepDTO{
+		{GuideID: guide.ID, Action: new(models.StepActionInput)},
+		{GuideID: guide.ID, Action: new(models.StepActionNavigation), ClientStepID: &clientStepID},
+	})
+	assert.ErrorIs(t, err, constants.ErrDuplicateClientID)
+
+	steps, err := repo.GetByGuideID(ctx, guide.ID.String())
+	require.NoError(t, err)
+	assert.Len(t, steps, 1)
+}
+
 func TestBunStepsRepository_Create_Duplicate(t *testing.T) {
 	t.Parallel()
 

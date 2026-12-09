@@ -45,6 +45,23 @@ func (uc *StepsUseCase) Create(ctx context.Context, actor *authulamodels.Actor, 
 	return uc.stepsService.Create(ctx, req)
 }
 
+func (uc *StepsUseCase) CreateBatch(ctx context.Context, actor *authulamodels.Actor, req *types.CreateStepsRequest) ([]*models.Step, error) {
+	guide, err := uc.guidesService.GetByIDUnfiltered(ctx, req.GuideID.String())
+	if err != nil {
+		return nil, err
+	}
+
+	if err := uc.authzService.CanEditGuide(ctx, actor, guide.TeamID.String(), guide); err != nil {
+		return nil, err
+	}
+
+	if guide.DeletedAt != nil {
+		return nil, constants.ErrGuideDeleted
+	}
+
+	return uc.stepsService.CreateBatch(ctx, req)
+}
+
 func (uc *StepsUseCase) ListByGuide(ctx context.Context, actor *authulamodels.Actor, params *types.ListStepsParams) (*types.StepsPage, error) {
 	guide, err := uc.guidesService.GetByID(ctx, params.GuideID)
 	if err != nil {

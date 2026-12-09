@@ -45,6 +45,31 @@ type CreateMediaAssetResponse struct {
 	MediaAsset *models.MediaAsset `json:"media_asset" required:"true" nullable:"false"`
 }
 
+type CreateMediaAssetsRequest struct {
+	MediaAssets []CreateMediaAssetRequest `json:"media_assets" validate:"required,min=1,max=100" required:"true"`
+}
+
+func (r *CreateMediaAssetsRequest) Validate() error {
+	if err := validator.Validate.Struct(r); err != nil {
+		return err
+	}
+	for index := range r.MediaAssets {
+		if err := r.MediaAssets[index].Validate(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type CreateMediaAssetResult struct {
+	MediaAsset *models.MediaAsset `json:"media_asset" nullable:"true"`
+	Error      *string            `json:"error" nullable:"true"`
+}
+
+type CreateMediaAssetsResponse struct {
+	Results []*CreateMediaAssetResult `json:"results" required:"true" nullable:"false"`
+}
+
 type GetAllMediaAssetsQuery struct {
 	StepID string `query:"step_id" validate:"required,uuid"`
 }

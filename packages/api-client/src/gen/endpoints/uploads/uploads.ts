@@ -14,6 +14,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  PresignUploadBatchRequest,
+  PresignUploadBatchResponse,
   PresignUploadRequest,
   PresignUploadResponse,
   ReplaceUploadRequest,
@@ -135,6 +137,94 @@ export const usePresignUpload = <TError = unknown, TContext = unknown>(
   TContext
 > => {
   return useMutation(getPresignUploadMutationOptions(options), queryClient);
+};
+export const getPresignUploadBatchUrl = () => {
+  return `${import.meta.env.VITE_API_URL}/api/v1/uploads/presign/batch`;
+};
+
+/**
+ * Generates presigned S3 URLs for uploading screenshots to multiple steps
+ * @summary Presign upload URLs in a batch
+ */
+export const presignUploadBatch = async (
+  presignUploadBatchRequest?: PresignUploadBatchRequest,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<PresignUploadBatchResponse> => {
+  return customFetch<PresignUploadBatchResponse>(getPresignUploadBatchUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(presignUploadBatchRequest),
+  });
+};
+
+export const getPresignUploadBatchMutationKey = () => ["presignUploadBatch"] as const;
+
+export const getPresignUploadBatchMutationOptions = <
+  TError = unknown,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof presignUploadBatch>>,
+    TError,
+    PresignUploadBatchMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof presignUploadBatch>>,
+  TError,
+  PresignUploadBatchMutationVariables,
+  TContext
+> => {
+  const mutationKey = getPresignUploadBatchMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof presignUploadBatch>>,
+    PresignUploadBatchMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return presignUploadBatch(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PresignUploadBatchMutationResult = NonNullable<
+  Awaited<ReturnType<typeof presignUploadBatch>>
+>;
+export type PresignUploadBatchMutationBody = PresignUploadBatchRequest | undefined;
+export type PresignUploadBatchMutationError = unknown;
+export type PresignUploadBatchMutationVariables = { data?: PresignUploadBatchRequest };
+
+/**
+ * Generates presigned S3 URLs for uploading screenshots to multiple steps
+ * @summary Presign upload URLs in a batch
+ */
+export const usePresignUploadBatch = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof presignUploadBatch>>,
+      TError,
+      PresignUploadBatchMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof presignUploadBatch>>,
+  TError,
+  PresignUploadBatchMutationVariables,
+  TContext
+> => {
+  return useMutation(getPresignUploadBatchMutationOptions(options), queryClient);
 };
 export const getReplaceUploadUrl = () => {
   return `${import.meta.env.VITE_API_URL}/api/v1/uploads/replace`;

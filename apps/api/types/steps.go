@@ -2,6 +2,7 @@ package types
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -74,6 +75,34 @@ type CreateStepDTO struct {
 
 type CreateStepResponse struct {
 	Step *models.Step `json:"step" required:"true" nullable:"false"`
+}
+
+type CreateStepsRequest struct {
+	GuideID uuid.UUID           `json:"guide_id" validate:"required,uuid" required:"true"`
+	Steps   []CreateStepRequest `json:"steps" validate:"required,min=1,max=100" required:"true"`
+}
+
+func (r *CreateStepsRequest) Validate() error {
+	if err := validator.Validate.Struct(r); err != nil {
+		return err
+	}
+	for index := range r.Steps {
+		step := &r.Steps[index]
+		if step.GuideID != r.GuideID {
+			return errors.New("all steps must belong to the same guide")
+		}
+		if step.InsertBeforeStepID != nil || step.InsertAfterStepID != nil {
+			return errors.New("insert anchors are not supported for batch step creation")
+		}
+		if err := step.Validate(); err != nil {
+			return fmt.Errorf("step %d: %w", index+1, err)
+		}
+	}
+	return nil
+}
+
+type CreateStepsResponse struct {
+	Steps []*models.Step `json:"steps" required:"true" nullable:"false"`
 }
 
 type StepsByGuideIDQuery struct {

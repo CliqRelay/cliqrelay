@@ -78,6 +78,59 @@ func (uc *UploadsUseCase) PresignUpload(ctx context.Context, actor *authulamodel
 	}, nil
 }
 
+func (uc *UploadsUseCase) PresignUploadBatch(ctx context.Context, actor *authulamodels.Actor, req *types.PresignUploadBatchRequest) (*types.PresignUploadBatchResponse, error) {
+	if strings.TrimSpace(req.GuideID) == "" {
+		return nil, constants.ErrInvalidGuideID
+	}
+
+	guide, err := uc.guidesService.GetByID(ctx, req.GuideID)
+	if err != nil {
+		return nil, err
+	}
+	if guide == nil {
+		return nil, constants.ErrGuideNotFound
+	}
+
+	teamID := guide.TeamID.String()
+	if err := uc.authzService.CanEditGuide(ctx, actor, teamID, guide); err != nil {
+		return nil, err
+	}
+
+	uploads := make([]*types.PresignUploadBatchItem, 0, len(req.StepIDs))
+	for _, stepID := range req.StepIDs {
+		if strings.TrimSpace(stepID) == "" {
+			return nil, constants.ErrInvalidStepID
+		}
+
+		step, err := uc.stepsService.GetByID(ctx, stepID)
+		if err != nil {
+			return nil, err
+		}
+		if step == nil {
+			return nil, constants.ErrStepNotFound
+		}
+		if step.GuideID.String() != req.GuideID {
+			return nil, constants.ErrStepNotInGuide
+		}
+		if !step.SupportsMedia() {
+			return nil, constants.ErrStepMediaNotSupported
+		}
+
+		result, err := uc.uploadsService.GeneratePresignedPutURL(ctx, req.GuideID, stepID)
+		if err != nil {
+			return nil, err
+		}
+
+		uploads = append(uploads, &types.PresignUploadBatchItem{
+			StepID:       stepID,
+			PresignedURL: result.URL,
+			StoragePath:  result.StoragePath,
+		})
+	}
+
+	return &types.PresignUploadBatchResponse{Uploads: uploads}, nil
+}
+
 func (uc *UploadsUseCase) ReplaceUpload(ctx context.Context, actor *authulamodels.Actor, req *types.ReplaceUploadRequest) (*types.ReplaceUploadResponse, error) {
 	if strings.TrimSpace(req.StepID) == "" {
 		return nil, constants.ErrInvalidStepID

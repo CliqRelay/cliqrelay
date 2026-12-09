@@ -1273,3 +1273,48 @@ func TestStepsService_Update_MediaOnCanvasTypeChange(t *testing.T) {
 		})
 	}
 }
+
+func TestStepsService_CreateBatch(t *testing.T) {
+	t.Parallel()
+
+	guideID := uuid.New()
+	mockStepsRepo := new(tests.MockStepsRepository)
+	mockGuidesRepo := new(tests.MockGuidesRepository)
+	mockPresignClient := new(tests.MockPresignService)
+
+	mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
+		Return(&models.Guide{ID: guideID, CreatorID: new("test-user"), Title: "Test Guide", Status: models.StatusDraft}, nil).
+		Once()
+	mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).
+		Return(nil, nil).
+		Twice()
+	mockStepsRepo.On("CreateBatch", mock.Anything, mock.MatchedBy(func(dtos []*types.CreateStepDTO) bool {
+		return len(dtos) == 2 && dtos[0].ClientStepID != nil && dtos[1].ClientStepID != nil
+	})).
+		Return([]*models.Step{
+			{ID: uuid.New(), GuideID: guideID, SortOrder: "a0"},
+			{ID: uuid.New(), GuideID: guideID, SortOrder: "a1"},
+		}, nil).
+		Once()
+	tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
+
+	svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), (*interfaces.StepHooks)(nil))
+
+	req := &types.CreateStepsRequest{
+		GuideID: guideID,
+		Steps: []types.CreateStepRequest{
+			{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+		},
+	}
+
+	created, err := svc.CreateBatch(context.Background(), req)
+
+	require.NoError(t, err)
+	require.Len(t, created, 2)
+	assert.Equal(t, "a0", created[0].SortOrder)
+	assert.Equal(t, "a1", created[1].SortOrder)
+
+	mockStepsRepo.AssertExpectations(t)
+	mockGuidesRepo.AssertExpectations(t)
+}

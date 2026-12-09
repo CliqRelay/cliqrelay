@@ -9,6 +9,7 @@ import (
 
 type StepsRepository interface {
 	Create(ctx context.Context, dto *types.CreateStepDTO) (*models.Step, error)
+	CreateBatch(ctx context.Context, dtos []*types.CreateStepDTO) ([]*models.Step, error)
 	GetByID(ctx context.Context, id string) (*models.Step, error)
 	GetByClientID(ctx context.Context, clientStepID string) (*models.Step, error)
 	GetByGuideID(ctx context.Context, guideID string) ([]*models.Step, error)

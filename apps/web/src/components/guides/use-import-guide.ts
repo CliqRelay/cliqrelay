@@ -56,9 +56,9 @@ export function useImportGuide() {
   };
 
   const createGuide = api.guides.useCreateGuide({ request });
-  const createStep = api.steps.useCreateStep({ request });
-  const presignUpload = api.uploads.usePresignUpload({ request });
-  const createMediaAsset = api.mediaAssets.useCreateMediaAsset({ request });
+  const createSteps = api.steps.useCreateStepsBatch({ request });
+  const presignUploads = api.uploads.usePresignUploadBatch({ request });
+  const createMediaAssets = api.mediaAssets.useCreateMediaAssetsBatch({ request });
 
   const reset = () => {
     if (!writeStartedRef.current) {
@@ -131,11 +131,10 @@ export function useImportGuide() {
         setWriteStarted(true);
         return createGuide.mutateAsync({ data }).then((response) => response.guide);
       },
-      createStep: (data) => createStep.mutateAsync({ data }).then((response) => response.step),
-      presignUpload: (data) => presignUpload.mutateAsync({ data }),
+      createSteps: (data) => createSteps.mutateAsync({ data }).then((response) => response.steps),
+      presignUploads: (data) => presignUploads.mutateAsync({ data }),
       putObject: putObjectWithXhr,
-      createMediaAsset: (data) =>
-        createMediaAsset.mutateAsync({ data }).then((response) => response.mediaAsset),
+      createMediaAssets: (data) => createMediaAssets.mutateAsync({ data }),
       processImage: processImageFileForUpload,
       readDimensions: readImageDimensions,
     });
