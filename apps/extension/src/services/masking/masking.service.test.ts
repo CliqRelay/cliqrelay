@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { collectMaskConfig, collectSensitiveElements, toMaskBox } from "./masking.service";
+import { defaultMaskCategories } from "@/models";
 
 const stubRect = (
   element: Element,
@@ -50,13 +51,36 @@ describe("masking service", () => {
       stubRect(element, { left: 0, top: 0, width: 100, height: 20 });
     }
 
-    const elements = collectSensitiveElements(document);
+    const elements = collectSensitiveElements(document, {
+      ...defaultMaskCategories,
+      email: true,
+    });
 
     expect(elements).toContain(password);
     expect(elements).toContain(card);
     expect(elements).toContain(email);
     expect(elements).toContain(marked);
     expect(elements).not.toContain(ordinary);
+  });
+
+  test("respects disabled categories", () => {
+    const password = document.createElement("input");
+    password.type = "password";
+    const email = document.createElement("input");
+    email.type = "email";
+    document.body.append(password, email);
+
+    for (const element of [password, email]) {
+      stubRect(element, { left: 0, top: 0, width: 100, height: 20 });
+    }
+
+    const elements = collectSensitiveElements(document, {
+      ...defaultMaskCategories,
+      email: false,
+    });
+
+    expect(elements).toContain(password);
+    expect(elements).not.toContain(email);
   });
 
   test("normalizes element rectangles against the viewport", () => {
@@ -91,7 +115,9 @@ describe("masking service", () => {
     document.body.append(input);
     stubRect(input, { left: 0, top: 0, width: 100, height: 20 });
 
-    expect(collectMaskConfig(document, { width: 1000, height: 500 }, "blur")).toBeUndefined();
+    expect(
+      collectMaskConfig(document, { width: 1000, height: 500 }, "blur", defaultMaskCategories),
+    ).toBeUndefined();
   });
 
   test("returns the configured mode with collected boxes", () => {
@@ -100,7 +126,12 @@ describe("masking service", () => {
     document.body.append(password);
     stubRect(password, { left: 10, top: 20, width: 100, height: 30 });
 
-    const config = collectMaskConfig(document, { width: 1000, height: 500 }, "solid");
+    const config = collectMaskConfig(
+      document,
+      { width: 1000, height: 500 },
+      "solid",
+      defaultMaskCategories,
+    );
 
     expect(config?.mode).toBe("solid");
     expect(config?.boxes).toHaveLength(1);

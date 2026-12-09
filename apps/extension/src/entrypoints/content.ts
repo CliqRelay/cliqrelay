@@ -3,7 +3,13 @@ import { browser } from "wxt/browser";
 import { BridgeMessageTypes, bridgeRequestSchema } from "@repo/data-commons";
 
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
-import type { ExtensionSettings, MaskMode, RecordingStatus } from "@/models";
+import {
+  defaultMaskCategories,
+  type ExtensionSettings,
+  type MaskCategories,
+  type MaskMode,
+  type RecordingStatus,
+} from "@/models";
 import { createCaptureService } from "@/services/capture";
 import { createHighlightOverlay } from "@/services/highlight";
 import { collectMaskConfig } from "@/services/masking";
@@ -20,6 +26,7 @@ export default defineContentScript({
     let isRecording = false;
     let maskingEnabled = false;
     let maskMode: MaskMode = "blur";
+    let maskCategories: MaskCategories = defaultMaskCategories;
 
     const captureService = createCaptureService({
       sink: browser.runtime.sendMessage,
@@ -36,6 +43,7 @@ export default defineContentScript({
               document,
               { width: window.innerWidth, height: window.innerHeight },
               maskMode,
+              maskCategories,
             )
           : undefined,
     });
@@ -64,6 +72,7 @@ export default defineContentScript({
       hasObservedSettings = true;
       maskingEnabled = settings.masking.enabled;
       maskMode = settings.masking.mode;
+      maskCategories = settings.masking.categories;
     };
     const unwatchSettings = watchSettings(applySettings);
     void getSettings().then((settings) => {

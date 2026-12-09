@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 
 import {
   emptyCounts,
@@ -39,6 +39,20 @@ export const Default: Story = {
     await expect(canvas.getByRole("switch")).toBeVisible();
     await expect(canvas.getByText("Local sync")).toBeVisible();
     await expect(canvas.getByText("Synced")).toBeVisible();
+  },
+};
+
+export const MaskingCategories: Story = {
+  args: {
+    settings: {
+      ...settings,
+      masking: { ...settings.masking, enabled: true },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Fields to mask")).toBeVisible());
+    await expect(canvas.getByRole("switch", { name: "Email addresses" })).toBeVisible();
   },
 };
 

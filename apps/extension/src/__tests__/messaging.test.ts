@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
-import type { RecordingStatus } from "@/models";
+import { defaultMaskCategories, type RecordingStatus } from "@/models";
 
 const startMock = vi.fn();
 const stopCaptureMock = vi.fn();
@@ -11,7 +11,7 @@ const unwatchMock = vi.fn();
 const unwatchSettingsMock = vi.fn();
 const getSettingsMock = vi.fn(async () => ({
   capturePreferences: { captureClicks: true, captureInput: true },
-  masking: { enabled: false, mode: "blur" as const },
+  masking: { enabled: false, mode: "blur" as const, categories: defaultMaskCategories },
 }));
 const overlayMock = {
   enable: vi.fn(),
