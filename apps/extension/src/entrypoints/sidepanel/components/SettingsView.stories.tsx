@@ -36,7 +36,9 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Mask sensitive fields")).toBeVisible();
-    await expect(canvas.getByRole("switch", { name: "Capture clicks" })).toBeVisible();
+    const captureClicks = canvas.getByRole("switch", { name: "Capture clicks" });
+    await expect(captureClicks).toBeVisible();
+    await expect(getComputedStyle(captureClicks).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     await expect(canvas.getByRole("switch", { name: "Capture input" })).toBeVisible();
     await expect(canvas.getByText("Local sync")).toBeVisible();
     await expect(canvas.getByText("Synced")).toBeVisible();
