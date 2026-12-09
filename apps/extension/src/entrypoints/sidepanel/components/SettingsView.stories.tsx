@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import {
   emptyCounts,
@@ -36,9 +36,19 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Mask sensitive fields")).toBeVisible();
-    await expect(canvas.getByRole("switch")).toBeVisible();
+    await expect(canvas.getByRole("switch", { name: "Capture clicks" })).toBeVisible();
+    await expect(canvas.getByRole("switch", { name: "Capture input" })).toBeVisible();
     await expect(canvas.getByText("Local sync")).toBeVisible();
     await expect(canvas.getByText("Synced")).toBeVisible();
+  },
+};
+
+export const AutoSavesOnToggle: Story = {
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("switch", { name: "Capture clicks" }));
+    await expect(args.onUpdate).toHaveBeenCalledWith({
+      capturePreferences: { captureClicks: false, captureInput: true },
+    });
   },
 };
 
