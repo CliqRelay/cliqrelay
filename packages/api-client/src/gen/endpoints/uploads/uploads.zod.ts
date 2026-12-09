@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  PresignUploadBatchRequest,
+  PresignUploadBatchResponse,
   PresignUploadRequest,
   PresignUploadResponse,
   ReplaceUploadRequest,
@@ -19,6 +21,14 @@ import {
 export const PresignUploadBody = PresignUploadRequest;
 
 export const PresignUploadResponseSchema = PresignUploadResponse;
+
+/**
+ * Generates presigned S3 URLs for uploading screenshots to multiple steps
+ * @summary Presign upload URLs in a batch
+ */
+export const PresignUploadBatchBody = PresignUploadBatchRequest;
+
+export const PresignUploadBatchResponseSchema = PresignUploadBatchResponse;
 
 /**
  * Replaces the step's media asset with the uploaded file and queues the old file for deletion

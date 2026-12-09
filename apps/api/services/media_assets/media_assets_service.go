@@ -102,6 +102,7 @@ func (s *MediaAssetsService) Create(ctx context.Context, req *types.CreateMediaA
 		StoragePath: req.StoragePath,
 		MimeType:    req.MimeType,
 		AltText:     req.AltText,
+		Thumbnail:   req.Thumbnail,
 		Height:      req.Height,
 		Width:       req.Width,
 		ByteSize:    req.ByteSize,

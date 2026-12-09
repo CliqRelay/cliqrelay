@@ -16,6 +16,7 @@ import (
 
 func UploadRoutes(cfg *config.HTTPConfig, uploadUseCase interfaces.UploadsUseCase) []authulamodels.Route {
 	presignUploadHandler := handlersuploads.NewPresignUploadHandler(uploadUseCase)
+	presignUploadBatchHandler := handlersuploads.NewPresignUploadBatchHandler(uploadUseCase)
 	replaceUploadHandler := handlersuploads.NewReplaceUploadHandler(uploadUseCase)
 
 	authMiddleware := []func(http.Handler) http.Handler{
@@ -30,6 +31,12 @@ func UploadRoutes(cfg *config.HTTPConfig, uploadUseCase interfaces.UploadsUseCas
 			Path:       fmt.Sprintf("%s/uploads/presign", base),
 			Middleware: authMiddleware,
 			Handler:    presignUploadHandler.Handle(),
+		},
+		{
+			Method:     "POST",
+			Path:       fmt.Sprintf("%s/uploads/presign/batch", base),
+			Middleware: authMiddleware,
+			Handler:    presignUploadBatchHandler.Handle(),
 		},
 		{
 			Method:     "POST",
@@ -50,6 +57,16 @@ func RegisterUploadsOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
 		openapi.WithTags("Uploads"),
 		openapi.WithRequest(&types.PresignUploadRequest{}),
 		openapi.WithResponseStatus(http.StatusOK, &types.PresignUploadResponse{}),
+	)
+	_ = svc.AddOperation(
+		http.MethodPost,
+		fmt.Sprintf("%s/uploads/presign/batch", basePath),
+		openapi.WithOperationID("presignUploadBatch"),
+		openapi.WithSummary("Presign upload URLs in a batch"),
+		openapi.WithDescription("Generates presigned S3 URLs for uploading screenshots to multiple steps"),
+		openapi.WithTags("Uploads"),
+		openapi.WithRequest(&types.PresignUploadBatchRequest{}),
+		openapi.WithResponseStatus(http.StatusOK, &types.PresignUploadBatchResponse{}),
 	)
 	_ = svc.AddOperation(
 		http.MethodPost,

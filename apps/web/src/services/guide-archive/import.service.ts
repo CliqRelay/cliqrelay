@@ -1,11 +1,12 @@
 import type {
   CreateGuideRequest,
-  CreateMediaAssetRequest,
+  CreateMediaAssetsRequest,
+  CreateMediaAssetsResponse,
   CreateStepRequest,
+  CreateStepsRequest,
   Guide,
-  MediaAsset,
-  PresignUploadRequest,
-  PresignUploadResponse,
+  PresignUploadBatchRequest,
+  PresignUploadBatchResponse,
   Step,
   StepAction,
   StepCanvasContent,
@@ -26,6 +27,7 @@ import {
 
 import {
   GUIDE_ARCHIVE_MESSAGES,
+  GUIDE_ARCHIVE_STEP_BATCH_SIZE,
   GUIDE_ARCHIVE_UPLOAD_CONCURRENCY,
   GUIDE_ARCHIVE_UPLOAD_MAX_BYTES,
   getStepScreenshotWarning,
@@ -43,10 +45,10 @@ type PutObjectResult = { ok: boolean; status: number };
 type ImportDeps = {
   parseArchive: (file: File, signal?: AbortSignal) => Promise<GuideArchiveContents>;
   createGuide: (data: CreateGuideRequest) => Promise<Guide>;
-  createStep: (data: CreateStepRequest) => Promise<Step>;
-  presignUpload: (data: PresignUploadRequest) => Promise<PresignUploadResponse>;
+  createSteps: (data: CreateStepsRequest) => Promise<Step[]>;
+  presignUploads: (data: PresignUploadBatchRequest) => Promise<PresignUploadBatchResponse>;
   putObject: (url: string, body: Blob, contentType: string) => Promise<PutObjectResult>;
-  createMediaAsset: (data: CreateMediaAssetRequest) => Promise<MediaAsset>;
+  createMediaAssets: (data: CreateMediaAssetsRequest) => Promise<CreateMediaAssetsResponse>;
   processImage: (file: File, options?: { maxBytes?: number }) => Promise<ProcessedImage>;
   readDimensions: (blob: Blob) => Promise<{ width: number; height: number }>;
   now?: () => Date;
@@ -64,6 +66,16 @@ type PendingMedia = {
   stepNumber: number;
   stepId: string;
   media: GuideArchiveMedia;
+};
+
+type PreparedMediaItem = {
+  item: PendingMedia;
+  media: PreparedMedia;
+};
+
+type UploadedMediaItem = {
+  entry: PreparedMediaItem;
+  storagePath: string;
 };
 
 const stepTypeMap: Record<GuideArchiveStepType, StepType> = {
@@ -186,46 +198,58 @@ export const createGuideArchiveImport =
     }
     onProgress?.({ phase: "creating-guide", completed: 1, total: 1 });
 
+    const stepRequests: CreateStepRequest[] = contents.manifest.steps.map((step) => ({
+      guideId: guide.id,
+      clientStepId: createId(),
+      type: stepTypeMap[step.type],
+      action: step.action ? actionMap[step.action] : undefined,
+      actionText: step.actionText,
+      url: step.url,
+      notes: step.notes,
+      targetElement: step.targetElement,
+      canvasContent: toCanvasContent(step.canvasContent),
+    }));
+
     const pendingMedia: PendingMedia[] = [];
     let importedSteps = 0;
     let skippedMedia = 0;
 
     try {
-      for (const [index, step] of contents.manifest.steps.entries()) {
+      for (let start = 0; start < stepRequests.length; start += GUIDE_ARCHIVE_STEP_BATCH_SIZE) {
         throwIfAborted(signal);
 
-        const created = await deps.createStep({
-          guideId: guide.id,
-          clientStepId: createId(),
-          type: stepTypeMap[step.type],
-          action: step.action ? actionMap[step.action] : undefined,
-          actionText: step.actionText,
-          url: step.url,
-          notes: step.notes,
-          targetElement: step.targetElement,
-          canvasContent: toCanvasContent(step.canvasContent),
-        });
+        const batch = stepRequests.slice(start, start + GUIDE_ARCHIVE_STEP_BATCH_SIZE);
+        const created = await deps.createSteps({ guideId: guide.id, steps: batch });
+        if (created.length !== batch.length) {
+          throw new Error("The guide steps could not be created.");
+        }
 
-        importedSteps += 1;
+        created.forEach((createdStep, offset) => {
+          const index = start + offset;
+          const step = contents.manifest.steps[index];
+          importedSteps += 1;
 
-        if (step.media.length > 0) {
-          if (isMediaSupportedOnStep(step)) {
-            pendingMedia.push(
-              ...step.media.map((media) => ({
-                stepNumber: index + 1,
-                stepId: created.id,
-                media,
-              })),
-            );
-          } else {
+          if (step.media.length === 0) {
+            return;
+          }
+          if (!isMediaSupportedOnStep(step)) {
             skippedMedia += step.media.length;
             warn(getStepScreenshotWarning(index + 1));
+            return;
           }
-        }
+
+          pendingMedia.push(
+            ...step.media.map((media) => ({
+              stepNumber: index + 1,
+              stepId: createdStep.id,
+              media,
+            })),
+          );
+        });
 
         onProgress?.({
           phase: "creating-steps",
-          completed: index + 1,
+          completed: importedSteps,
           total: totalSteps,
         });
       }
@@ -249,56 +273,136 @@ export const createGuideArchiveImport =
     }
 
     let importedMedia = 0;
-    let uploadedMedia = 0;
     onProgress?.({ phase: "uploading-media", completed: 0, total: pendingMedia.length });
 
-    await mapWithConcurrency(pendingMedia, GUIDE_ARCHIVE_UPLOAD_CONCURRENCY, async (item) => {
-      throwIfAborted(signal);
+    if (pendingMedia.length > 0) {
+      const prepared: (PreparedMediaItem | undefined)[] = Array.from({
+        length: pendingMedia.length,
+      });
 
-      try {
-        const bytes = contents.assets[item.media.assetPath];
-        if (!bytes) {
-          throw new Error("Screenshot is missing.");
-        }
+      await mapWithConcurrency(
+        pendingMedia,
+        GUIDE_ARCHIVE_UPLOAD_CONCURRENCY,
+        async (item, index) => {
+          throwIfAborted(signal);
 
-        const prepared = await prepareMedia(item.media, bytes, deps);
-        const presigned = await deps.presignUpload({
-          guideId: guide.id,
-          stepId: item.stepId,
-        });
-        const uploaded = await deps.putObject(
-          presigned.presignedUrl,
-          prepared.blob,
-          prepared.mimeType,
-        );
-        if (!uploaded.ok) {
-          throw new Error(`Upload failed with status ${uploaded.status}`);
-        }
+          try {
+            const bytes = contents.assets[item.media.assetPath];
+            if (!bytes) {
+              throw new Error("Screenshot is missing.");
+            }
+            prepared[index] = { item, media: await prepareMedia(item.media, bytes, deps) };
+          } catch {
+            throwIfAborted(signal);
+            skippedMedia += 1;
+            warn(getStepScreenshotWarning(item.stepNumber));
+          }
+        },
+      );
 
-        await deps.createMediaAsset({
-          stepId: item.stepId,
-          storagePath: presigned.storagePath,
-          altText: item.media.altText,
-          thumbnail: prepared.thumbnail,
-          width: prepared.width,
-          height: prepared.height,
-          byteSize: prepared.blob.size,
-          mimeType: prepared.mimeType,
-        });
-        importedMedia += 1;
-      } catch {
+      const ready = prepared.filter((entry): entry is PreparedMediaItem => entry !== undefined);
+      const presigned: (PresignUploadBatchResponse["uploads"][number] | undefined)[] = Array.from({
+        length: ready.length,
+      });
+
+      for (let start = 0; start < ready.length; start += GUIDE_ARCHIVE_STEP_BATCH_SIZE) {
         throwIfAborted(signal);
-        skippedMedia += 1;
-        warn(getStepScreenshotWarning(item.stepNumber));
+
+        const batch = ready.slice(start, start + GUIDE_ARCHIVE_STEP_BATCH_SIZE);
+        try {
+          const response = await deps.presignUploads({
+            guideId: guide.id,
+            stepIds: batch.map(({ item }) => item.stepId),
+          });
+          if (response.uploads.length !== batch.length) {
+            throw new Error("The upload URLs could not be created.");
+          }
+          response.uploads.forEach((upload, offset) => {
+            presigned[start + offset] = upload;
+          });
+        } catch {
+          throwIfAborted(signal);
+          for (const { item } of batch) {
+            skippedMedia += 1;
+            warn(getStepScreenshotWarning(item.stepNumber));
+          }
+        }
       }
 
-      uploadedMedia += 1;
+      const uploaded: (UploadedMediaItem | undefined)[] = Array.from({ length: ready.length });
+
+      await mapWithConcurrency(ready, GUIDE_ARCHIVE_UPLOAD_CONCURRENCY, async (entry, index) => {
+        throwIfAborted(signal);
+
+        const upload = presigned[index];
+        if (!upload) {
+          return;
+        }
+
+        try {
+          const result = await deps.putObject(
+            upload.presignedUrl,
+            entry.media.blob,
+            entry.media.mimeType,
+          );
+          if (!result.ok) {
+            throw new Error(`Upload failed with status ${result.status}`);
+          }
+          uploaded[index] = { entry, storagePath: upload.storagePath };
+        } catch {
+          throwIfAborted(signal);
+          skippedMedia += 1;
+          warn(getStepScreenshotWarning(entry.item.stepNumber));
+        }
+      });
+
+      const assetRequests = uploaded
+        .filter((entry): entry is UploadedMediaItem => entry !== undefined)
+        .map(({ entry, storagePath }) => ({
+          stepNumber: entry.item.stepNumber,
+          request: {
+            stepId: entry.item.stepId,
+            storagePath,
+            altText: entry.item.media.altText,
+            thumbnail: entry.media.thumbnail,
+            width: entry.media.width,
+            height: entry.media.height,
+            byteSize: entry.media.blob.size,
+            mimeType: entry.media.mimeType,
+          },
+        }));
+
+      for (let start = 0; start < assetRequests.length; start += GUIDE_ARCHIVE_STEP_BATCH_SIZE) {
+        throwIfAborted(signal);
+
+        const batch = assetRequests.slice(start, start + GUIDE_ARCHIVE_STEP_BATCH_SIZE);
+        try {
+          const response = await deps.createMediaAssets({
+            mediaAssets: batch.map(({ request }) => request),
+          });
+          response.results.forEach((result, offset) => {
+            if (result.mediaAsset) {
+              importedMedia += 1;
+              return;
+            }
+            skippedMedia += 1;
+            warn(getStepScreenshotWarning(batch[offset].stepNumber));
+          });
+        } catch {
+          throwIfAborted(signal);
+          for (const { stepNumber } of batch) {
+            skippedMedia += 1;
+            warn(getStepScreenshotWarning(stepNumber));
+          }
+        }
+      }
+
       onProgress?.({
         phase: "uploading-media",
-        completed: uploadedMedia,
+        completed: pendingMedia.length,
         total: pendingMedia.length,
       });
-    });
+    }
 
     return {
       guideId: guide.id,

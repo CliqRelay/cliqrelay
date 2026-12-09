@@ -11,6 +11,8 @@ import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from "ms
 import type {
   CreateStepRequest,
   CreateStepResponse,
+  CreateStepsRequest,
+  CreateStepsResponse,
   DeleteStepResponse,
   DuplicateStepRequest,
   DuplicateStepResponse,
@@ -24,6 +26,7 @@ import type {
 
 import {
   getCreateStepResponseMock,
+  getCreateStepsBatchResponseMock,
   getDeleteStepResponseMock,
   getDuplicateStepResponseMock,
   getGetAllStepsByGuideIdResponseMock,
@@ -35,6 +38,7 @@ import {
 export {
   getGetAllStepsByGuideIdResponseMock,
   getCreateStepResponseMock,
+  getCreateStepsBatchResponseMock,
   getReorderStepsResponseMock,
   getGetStepByIdResponseMock,
   getDeleteStepResponseMock,
@@ -83,6 +87,30 @@ export const getCreateStepMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getCreateStepResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateStepsBatchMockHandler = (
+  overrideResponse?:
+    | CreateStepsResponse
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, CreateStepsRequest>>[0],
+      ) => Promise<CreateStepsResponse> | CreateStepsResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<PathParams, CreateStepsRequest>(
+    "*/api/v1/steps/batch",
+    async (info: Parameters<HttpResponseResolver<PathParams, CreateStepsRequest>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateStepsBatchResponseMock(),
         { status: 201 },
       );
     },
@@ -212,6 +240,7 @@ export const getDuplicateStepMockHandler = (
 export const getStepsMock = () => [
   getGetAllStepsByGuideIdMockHandler(),
   getCreateStepMockHandler(),
+  getCreateStepsBatchMockHandler(),
   getReorderStepsMockHandler(),
   getGetStepByIdMockHandler(),
   getDeleteStepMockHandler(),

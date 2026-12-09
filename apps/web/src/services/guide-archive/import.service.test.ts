@@ -91,13 +91,24 @@ const makeDeps = (parsed: GuideArchiveContents) => {
   return {
     parseArchive: vi.fn().mockResolvedValue(parsed),
     createGuide: vi.fn().mockResolvedValue(guideResponse),
-    createStep: vi.fn().mockImplementation(async () => makeStep(`step-${++stepIndex}`)),
-    presignUpload: vi.fn().mockResolvedValue({
-      presignedUrl: "https://s3.test/put",
-      storagePath: "uploads/guide/step.webp",
-    }),
+    createSteps: vi
+      .fn()
+      .mockImplementation(async ({ steps }: { steps: unknown[] }) =>
+        steps.map(() => makeStep(`step-${++stepIndex}`)),
+      ),
+    presignUploads: vi.fn().mockImplementation(async ({ stepIds }: { stepIds: string[] }) => ({
+      uploads: stepIds.map((stepId, index) => ({
+        stepId,
+        presignedUrl: `https://s3.test/put/${index}`,
+        storagePath: `uploads/guide/${stepId}.webp`,
+      })),
+    })),
     putObject: vi.fn().mockResolvedValue({ ok: true, status: 200 }),
-    createMediaAsset: vi.fn().mockResolvedValue({} as MediaAsset),
+    createMediaAssets: vi
+      .fn()
+      .mockImplementation(async ({ mediaAssets }: { mediaAssets: unknown[] }) => ({
+        results: mediaAssets.map(() => ({ mediaAsset: {} as MediaAsset, error: null })),
+      })),
     processImage: vi.fn().mockResolvedValue({
       webpBlob: new Blob([new Uint8Array([9, 9])], { type: "image/webp" }),
       thumbnailBase64: "data:image/webp;base64,BBBB",
@@ -122,10 +133,11 @@ describe("createGuideArchiveImport", () => {
     expect(deps.createGuide).toHaveBeenCalledWith(
       expect.objectContaining({ clientGuideId: "client-guide", teamId: "team-1" }),
     );
-    expect(deps.createStep.mock.calls.map(([data]) => data.clientStepId)).toEqual([
-      "client-step-1",
-      "client-step-2",
-    ]);
+    expect(
+      deps.createSteps.mock.calls[0][0].steps.map(
+        (step: { clientStepId?: string }) => step.clientStepId,
+      ),
+    ).toEqual(["client-step-1", "client-step-2"]);
     expect(result.importedSteps).toBe(2);
   });
 
@@ -148,17 +160,27 @@ describe("createGuideArchiveImport", () => {
         description: "How to complete checkout",
       }),
     );
-    expect(deps.createMediaAsset).toHaveBeenCalledTimes(2);
-    expect(deps.createMediaAsset).toHaveBeenCalledWith(
-      expect.objectContaining({
-        stepId: "step-1",
-        altText: "Screenshot",
-        thumbnail: "data:image/webp;base64,AAAA",
-        width: 1280,
-        height: 720,
-        mimeType: "image/webp",
-      }),
-    );
+    expect(deps.createMediaAssets).toHaveBeenCalledTimes(1);
+    expect(deps.createMediaAssets).toHaveBeenCalledWith({
+      mediaAssets: [
+        expect.objectContaining({
+          stepId: "step-1",
+          altText: "Screenshot",
+          thumbnail: "data:image/webp;base64,AAAA",
+          width: 1280,
+          height: 720,
+          mimeType: "image/webp",
+        }),
+        expect.objectContaining({
+          stepId: "step-1",
+          altText: "Screenshot",
+          thumbnail: "data:image/webp;base64,AAAA",
+          width: 1280,
+          height: 720,
+          mimeType: "image/webp",
+        }),
+      ],
+    });
     expect(result.importedMedia).toBe(2);
     expect(result.partial).toBe(false);
   });
@@ -173,13 +195,15 @@ describe("createGuideArchiveImport", () => {
     await createGuideArchiveImport(deps)({ file, teamId: "team-1" });
 
     expect(deps.processImage).toHaveBeenCalled();
-    expect(deps.createMediaAsset).toHaveBeenCalledWith(
-      expect.objectContaining({
-        thumbnail: "data:image/webp;base64,BBBB",
-        width: 1280,
-        height: 720,
-      }),
-    );
+    expect(deps.createMediaAssets).toHaveBeenCalledWith({
+      mediaAssets: [
+        expect.objectContaining({
+          thumbnail: "data:image/webp;base64,BBBB",
+          width: 1280,
+          height: 720,
+        }),
+      ],
+    });
   });
 
   test("skips a broken screenshot and continues importing the rest", async () => {
@@ -210,7 +234,7 @@ describe("createGuideArchiveImport", () => {
       teamId: "team-1",
     });
 
-    expect(deps.createMediaAsset).not.toHaveBeenCalled();
+    expect(deps.createMediaAssets).not.toHaveBeenCalled();
     expect(result.importedSteps).toBe(1);
     expect(result.importedMedia).toBe(0);
     expect(result.skippedMedia).toBe(1);
@@ -227,12 +251,14 @@ describe("createGuideArchiveImport", () => {
 
     const processedFile = deps.processImage.mock.calls[0][0] as File;
     expect(processedFile.type).toBe("image/png");
-    expect(deps.createMediaAsset).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mimeType: "image/webp",
-        thumbnail: "data:image/webp;base64,BBBB",
-      }),
-    );
+    expect(deps.createMediaAssets).toHaveBeenCalledWith({
+      mediaAssets: [
+        expect.objectContaining({
+          mimeType: "image/webp",
+          thumbnail: "data:image/webp;base64,BBBB",
+        }),
+      ],
+    });
   });
 
   test("uses decoded dimensions for raw WebP instead of manifest dimensions", async () => {
@@ -242,9 +268,9 @@ describe("createGuideArchiveImport", () => {
 
     await createGuideArchiveImport(deps)({ file, teamId: "team-1" });
 
-    expect(deps.createMediaAsset).toHaveBeenCalledWith(
-      expect.objectContaining({ width: 640, height: 480 }),
-    );
+    expect(deps.createMediaAssets).toHaveBeenCalledWith({
+      mediaAssets: [expect.objectContaining({ width: 640, height: 480 })],
+    });
   });
 
   test("normalises an empty title and truncates long titles", async () => {
@@ -276,7 +302,7 @@ describe("createGuideArchiveImport", () => {
 
     const result = await createGuideArchiveImport(deps)({ file, teamId: "team-1" });
 
-    expect(deps.createMediaAsset).not.toHaveBeenCalled();
+    expect(deps.createMediaAssets).not.toHaveBeenCalled();
     expect(result.skippedMedia).toBe(1);
     expect(result.warnings).toContain(
       "Step 1 screenshot could not be restored. The step was imported without an image.",
@@ -292,13 +318,15 @@ describe("createGuideArchiveImport", () => {
     await createGuideArchiveImport(deps)({ file, teamId: "team-1" });
 
     expect(deps.processImage).toHaveBeenCalledWith(expect.any(File), { maxBytes: 5 * 1024 * 1024 });
-    expect(deps.createMediaAsset).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mimeType: "image/webp",
-        thumbnail: "data:image/webp;base64,BBBB",
-        width: 800,
-        height: 600,
-      }),
-    );
+    expect(deps.createMediaAssets).toHaveBeenCalledWith({
+      mediaAssets: [
+        expect.objectContaining({
+          mimeType: "image/webp",
+          thumbnail: "data:image/webp;base64,BBBB",
+          width: 800,
+          height: 600,
+        }),
+      ],
+    });
   });
 });

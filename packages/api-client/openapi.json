@@ -826,6 +826,37 @@
         }
       }
     },
+    "/api/v1/media-assets/batch": {
+      "post": {
+        "tags": [
+          "Media Assets"
+        ],
+        "summary": "Create media assets in a batch",
+        "description": "Creates multiple media assets and reports a result for each item",
+        "operationId": "createMediaAssetsBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMediaAssetsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateMediaAssetsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/media-assets/{id}": {
       "get": {
         "tags": [
@@ -1026,6 +1057,37 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateStepResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/steps/batch": {
+      "post": {
+        "tags": [
+          "Steps"
+        ],
+        "summary": "Create steps in a batch",
+        "description": "Creates multiple steps within one guide in a single request",
+        "operationId": "createStepsBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStepsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateStepsResponse"
                 }
               }
             }
@@ -1259,6 +1321,37 @@
         }
       }
     },
+    "/api/v1/uploads/presign/batch": {
+      "post": {
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Presign upload URLs in a batch",
+        "description": "Generates presigned S3 URLs for uploading screenshots to multiple steps",
+        "operationId": "presignUploadBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresignUploadBatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresignUploadBatchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/uploads/replace": {
       "post": {
         "tags": [
@@ -1461,6 +1554,58 @@
         ],
         "type": "object"
       },
+      "CreateMediaAssetResult": {
+        "properties": {
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "media_asset": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MediaAsset"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "CreateMediaAssetsRequest": {
+        "properties": {
+          "media_assets": {
+            "items": {
+              "$ref": "#/components/schemas/CreateMediaAssetRequest"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "media_assets"
+        ],
+        "type": "object"
+      },
+      "CreateMediaAssetsResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CreateMediaAssetResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
       "CreateStepRequest": {
         "properties": {
           "action": {
@@ -1540,6 +1685,41 @@
         },
         "required": [
           "step"
+        ],
+        "type": "object"
+      },
+      "CreateStepsRequest": {
+        "properties": {
+          "guide_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/CreateStepRequest"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "guide_id",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "CreateStepsResponse": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
         ],
         "type": "object"
       },
@@ -2166,6 +2346,60 @@
         },
         "required": [
           "guide"
+        ],
+        "type": "object"
+      },
+      "PresignUploadBatchItem": {
+        "properties": {
+          "presigned_url": {
+            "type": "string"
+          },
+          "step_id": {
+            "type": "string"
+          },
+          "storage_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "step_id",
+          "presigned_url",
+          "storage_path"
+        ],
+        "type": "object"
+      },
+      "PresignUploadBatchRequest": {
+        "properties": {
+          "guide_id": {
+            "type": "string"
+          },
+          "step_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "guide_id",
+          "step_ids"
+        ],
+        "type": "object"
+      },
+      "PresignUploadBatchResponse": {
+        "properties": {
+          "uploads": {
+            "items": {
+              "$ref": "#/components/schemas/PresignUploadBatchItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "uploads"
         ],
         "type": "object"
       },

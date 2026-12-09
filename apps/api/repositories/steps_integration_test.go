@@ -219,6 +219,237 @@ func TestBunStepsRepository_Create(t *testing.T) {
 	}
 }
 
+func TestBunStepsRepository_CreateBatch(t *testing.T) {
+	t.Parallel()
+
+	stepsForGuide := func(t *testing.T, db *bun.DB, guideID uuid.UUID) []*models.Step {
+		t.Helper()
+
+		var steps []*models.Step
+		err := db.NewSelect().
+			Model(&steps).
+			Where("guide_id = ?", guideID).
+			Order("sort_order ASC").
+			Scan(context.Background())
+		require.NoError(t, err)
+		return steps
+	}
+
+	cases := []struct {
+		name      string
+		setup     func(*testing.T, *bun.DB) []*types.CreateStepDTO
+		wantErr   bool
+		wantErrIs error
+		check     func(*testing.T, *bun.DB, []*types.CreateStepDTO, []*models.Step)
+	}{
+		{
+			name: "creates steps in an empty guide with increasing sort orders",
+			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
+				guide := seedGuide(t, db, "", "Batch Test Guide")
+				return []*types.CreateStepDTO{
+					{GuideID: guide.ID, Action: new(models.StepActionClick)},
+					{GuideID: guide.ID, Action: new(models.StepActionInput)},
+					{GuideID: guide.ID, Action: new(models.StepActionNavigation)},
+				}
+			},
+			check: func(t *testing.T, db *bun.DB, dtos []*types.CreateStepDTO, created []*models.Step) {
+				require.Len(t, created, 3)
+				assert.Less(t, created[0].SortOrder, created[1].SortOrder)
+				assert.Less(t, created[1].SortOrder, created[2].SortOrder)
+
+				for _, step := range created {
+					assert.NotEqual(t, uuid.Nil, step.ID)
+					assert.NotZero(t, step.CreatedAt)
+					assert.NotZero(t, step.UpdatedAt)
+				}
+
+				persisted := stepsForGuide(t, db, dtos[0].GuideID)
+				require.Len(t, persisted, 3)
+				for index := range created {
+					assert.Equal(t, created[index].ID, persisted[index].ID)
+				}
+			},
+		},
+		{
+			name: "appends after existing steps",
+			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
+				guide := seedGuide(t, db, "", "Batch Append Test Guide")
+				seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				return []*types.CreateStepDTO{
+					{GuideID: guide.ID, Action: new(models.StepActionInput)},
+					{GuideID: guide.ID, Action: new(models.StepActionNavigation)},
+				}
+			},
+			check: func(t *testing.T, db *bun.DB, dtos []*types.CreateStepDTO, created []*models.Step) {
+				require.Len(t, created, 2)
+				assert.Greater(t, created[0].SortOrder, "a0")
+				assert.Less(t, created[0].SortOrder, created[1].SortOrder)
+
+				persisted := stepsForGuide(t, db, dtos[0].GuideID)
+				require.Len(t, persisted, 3)
+				assert.Equal(t, "a0", persisted[0].SortOrder)
+				assert.Equal(t, created[0].ID, persisted[1].ID)
+				assert.Equal(t, created[1].ID, persisted[2].ID)
+			},
+		},
+		{
+			name: "preserves interaction and canvas fields",
+			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
+				guide := seedGuide(t, db, "", "Batch Fields Test Guide")
+				clientStepID := uuid.New().String()
+				heading := "Batch heading"
+				body := "Batch body"
+				return []*types.CreateStepDTO{
+					{
+						GuideID:       guide.ID,
+						Type:          models.StepTypeInteraction,
+						Action:        new(models.StepActionClick),
+						ActionText:    new("Click checkout"),
+						URL:           new("https://example.com/cart"),
+						Notes:         new("Batch notes"),
+						TargetElement: map[string]any{"selector": "#checkout"},
+						ClientStepID:  &clientStepID,
+					},
+					{
+						GuideID: guide.ID,
+						Type:    models.StepTypeCanvas,
+						CanvasContent: &models.StepCanvasContent{
+							Type:        models.StepCanvasTypeCallout,
+							HeadingText: &heading,
+							BodyText:    &body,
+						},
+					},
+				}
+			},
+			check: func(t *testing.T, db *bun.DB, dtos []*types.CreateStepDTO, created []*models.Step) {
+				require.Len(t, created, 2)
+
+				persisted := stepsForGuide(t, db, dtos[0].GuideID)
+				require.Len(t, persisted, 2)
+
+				interaction := persisted[0]
+				require.NotNil(t, interaction.Action)
+				assert.Equal(t, models.StepActionClick, *interaction.Action)
+				require.NotNil(t, interaction.ActionText)
+				assert.Equal(t, "Click checkout", *interaction.ActionText)
+				require.NotNil(t, interaction.URL)
+				assert.Equal(t, "https://example.com/cart", *interaction.URL)
+				require.NotNil(t, interaction.Notes)
+				assert.Equal(t, "Batch notes", *interaction.Notes)
+				assert.Equal(t, "#checkout", interaction.TargetElement["selector"])
+				require.NotNil(t, interaction.ClientStepID)
+				assert.Equal(t, *dtos[0].ClientStepID, *interaction.ClientStepID)
+
+				canvas := persisted[1]
+				assert.Equal(t, models.StepTypeCanvas, canvas.Type)
+				require.NotNil(t, canvas.CanvasContent)
+				assert.Equal(t, models.StepCanvasTypeCallout, canvas.CanvasContent.Type)
+				require.NotNil(t, canvas.CanvasContent.HeadingText)
+				assert.Equal(t, "Batch heading", *canvas.CanvasContent.HeadingText)
+				require.NotNil(t, canvas.CanvasContent.BodyText)
+				assert.Equal(t, "Batch body", *canvas.CanvasContent.BodyText)
+			},
+		},
+		{
+			name: "returns an empty result for an empty batch",
+			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
+				return []*types.CreateStepDTO{}
+			},
+			check: func(t *testing.T, db *bun.DB, dtos []*types.CreateStepDTO, created []*models.Step) {
+				assert.Empty(t, created)
+			},
+		},
+		{
+			name: "rejects a batch containing steps from different guides",
+			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
+				first := seedGuide(t, db, "", "Batch First Guide")
+				second := seedGuide(t, db, "", "Batch Second Guide")
+				return []*types.CreateStepDTO{
+					{GuideID: first.ID, Action: new(models.StepActionClick)},
+					{GuideID: second.ID, Action: new(models.StepActionInput)},
+				}
+			},
+			wantErr: true,
+			check: func(t *testing.T, db *bun.DB, dtos []*types.CreateStepDTO, created []*models.Step) {
+				assert.Nil(t, created)
+				assert.Empty(t, stepsForGuide(t, db, dtos[0].GuideID))
+				assert.Empty(t, stepsForGuide(t, db, dtos[1].GuideID))
+			},
+		},
+		{
+			name: "rolls back the whole batch on a duplicate client step ID",
+			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
+				guide := seedGuide(t, db, "", "Batch Duplicate Test Guide")
+				clientStepID := uuid.New().String()
+				_, err := stepsrepositories.NewBunStepsRepository(db).Create(context.Background(), &types.CreateStepDTO{
+					GuideID:      guide.ID,
+					Action:       new(models.StepActionClick),
+					ClientStepID: &clientStepID,
+				})
+				require.NoError(t, err)
+
+				return []*types.CreateStepDTO{
+					{GuideID: guide.ID, Action: new(models.StepActionInput)},
+					{GuideID: guide.ID, Action: new(models.StepActionNavigation), ClientStepID: &clientStepID},
+				}
+			},
+			wantErr:   true,
+			wantErrIs: constants.ErrDuplicateClientID,
+			check: func(t *testing.T, db *bun.DB, dtos []*types.CreateStepDTO, created []*models.Step) {
+				assert.Nil(t, created)
+				assert.Len(t, stepsForGuide(t, db, dtos[0].GuideID), 1)
+			},
+		},
+		{
+			name: "allows the same client step ID in a different guide",
+			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
+				first := seedGuide(t, db, "", "Batch Client First Guide")
+				second := seedGuide(t, db, "", "Batch Client Second Guide")
+				clientStepID := uuid.New().String()
+				_, err := stepsrepositories.NewBunStepsRepository(db).Create(context.Background(), &types.CreateStepDTO{
+					GuideID:      first.ID,
+					Action:       new(models.StepActionClick),
+					ClientStepID: &clientStepID,
+				})
+				require.NoError(t, err)
+
+				return []*types.CreateStepDTO{
+					{GuideID: second.ID, Action: new(models.StepActionInput), ClientStepID: &clientStepID},
+				}
+			},
+			check: func(t *testing.T, db *bun.DB, dtos []*types.CreateStepDTO, created []*models.Step) {
+				require.Len(t, created, 1)
+				assert.Len(t, stepsForGuide(t, db, dtos[0].GuideID), 1)
+			},
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := stepsDB
+			repo := stepsrepositories.NewBunStepsRepository(db)
+			dtos := tt.setup(t, db)
+
+			created, err := repo.CreateBatch(context.Background(), dtos)
+
+			if tt.wantErr {
+				require.Error(t, err)
+				if tt.wantErrIs != nil {
+					assert.ErrorIs(t, err, tt.wantErrIs)
+				}
+			} else {
+				require.NoError(t, err)
+			}
+
+			if tt.check != nil {
+				tt.check(t, db, dtos, created)
+			}
+		})
+	}
+}
+
 func TestBunStepsRepository_Create_Duplicate(t *testing.T) {
 	t.Parallel()
 

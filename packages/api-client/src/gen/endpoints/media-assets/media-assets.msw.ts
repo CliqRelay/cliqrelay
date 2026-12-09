@@ -11,6 +11,8 @@ import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from "ms
 import type {
   CreateMediaAssetRequest,
   CreateMediaAssetResponse,
+  CreateMediaAssetsRequest,
+  CreateMediaAssetsResponse,
   DeleteMediaAssetResponse,
   GetAllMediaAssetsResponse,
   GetMediaAssetByIDResponse,
@@ -20,6 +22,7 @@ import type {
 
 import {
   getCreateMediaAssetResponseMock,
+  getCreateMediaAssetsBatchResponseMock,
   getDeleteMediaAssetResponseMock,
   getGetAllMediaAssetsByStepIdResponseMock,
   getGetMediaAssetByIdResponseMock,
@@ -29,6 +32,7 @@ import {
 export {
   getGetAllMediaAssetsByStepIdResponseMock,
   getCreateMediaAssetResponseMock,
+  getCreateMediaAssetsBatchResponseMock,
   getGetMediaAssetByIdResponseMock,
   getDeleteMediaAssetResponseMock,
   getUpdateMediaAssetResponseMock,
@@ -75,6 +79,30 @@ export const getCreateMediaAssetMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getCreateMediaAssetResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateMediaAssetsBatchMockHandler = (
+  overrideResponse?:
+    | CreateMediaAssetsResponse
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, CreateMediaAssetsRequest>>[0],
+      ) => Promise<CreateMediaAssetsResponse> | CreateMediaAssetsResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<PathParams, CreateMediaAssetsRequest>(
+    "*/api/v1/media-assets/batch",
+    async (info: Parameters<HttpResponseResolver<PathParams, CreateMediaAssetsRequest>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateMediaAssetsBatchResponseMock(),
         { status: 201 },
       );
     },
@@ -156,6 +184,7 @@ export const getUpdateMediaAssetMockHandler = (
 export const getMediaAssetsMock = () => [
   getGetAllMediaAssetsByStepIdMockHandler(),
   getCreateMediaAssetMockHandler(),
+  getCreateMediaAssetsBatchMockHandler(),
   getGetMediaAssetByIdMockHandler(),
   getDeleteMediaAssetMockHandler(),
   getUpdateMediaAssetMockHandler(),

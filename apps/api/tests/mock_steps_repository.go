@@ -22,6 +22,14 @@ func (m *MockStepsRepository) Create(ctx context.Context, dto *types.CreateStepD
 	return args.Get(0).(*models.Step), args.Error(1)
 }
 
+func (m *MockStepsRepository) CreateBatch(ctx context.Context, dtos []*types.CreateStepDTO) ([]*models.Step, error) {
+	args := m.Called(ctx, dtos)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.Step), args.Error(1)
+}
+
 func (m *MockStepsRepository) GetByID(ctx context.Context, id string) (*models.Step, error) {
 	args := m.Called(ctx, id)
 	if args.Get(0) == nil {

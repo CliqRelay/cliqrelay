@@ -53,6 +53,22 @@ func (uc *MediaAssetsUseCase) Create(ctx context.Context, actor *authulamodels.A
 	return uc.mediaAssetsService.Create(ctx, req)
 }
 
+func (uc *MediaAssetsUseCase) CreateBatch(ctx context.Context, actor *authulamodels.Actor, req *types.CreateMediaAssetsRequest) (*types.CreateMediaAssetsResponse, error) {
+	results := make([]*types.CreateMediaAssetResult, len(req.MediaAssets))
+
+	for index := range req.MediaAssets {
+		mediaAsset, err := uc.Create(ctx, actor, &req.MediaAssets[index])
+		if err != nil {
+			message := err.Error()
+			results[index] = &types.CreateMediaAssetResult{Error: &message}
+			continue
+		}
+		results[index] = &types.CreateMediaAssetResult{MediaAsset: mediaAsset}
+	}
+
+	return &types.CreateMediaAssetsResponse{Results: results}, nil
+}
+
 func (uc *MediaAssetsUseCase) ListByStep(ctx context.Context, actor *authulamodels.Actor, stepID string) ([]*models.MediaAsset, error) {
 	step, err := uc.stepsService.GetByID(ctx, stepID)
 	if err != nil {

@@ -9,15 +9,25 @@ import { HttpResponse, http } from "msw";
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from "msw";
 
 import type {
+  PresignUploadBatchRequest,
+  PresignUploadBatchResponse,
   PresignUploadRequest,
   PresignUploadResponse,
   ReplaceUploadRequest,
   ReplaceUploadResponse,
 } from "../../models";
 
-import { getPresignUploadResponseMock, getReplaceUploadResponseMock } from "./uploads.faker";
+import {
+  getPresignUploadBatchResponseMock,
+  getPresignUploadResponseMock,
+  getReplaceUploadResponseMock,
+} from "./uploads.faker";
 
-export { getPresignUploadResponseMock, getReplaceUploadResponseMock } from "./uploads.faker";
+export {
+  getPresignUploadResponseMock,
+  getPresignUploadBatchResponseMock,
+  getReplaceUploadResponseMock,
+} from "./uploads.faker";
 
 export const getPresignUploadMockHandler = (
   overrideResponse?:
@@ -36,6 +46,30 @@ export const getPresignUploadMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getPresignUploadResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getPresignUploadBatchMockHandler = (
+  overrideResponse?:
+    | PresignUploadBatchResponse
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, PresignUploadBatchRequest>>[0],
+      ) => Promise<PresignUploadBatchResponse> | PresignUploadBatchResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<PathParams, PresignUploadBatchRequest>(
+    "*/api/v1/uploads/presign/batch",
+    async (info: Parameters<HttpResponseResolver<PathParams, PresignUploadBatchRequest>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPresignUploadBatchResponseMock(),
         { status: 200 },
       );
     },
@@ -66,4 +100,8 @@ export const getReplaceUploadMockHandler = (
     options,
   );
 };
-export const getUploadsMock = () => [getPresignUploadMockHandler(), getReplaceUploadMockHandler()];
+export const getUploadsMock = () => [
+  getPresignUploadMockHandler(),
+  getPresignUploadBatchMockHandler(),
+  getReplaceUploadMockHandler(),
+];

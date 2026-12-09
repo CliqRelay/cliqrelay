@@ -10,6 +10,8 @@ import * as zod from "zod";
 import {
   CreateMediaAssetRequest,
   CreateMediaAssetResponse,
+  CreateMediaAssetsRequest,
+  CreateMediaAssetsResponse,
   DeleteMediaAssetResponse,
   GetAllMediaAssetsResponse,
   GetMediaAssetByIDResponse,
@@ -34,6 +36,14 @@ export const GetAllMediaAssetsByStepIdResponse = GetAllMediaAssetsResponse;
 export const CreateMediaAssetBody = CreateMediaAssetRequest;
 
 export const CreateMediaAssetResponseSchema = CreateMediaAssetResponse;
+
+/**
+ * Creates multiple media assets and reports a result for each item
+ * @summary Create media assets in a batch
+ */
+export const CreateMediaAssetsBatchBody = CreateMediaAssetsRequest;
+
+export const CreateMediaAssetsBatchResponse = CreateMediaAssetsResponse;
 
 /**
  * Retrieves a single media asset by its ID

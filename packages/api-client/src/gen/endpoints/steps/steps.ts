@@ -28,6 +28,8 @@ import type {
 import type {
   CreateStepRequest,
   CreateStepResponse,
+  CreateStepsRequest,
+  CreateStepsResponse,
   DeleteStepResponse,
   DuplicateStepRequest,
   DuplicateStepResponse,
@@ -517,6 +519,91 @@ export const useCreateStep = <TError = unknown, TContext = unknown>(
   TContext
 > => {
   return useMutation(getCreateStepMutationOptions(options), queryClient);
+};
+export const getCreateStepsBatchUrl = () => {
+  return `${import.meta.env.VITE_API_URL}/api/v1/steps/batch`;
+};
+
+/**
+ * Creates multiple steps within one guide in a single request
+ * @summary Create steps in a batch
+ */
+export const createStepsBatch = async (
+  createStepsRequest?: CreateStepsRequest,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<CreateStepsResponse> => {
+  return customFetch<CreateStepsResponse>(getCreateStepsBatchUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(createStepsRequest),
+  });
+};
+
+export const getCreateStepsBatchMutationKey = () => ["createStepsBatch"] as const;
+
+export const getCreateStepsBatchMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createStepsBatch>>,
+    TError,
+    CreateStepsBatchMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createStepsBatch>>,
+  TError,
+  CreateStepsBatchMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateStepsBatchMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createStepsBatch>>,
+    CreateStepsBatchMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createStepsBatch(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateStepsBatchMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createStepsBatch>>
+>;
+export type CreateStepsBatchMutationBody = CreateStepsRequest | undefined;
+export type CreateStepsBatchMutationError = unknown;
+export type CreateStepsBatchMutationVariables = { data?: CreateStepsRequest };
+
+/**
+ * Creates multiple steps within one guide in a single request
+ * @summary Create steps in a batch
+ */
+export const useCreateStepsBatch = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createStepsBatch>>,
+      TError,
+      CreateStepsBatchMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createStepsBatch>>,
+  TError,
+  CreateStepsBatchMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateStepsBatchMutationOptions(options), queryClient);
 };
 export const getReorderStepsUrl = () => {
   return `${import.meta.env.VITE_API_URL}/api/v1/steps/reorder`;

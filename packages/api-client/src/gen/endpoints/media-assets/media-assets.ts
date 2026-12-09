@@ -24,6 +24,8 @@ import type {
 import type {
   CreateMediaAssetRequest,
   CreateMediaAssetResponse,
+  CreateMediaAssetsRequest,
+  CreateMediaAssetsResponse,
   DeleteMediaAssetResponse,
   GetAllMediaAssetsByStepIdParams,
   GetAllMediaAssetsResponse,
@@ -326,6 +328,94 @@ export const useCreateMediaAsset = <TError = unknown, TContext = unknown>(
   TContext
 > => {
   return useMutation(getCreateMediaAssetMutationOptions(options), queryClient);
+};
+export const getCreateMediaAssetsBatchUrl = () => {
+  return `${import.meta.env.VITE_API_URL}/api/v1/media-assets/batch`;
+};
+
+/**
+ * Creates multiple media assets and reports a result for each item
+ * @summary Create media assets in a batch
+ */
+export const createMediaAssetsBatch = async (
+  createMediaAssetsRequest?: CreateMediaAssetsRequest,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<CreateMediaAssetsResponse> => {
+  return customFetch<CreateMediaAssetsResponse>(getCreateMediaAssetsBatchUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(createMediaAssetsRequest),
+  });
+};
+
+export const getCreateMediaAssetsBatchMutationKey = () => ["createMediaAssetsBatch"] as const;
+
+export const getCreateMediaAssetsBatchMutationOptions = <
+  TError = unknown,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createMediaAssetsBatch>>,
+    TError,
+    CreateMediaAssetsBatchMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createMediaAssetsBatch>>,
+  TError,
+  CreateMediaAssetsBatchMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateMediaAssetsBatchMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createMediaAssetsBatch>>,
+    CreateMediaAssetsBatchMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createMediaAssetsBatch(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateMediaAssetsBatchMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createMediaAssetsBatch>>
+>;
+export type CreateMediaAssetsBatchMutationBody = CreateMediaAssetsRequest | undefined;
+export type CreateMediaAssetsBatchMutationError = unknown;
+export type CreateMediaAssetsBatchMutationVariables = { data?: CreateMediaAssetsRequest };
+
+/**
+ * Creates multiple media assets and reports a result for each item
+ * @summary Create media assets in a batch
+ */
+export const useCreateMediaAssetsBatch = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createMediaAssetsBatch>>,
+      TError,
+      CreateMediaAssetsBatchMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createMediaAssetsBatch>>,
+  TError,
+  CreateMediaAssetsBatchMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateMediaAssetsBatchMutationOptions(options), queryClient);
 };
 export const getGetMediaAssetByIdUrl = (id: string) => {
   return `${import.meta.env.VITE_API_URL}/api/v1/media-assets/${id}`;

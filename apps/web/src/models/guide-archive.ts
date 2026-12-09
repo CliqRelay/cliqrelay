@@ -12,6 +12,7 @@ export const GUIDE_ARCHIVE_MAX_FILE_BYTES = GuideArchiveLimit.MaxCompressedBytes
 export const GUIDE_ARCHIVE_TITLE_MAX_LENGTH = 255;
 export const GUIDE_ARCHIVE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
 export const GUIDE_ARCHIVE_UPLOAD_CONCURRENCY = 4;
+export const GUIDE_ARCHIVE_STEP_BATCH_SIZE = 100;
 
 export const GUIDE_ARCHIVE_MESSAGES = {
   invalidFile: "This file is not a valid .zip archive.",

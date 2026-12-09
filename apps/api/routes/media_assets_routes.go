@@ -16,6 +16,7 @@ import (
 
 func MediaAssetsRoutes(cfg *config.HTTPConfig, mediaUseCase interfaces.MediaAssetsUseCase) []authulamodels.Route {
 	createHandler := handlersmediaassets.NewCreateMediaAssetHandler(mediaUseCase)
+	createBatchHandler := handlersmediaassets.NewCreateMediaAssetsHandler(mediaUseCase)
 	getAllHandler := handlersmediaassets.NewGetAllMediaAssetsHandler(mediaUseCase)
 	getByIDHandler := handlersmediaassets.NewGetMediaAssetByIDHandler(mediaUseCase)
 	updateHandler := handlersmediaassets.NewUpdateMediaAssetHandler(mediaUseCase)
@@ -33,6 +34,12 @@ func MediaAssetsRoutes(cfg *config.HTTPConfig, mediaUseCase interfaces.MediaAsse
 			Path:       fmt.Sprintf("%s/media-assets", base),
 			Middleware: authMiddleware,
 			Handler:    createHandler.Handle(),
+		},
+		{
+			Method:     "POST",
+			Path:       fmt.Sprintf("%s/media-assets/batch", base),
+			Middleware: authMiddleware,
+			Handler:    createBatchHandler.Handle(),
 		},
 		{
 			Method:     "GET",
@@ -71,6 +78,17 @@ func RegisterMediaAssetsOpenAPIDocs(svc openapi.OpenAPIService, basePath string)
 		openapi.WithTags("Media Assets"),
 		openapi.WithRequest(&types.CreateMediaAssetRequest{}),
 		openapi.WithResponseStatus(http.StatusCreated, &types.CreateMediaAssetResponse{}),
+	)
+
+	_ = svc.AddOperation(
+		http.MethodPost,
+		fmt.Sprintf("%s/media-assets/batch", basePath),
+		openapi.WithOperationID("createMediaAssetsBatch"),
+		openapi.WithSummary("Create media assets in a batch"),
+		openapi.WithDescription("Creates multiple media assets and reports a result for each item"),
+		openapi.WithTags("Media Assets"),
+		openapi.WithRequest(&types.CreateMediaAssetsRequest{}),
+		openapi.WithResponseStatus(http.StatusCreated, &types.CreateMediaAssetsResponse{}),
 	)
 
 	_ = svc.AddOperation(

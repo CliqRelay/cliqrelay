@@ -143,6 +143,95 @@ func (s *StepsService) Create(ctx context.Context, req *types.CreateStepRequest)
 	return step, nil
 }
 
+func (s *StepsService) CreateBatch(ctx context.Context, req *types.CreateStepsRequest) ([]*models.Step, error) {
+	guide, err := s.getGuideForStep(ctx, req.GuideID.String())
+	if err != nil {
+		return nil, err
+	}
+
+	results := make([]*models.Step, len(req.Steps))
+	pending := make([]*types.CreateStepDTO, 0, len(req.Steps))
+	pendingIndexes := make([]int, 0, len(req.Steps))
+
+	for index := range req.Steps {
+		step := &req.Steps[index]
+		step.GuideID = guide.ID
+
+		if step.ClientStepID != nil {
+			existing, err := s.resolveClientStep(ctx, step)
+			if err != nil {
+				return nil, err
+			}
+			if existing != nil {
+				results[index] = existing
+				continue
+			}
+		}
+
+		if err := runCreateStepHooks(s.hooks.BeforeCreateHooks(), ctx, step); err != nil {
+			return nil, err
+		}
+
+		pending = append(pending, &types.CreateStepDTO{
+			GuideID:       guide.ID,
+			Type:          step.Type,
+			Action:        step.Action,
+			ActionText:    step.ActionText,
+			URL:           step.URL,
+			Notes:         step.Notes,
+			TargetElement: step.TargetElement,
+			CanvasContent: step.CanvasContent,
+			ClientStepID:  step.ClientStepID,
+		})
+		pendingIndexes = append(pendingIndexes, index)
+	}
+
+	if len(pending) == 0 {
+		return results, nil
+	}
+
+	created, err := s.stepsRepo.CreateBatch(ctx, pending)
+	if err != nil {
+		if errors.Is(err, constants.ErrDuplicateClientID) {
+			return s.resolveBatchAfterRace(ctx, req, results)
+		}
+		return nil, err
+	}
+
+	for index, step := range created {
+		results[pendingIndexes[index]] = step
+	}
+
+	s.recalculateGuideDuration(ctx, guide.ID.String())
+
+	for _, step := range created {
+		if err := runStepHooks(s.hooks.AfterCreateHooks(), ctx, step); err != nil {
+			return nil, err
+		}
+	}
+
+	return results, nil
+}
+
+func (s *StepsService) resolveBatchAfterRace(ctx context.Context, req *types.CreateStepsRequest, results []*models.Step) ([]*models.Step, error) {
+	for index := range req.Steps {
+		if results[index] != nil {
+			continue
+		}
+
+		existing, err := s.resolveClientStep(ctx, &req.Steps[index])
+		if err != nil {
+			return nil, err
+		}
+		if existing == nil {
+			return nil, fmt.Errorf("%w: batch contains a client step id created concurrently", constants.ErrClientIDConflict)
+		}
+		results[index] = existing
+	}
+
+	return results, nil
+}
+
 func (s *StepsService) resolveClientStepAfterRace(ctx context.Context, req *types.CreateStepRequest) (*models.Step, error) {
 	existing, err := s.resolveClientStep(ctx, req)
 	if err != nil {
