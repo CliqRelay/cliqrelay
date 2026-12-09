@@ -23,6 +23,11 @@ func (m *MockStorageService) PutObject(ctx context.Context, bucket, key string, 
 	return args.Error(0)
 }
 
+func (m *MockStorageService) PutObjectWithCacheControl(ctx context.Context, bucket, key string, body io.Reader, contentType string, cacheControl string) error {
+	args := m.Called(ctx, bucket, key, body, contentType, cacheControl)
+	return args.Error(0)
+}
+
 func (m *MockStorageService) DeleteObject(ctx context.Context, bucket, key string) error {
 	args := m.Called(ctx, bucket, key)
 	return args.Error(0)

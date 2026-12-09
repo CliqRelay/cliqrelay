@@ -3,10 +3,12 @@ import { browser } from "wxt/browser";
 import { BridgeMessageTypes, bridgeRequestSchema } from "@repo/data-commons";
 
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
-import type { RecordingStatus } from "@/models";
+import type { ExtensionSettings, MaskMode, RecordingStatus } from "@/models";
 import { createCaptureService } from "@/services/capture";
 import { createHighlightOverlay } from "@/services/highlight";
+import { collectMaskConfig } from "@/services/masking";
 import { recordingStatusStore } from "@/services/recording";
+import { getSettings, watchSettings } from "@/services/settings";
 import { isAllowedOrigin } from "@/utils/http";
 import { isMessageOfType } from "@/utils/message";
 
@@ -16,6 +18,8 @@ export default defineContentScript({
     document.documentElement.dataset.cliqrelayExtension = "true";
 
     let isRecording = false;
+    let maskingEnabled = false;
+    let maskMode: MaskMode = "blur";
 
     const captureService = createCaptureService({
       sink: browser.runtime.sendMessage,
@@ -26,6 +30,14 @@ export default defineContentScript({
           url,
         }),
       shouldPrime: () => isRecording,
+      collectMasks: () =>
+        maskingEnabled
+          ? collectMaskConfig(
+              document,
+              { width: window.innerWidth, height: window.innerHeight },
+              maskMode,
+            )
+          : undefined,
     });
     const stopCapture = captureService.start();
 
@@ -47,8 +59,22 @@ export default defineContentScript({
       }
     });
 
+    let hasObservedSettings = false;
+    const applySettings = (settings: ExtensionSettings) => {
+      hasObservedSettings = true;
+      maskingEnabled = settings.masking.enabled;
+      maskMode = settings.masking.mode;
+    };
+    const unwatchSettings = watchSettings(applySettings);
+    void getSettings().then((settings) => {
+      if (!hasObservedSettings) {
+        applySettings(settings);
+      }
+    });
+
     ctx.onInvalidated(() => {
       unwatchRecordingStatus();
+      unwatchSettings();
       highlightOverlay.disable();
       stopCapture();
     });

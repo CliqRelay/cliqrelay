@@ -4,6 +4,8 @@ import type {
   FrameSource,
   LocalSession,
   LocalStep,
+  MaskConfig,
+  ProcessScreenshotOptions,
   ProcessedScreenshot,
   RecordingLifecycleStore,
   ScreenshotFrame,
@@ -28,7 +30,10 @@ type OutboxWriterDeps = {
   repository: OutboxRepository;
   lifecycleStore: RecordingLifecycleStore;
   frameSource: Pick<FrameSource, "captureInteraction" | "captureNavigation">;
-  processScreenshot?: (dataUrl: string) => Promise<ProcessedScreenshot>;
+  processScreenshot?: (
+    dataUrl: string,
+    options?: ProcessScreenshotOptions,
+  ) => Promise<ProcessedScreenshot>;
 };
 
 /**
@@ -105,8 +110,8 @@ export const createOutboxWriter = ({
     return repository.appendStep(navigationStepInput(session, url, capturedAt, "none"));
   };
 
-  const enrich = (stepIds: readonly string[], dataUrl: string): Promise<void> =>
-    enrichmentQueue.enqueue({ stepIds, dataUrl });
+  const enrich = (stepIds: readonly string[], dataUrl: string, mask?: MaskConfig): Promise<void> =>
+    enrichmentQueue.enqueue({ stepIds, dataUrl, mask });
 
   const writeCapture = async (
     message: CaptureBridgeMessage,
@@ -171,7 +176,7 @@ export const createOutboxWriter = ({
       return rows.step;
     }
 
-    await enrich(rows.stepIds, result.dataUrl);
+    await enrich(rows.stepIds, result.dataUrl, payload.mask);
     return rows.step;
   };
 

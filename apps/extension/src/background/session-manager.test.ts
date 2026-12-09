@@ -16,9 +16,11 @@ const NOW = new Date().toISOString();
 
 const settings = {
   capturePreferences: { captureClicks: true, captureInput: true },
+  masking: { enabled: false, mode: "blur" as const },
 };
 const updatedSettings = {
   capturePreferences: { captureClicks: false, captureInput: true },
+  masking: { enabled: false, mode: "blur" as const },
 };
 
 const { apiMock, authulaMock } = vi.hoisted(() => ({

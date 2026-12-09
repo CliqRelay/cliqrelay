@@ -650,6 +650,98 @@ func TestBunMediaAssetsRepository_Tx(t *testing.T) {
 	}
 }
 
+func TestBunMediaAssetsRepository_LockByIDForUpdate(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		setup   func(*bun.DB) uuid.UUID
+		wantErr error
+	}{
+		{
+			name: "locks an existing media asset",
+			setup: func(db *bun.DB) uuid.UUID {
+				stepID, _ := seedSimpleStep(t, db)
+				asset := seedMediaAsset(t, db, stepID, fmt.Sprintf("/uploads/lock-%s.webp", uuid.New()))
+				return asset.ID
+			},
+		},
+		{
+			name:    "returns not found for a missing media asset",
+			setup:   func(*bun.DB) uuid.UUID { return uuid.New() },
+			wantErr: constants.ErrMediaAssetNotFound,
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := mediaAssetsDB
+			repo := mediaassetsrepositories.NewBunMediaAssetsRepository(db)
+			assetID := tt.setup(db)
+
+			var locked *models.MediaAsset
+			err := repo.Tx(context.Background(), func(ctx context.Context, txRepo interfaces.MediaAssetsRepository) error {
+				var lockErr error
+				locked, lockErr = txRepo.LockByIDForUpdate(ctx, assetID)
+				return lockErr
+			})
+
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			require.NotNil(t, locked)
+			assert.Equal(t, assetID, locked.ID)
+		})
+	}
+}
+
+func TestBunMediaAssetsRepository_UpdateRedactions(t *testing.T) {
+	t.Parallel()
+
+	db := mediaAssetsDB
+	repo := mediaassetsrepositories.NewBunMediaAssetsRepository(db)
+	stepID, _ := seedSimpleStep(t, db)
+	asset := seedMediaAsset(t, db, stepID, fmt.Sprintf("/uploads/redactions-%s.webp", uuid.New()))
+
+	applied := &models.AppliedRedactions{
+		Boxes:     []models.RedactionBox{{X: 0.1, Y: 0.2, Width: 0.3, Height: 0.4}},
+		Mode:      models.MaskModeBlur,
+		AppliedAt: time.Now().UTC().Truncate(time.Microsecond),
+		AppliedBy: "user-1",
+	}
+	thumbnail := "data:image/webp;base64,abc"
+	byteSize := 1234
+
+	updated, err := repo.Update(context.Background(), &types.UpdateMediaAssetDTO{
+		ID:         asset.ID,
+		Thumbnail:  &thumbnail,
+		ByteSize:   &byteSize,
+		Redactions: applied,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, updated)
+	require.NotNil(t, updated.Redactions)
+	assert.Equal(t, applied.Mode, updated.Redactions.Mode)
+	assert.Equal(t, applied.AppliedBy, updated.Redactions.AppliedBy)
+	require.Len(t, updated.Redactions.Boxes, 1)
+	assert.Equal(t, applied.Boxes[0], updated.Redactions.Boxes[0])
+	require.NotNil(t, updated.Thumbnail)
+	assert.Equal(t, thumbnail, *updated.Thumbnail)
+	require.NotNil(t, updated.ByteSize)
+	assert.Equal(t, byteSize, *updated.ByteSize)
+
+	reloaded, err := repo.GetByID(context.Background(), asset.ID.String())
+	require.NoError(t, err)
+	require.NotNil(t, reloaded)
+	require.NotNil(t, reloaded.Redactions)
+	assert.Equal(t, applied.Boxes[0], reloaded.Redactions.Boxes[0])
+}
+
 func TestBunMediaAssetsRepository_ExistingStoragePaths(t *testing.T) {
 	t.Parallel()
 

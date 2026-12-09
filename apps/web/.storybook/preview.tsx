@@ -1,7 +1,29 @@
+import { type ReactNode, useState } from "react";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
 import type { Preview } from "@storybook/react-vite";
 
 import "../src/styles.css";
 import { TooltipProvider } from "../src/components/ui/tooltip";
+
+function StoryProviders({ children }: { children: ReactNode }) {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false },
+          mutations: { retry: false },
+        },
+      }),
+  );
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>{children}</TooltipProvider>
+    </QueryClientProvider>
+  );
+}
 
 const preview: Preview = {
   parameters: {
@@ -14,11 +36,11 @@ const preview: Preview = {
   },
   decorators: [
     (Story) => (
-      <TooltipProvider>
+      <StoryProviders>
         <div className="mx-auto max-w-3xl p-6">
           <Story />
         </div>
-      </TooltipProvider>
+      </StoryProviders>
     ),
   ],
 };

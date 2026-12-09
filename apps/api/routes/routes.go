@@ -17,7 +17,7 @@ func InitRoutes(cfg *config.HTTPConfig, useCases *interfaces.DomainUseCases, ser
 	routes = append(routes, TeamsRoutes(cfg, useCases.TeamsUseCase)...)
 	routes = append(routes, GuidesRoutes(cfg, useCases.GuidesUseCase)...)
 	routes = append(routes, StepsRoutes(cfg, useCases.StepsUseCase)...)
-	routes = append(routes, MediaAssetsRoutes(cfg, useCases.MediaAssetsUseCase)...)
+	routes = append(routes, MediaAssetsRoutes(cfg, useCases.MediaAssetsUseCase, useCases.RedactionsUseCase)...)
 	routes = append(routes, UploadRoutes(cfg, useCases.UploadsUseCase)...)
 
 	for _, extra := range extraRoutes {

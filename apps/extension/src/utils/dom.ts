@@ -104,6 +104,34 @@ export const isSensitiveField = (element: Element | null): boolean => {
 export const isSensitiveTextField = (element: Element | null): boolean =>
   element !== null && isTextEntryField(element) && isSensitiveField(element);
 
+export const EXPLICIT_SENSITIVE_SELECTOR = [
+  'input[type="password"]',
+  'input[autocomplete*="cc-"]',
+  'input[autocomplete*="one-time-code"]',
+  'input[autocomplete*="current-password"]',
+  'input[autocomplete*="new-password"]',
+  'input[name*="cvv" i]',
+  'input[name*="cvc" i]',
+  'input[name*="card" i]',
+  'input[name*="otp" i]',
+  'input[name*="ssn" i]',
+  '[data-mask="true"]',
+  "[data-sensitive]",
+  ".private-data",
+].join(",");
+
+export const isSensitiveElement = (element: Element | null): boolean => {
+  if (!element) {
+    return false;
+  }
+
+  return (
+    isSensitiveField(element) ||
+    element.matches(EXPLICIT_SENSITIVE_SELECTOR) ||
+    element.closest(EXPLICIT_SENSITIVE_SELECTOR) != null
+  );
+};
+
 export const getSelector = (element: Element) => {
   const dataTestId = element.getAttribute("data-testid");
   if (dataTestId) {
@@ -257,7 +285,9 @@ export const getEventTargetElement = (
           height: boundingBox.height,
         }
       : undefined,
-    innerText: getElementText(target).replace(/\s+/g, " ").trim() || undefined,
+    innerText: isSensitiveElement(target)
+      ? undefined
+      : getElementText(target).replace(/\s+/g, " ").trim() || undefined,
     tagName,
     elementType: isInput ? target.type : undefined,
     ariaLabel: target.getAttribute("aria-label") || undefined,

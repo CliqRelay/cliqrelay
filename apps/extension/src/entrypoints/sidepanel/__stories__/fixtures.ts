@@ -152,6 +152,10 @@ export const settings: ExtensionSettings = {
     captureClicks: true,
     captureInput: true,
   },
+  masking: {
+    enabled: false,
+    mode: "blur",
+  },
 };
 
 export const activePinnedTab: PinnedTab = {
