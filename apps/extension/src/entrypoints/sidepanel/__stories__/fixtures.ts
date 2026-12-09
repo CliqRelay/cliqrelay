@@ -1,3 +1,4 @@
+import { defaultMaskCategories } from "@/models";
 import type {
   ExtensionSettings,
   LocalSession,
@@ -155,6 +156,7 @@ export const settings: ExtensionSettings = {
   masking: {
     enabled: false,
     mode: "blur",
+    categories: defaultMaskCategories,
   },
 };
 

@@ -1,6 +1,6 @@
 import type { StepAction } from "@repo/api-client";
 
-import type { TargetElement } from "@/models";
+import { MASK_CATEGORY_SELECTORS, type TargetElement } from "@/models";
 
 const escapeAttributeValue = (value: string) =>
   value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
@@ -104,24 +104,7 @@ export const isSensitiveField = (element: Element | null): boolean => {
 export const isSensitiveTextField = (element: Element | null): boolean =>
   element !== null && isTextEntryField(element) && isSensitiveField(element);
 
-export const EXPLICIT_SENSITIVE_SELECTOR = [
-  'input[type="password"]',
-  'input[type="email"]',
-  'input[autocomplete*="cc-"]',
-  'input[autocomplete*="one-time-code"]',
-  'input[autocomplete*="current-password"]',
-  'input[autocomplete*="new-password"]',
-  'input[autocomplete="email"]',
-  'input[name*="cvv" i]',
-  'input[name*="cvc" i]',
-  'input[name*="card" i]',
-  'input[name*="otp" i]',
-  'input[name*="ssn" i]',
-  'input[name*="email" i]',
-  '[data-mask="true"]',
-  "[data-sensitive]",
-  ".private-data",
-].join(",");
+export const EXPLICIT_SENSITIVE_SELECTOR = Object.values(MASK_CATEGORY_SELECTORS).flat().join(",");
 
 export const isSensitiveElement = (element: Element | null): boolean => {
   if (!element) {

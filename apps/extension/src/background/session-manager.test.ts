@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "@repo/api-client";
 
 import { createSessionManager } from "./session-manager";
-import type {
-  LocalSession,
-  LocalStep,
-  OutboxLifecycle,
-  RecordingLifecycleStore,
-  SidePanelCommand,
+import {
+  defaultMaskCategories,
+  type LocalSession,
+  type LocalStep,
+  type OutboxLifecycle,
+  type RecordingLifecycleStore,
+  type SidePanelCommand,
 } from "@/models";
 import type { GetSettings, UpdateSettings } from "@/services/settings";
 
@@ -16,11 +17,11 @@ const NOW = new Date().toISOString();
 
 const settings = {
   capturePreferences: { captureClicks: true, captureInput: true },
-  masking: { enabled: false, mode: "blur" as const },
+  masking: { enabled: false, mode: "blur" as const, categories: defaultMaskCategories },
 };
 const updatedSettings = {
   capturePreferences: { captureClicks: false, captureInput: true },
-  masking: { enabled: false, mode: "blur" as const },
+  masking: { enabled: false, mode: "blur" as const, categories: defaultMaskCategories },
 };
 
 const { apiMock, authulaMock } = vi.hoisted(() => ({

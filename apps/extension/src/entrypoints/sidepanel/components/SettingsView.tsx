@@ -20,6 +20,8 @@ import {
   defaultExtensionSettings,
   type ExtensionSettings,
   extensionSettingsSchema,
+  MASK_CATEGORIES,
+  maskCategoryLabels,
   type MaskMode,
 } from "@/models";
 
@@ -33,7 +35,7 @@ export function SettingsView({ settings, onUpdate, localSync }: SettingsViewProp
   const [saved, setSaved] = useState<boolean>(false);
 
   const form = useForm({
-    defaultValues: defaultExtensionSettings,
+    defaultValues: settings ?? defaultExtensionSettings,
     validators: { onChange: extensionSettingsSchema },
   });
 
@@ -95,23 +97,49 @@ export function SettingsView({ settings, onUpdate, localSync }: SettingsViewProp
                 </div>
 
                 {field.state.value.enabled && (
-                  <div className="flex items-center justify-between gap-3">
-                    <Label className="text-xs font-medium">Mask style</Label>
-                    <Select
-                      value={field.state.value.mode}
-                      onValueChange={(mode) =>
-                        field.handleChange({ ...field.state.value, mode: mode as MaskMode })
-                      }
-                    >
-                      <SelectTrigger className="h-7 w-28 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="blur">Blur</SelectItem>
-                        <SelectItem value="solid">Solid fill</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <Label className="text-xs font-medium">Mask style</Label>
+                      <Select
+                        value={field.state.value.mode}
+                        onValueChange={(mode) =>
+                          field.handleChange({ ...field.state.value, mode: mode as MaskMode })
+                        }
+                      >
+                        <SelectTrigger className="h-7 w-28 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="blur">Blur</SelectItem>
+                          <SelectItem value="solid">Solid fill</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex flex-col gap-2 border-t border-border/50 pt-3">
+                      <p className="text-[11px] text-muted-foreground">Fields to mask</p>
+                      {MASK_CATEGORIES.map((category) => (
+                        <div key={category} className="flex items-center justify-between gap-3">
+                          <Label htmlFor={`masking-${category}`} className="text-xs font-medium">
+                            {maskCategoryLabels[category]}
+                          </Label>
+                          <Switch
+                            id={`masking-${category}`}
+                            checked={field.state.value.categories[category]}
+                            onCheckedChange={(checked) =>
+                              field.handleChange({
+                                ...field.state.value,
+                                categories: {
+                                  ...field.state.value.categories,
+                                  [category]: checked,
+                                },
+                              })
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
             )}

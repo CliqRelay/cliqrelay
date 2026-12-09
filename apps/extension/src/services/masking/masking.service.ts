@@ -1,7 +1,10 @@
-import type { MaskBox, MaskConfig, MaskMode } from "@/models";
-import { EXPLICIT_SENSITIVE_SELECTOR, isSensitiveField } from "@/utils/dom";
-
-const FIELD_SELECTOR = "input, textarea, [contenteditable='true']";
+import {
+  MASK_CATEGORY_SELECTORS,
+  type MaskBox,
+  type MaskCategories,
+  type MaskConfig,
+  type MaskMode,
+} from "@/models";
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -19,17 +22,21 @@ const isVisible = (element: HTMLElement): boolean => {
   return style != null && style.display !== "none" && style.visibility !== "hidden";
 };
 
-export const collectSensitiveElements = (root: Document): HTMLElement[] => {
+export const collectSensitiveElements = (
+  root: Document,
+  categories: MaskCategories,
+): HTMLElement[] => {
+  const selectors = Object.entries(MASK_CATEGORY_SELECTORS)
+    .filter(([category]) => categories[category as keyof MaskCategories])
+    .flatMap(([, values]) => values);
+
+  if (selectors.length === 0) {
+    return [];
+  }
+
   const found = new Set<HTMLElement>();
-
-  root.querySelectorAll(EXPLICIT_SENSITIVE_SELECTOR).forEach((element) => {
+  root.querySelectorAll(selectors.join(",")).forEach((element) => {
     if (element instanceof HTMLElement) {
-      found.add(element);
-    }
-  });
-
-  root.querySelectorAll(FIELD_SELECTOR).forEach((element) => {
-    if (element instanceof HTMLElement && isSensitiveField(element)) {
       found.add(element);
     }
   });
@@ -64,8 +71,9 @@ export const collectMaskConfig = (
   root: Document,
   viewport: { width: number; height: number },
   mode: MaskMode,
+  categories: MaskCategories,
 ): MaskConfig | undefined => {
-  const boxes = collectSensitiveElements(root)
+  const boxes = collectSensitiveElements(root, categories)
     .map((element) => toMaskBox(element, viewport))
     .filter((box): box is MaskBox => box != null);
 

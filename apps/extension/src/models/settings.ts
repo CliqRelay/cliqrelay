@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { maskModeSchema } from "./masking";
+import { defaultMaskCategories, maskCategoriesSchema, maskModeSchema } from "./masking";
 import { getValidationResult } from "./validation";
 
 export const extensionSettingsSchema = z.object({
@@ -11,6 +11,7 @@ export const extensionSettingsSchema = z.object({
   masking: z.object({
     enabled: z.boolean(),
     mode: maskModeSchema,
+    categories: maskCategoriesSchema,
   }),
 });
 export type ExtensionSettings = z.infer<typeof extensionSettingsSchema>;
@@ -23,6 +24,7 @@ export const defaultExtensionSettings: ExtensionSettings = {
   masking: {
     enabled: false,
     mode: "blur",
+    categories: defaultMaskCategories,
   },
 };
 

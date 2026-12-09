@@ -19,6 +19,10 @@ const mergeSettings = (stored?: Partial<ExtensionSettings>): ExtensionSettings =
   masking: {
     ...defaultExtensionSettings.masking,
     ...stored?.masking,
+    categories: {
+      ...defaultExtensionSettings.masking.categories,
+      ...stored?.masking?.categories,
+    },
   },
 });
 
@@ -65,6 +69,10 @@ export const updateSettingsFactory = (storage: BrowserStorage, getSettings: GetS
       masking: {
         ...current.masking,
         ...updates.masking,
+        categories: {
+          ...current.masking.categories,
+          ...updates.masking?.categories,
+        },
       },
     };
     await storage.set({ [settingsStorageKey]: merged });
