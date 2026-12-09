@@ -237,9 +237,11 @@ export function ImportGuideDialog({ open, onOpenChange, onOpenGuide }: Props) {
         {status === "working" ? (
           <div className="space-y-2">
             {fileName && (
-              <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                <FileArchive className="size-4" />
-                <span className="truncate">{fileName}</span>
+              <div className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <FileArchive className="size-4 shrink-0" />
+                <span className="min-w-0 truncate" title={fileName}>
+                  {fileName}
+                </span>
               </div>
             )}
             <ImportGuideProgress progress={progress} canCancel={canCancel} onCancel={cancel} />
