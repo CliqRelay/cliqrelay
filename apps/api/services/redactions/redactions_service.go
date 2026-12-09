@@ -152,7 +152,7 @@ func (s *RedactionsService) redact(
 	if err != nil {
 		return nil, "", 0, fmt.Errorf("get media object: %w", err)
 	}
-	defer object.Close()
+	defer func() { _ = object.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(object, int64(constants.StepUploadMaxBytes)*4))
 	if err != nil {
