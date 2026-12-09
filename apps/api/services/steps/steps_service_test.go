@@ -1278,43 +1278,220 @@ func TestStepsService_CreateBatch(t *testing.T) {
 	t.Parallel()
 
 	guideID := uuid.New()
-	mockStepsRepo := new(tests.MockStepsRepository)
-	mockGuidesRepo := new(tests.MockGuidesRepository)
-	mockPresignClient := new(tests.MockPresignService)
+	guide := &models.Guide{ID: guideID, CreatorID: new("test-user"), Title: "Test Guide", Status: models.StatusDraft}
 
-	mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-		Return(&models.Guide{ID: guideID, CreatorID: new("test-user"), Title: "Test Guide", Status: models.StatusDraft}, nil).
-		Once()
-	mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).
-		Return(nil, nil).
-		Twice()
-	mockStepsRepo.On("CreateBatch", mock.Anything, mock.MatchedBy(func(dtos []*types.CreateStepDTO) bool {
-		return len(dtos) == 2 && dtos[0].ClientStepID != nil && dtos[1].ClientStepID != nil
-	})).
-		Return([]*models.Step{
-			{ID: uuid.New(), GuideID: guideID, SortOrder: "a0"},
-			{ID: uuid.New(), GuideID: guideID, SortOrder: "a1"},
-		}, nil).
-		Once()
-	tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
+	cases := []struct {
+		name      string
+		steps     []types.CreateStepRequest
+		setup     func(*testing.T, *tests.MockStepsRepository, *tests.MockGuidesRepository)
+		hooks     func() *interfaces.StepHooks
+		wantErr   bool
+		wantErrIs error
+		check     func(*testing.T, []*models.Step)
+	}{
+		{
+			name: "creates new steps in request order",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(nil, nil).Twice()
+				mockStepsRepo.On("CreateBatch", mock.Anything, mock.MatchedBy(func(dtos []*types.CreateStepDTO) bool {
+					return len(dtos) == 2 && dtos[0].ClientStepID != nil && dtos[1].ClientStepID != nil
+				})).
+					Return([]*models.Step{
+						{ID: uuid.New(), GuideID: guideID, SortOrder: "a0"},
+						{ID: uuid.New(), GuideID: guideID, SortOrder: "a1"},
+					}, nil).
+					Once()
+			},
+			check: func(t *testing.T, created []*models.Step) {
+				require.Len(t, created, 2)
+				assert.Equal(t, "a0", created[0].SortOrder)
+				assert.Equal(t, "a1", created[1].SortOrder)
+			},
+		},
+		{
+			name: "reuses existing steps for duplicate client IDs",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				existingA := &models.Step{ID: uuid.New(), GuideID: guideID, Type: models.StepTypeInteraction}
+				existingB := &models.Step{ID: uuid.New(), GuideID: guideID, Type: models.StepTypeInteraction}
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(existingA, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(existingB, nil).Once()
 
-	svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), (*interfaces.StepHooks)(nil))
-
-	req := &types.CreateStepsRequest{
-		GuideID: guideID,
-		Steps: []types.CreateStepRequest{
-			{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
-			{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+				t.Cleanup(func() {
+					mockStepsRepo.AssertNotCalled(t, "CreateBatch", mock.Anything, mock.Anything)
+				})
+			},
+			check: func(t *testing.T, created []*models.Step) {
+				require.Len(t, created, 2)
+				assert.Equal(t, models.StepTypeInteraction, created[0].Type)
+				assert.Equal(t, models.StepTypeInteraction, created[1].Type)
+			},
+		},
+		{
+			name: "creates only the steps that do not already exist",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				existing := &models.Step{ID: uuid.New(), GuideID: guideID, Type: models.StepTypeInteraction}
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(existing, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(nil, nil).Once()
+				mockStepsRepo.On("CreateBatch", mock.Anything, mock.MatchedBy(func(dtos []*types.CreateStepDTO) bool {
+					return len(dtos) == 1
+				})).
+					Return([]*models.Step{{ID: uuid.New(), GuideID: guideID, SortOrder: "a0"}}, nil).
+					Once()
+			},
+			check: func(t *testing.T, created []*models.Step) {
+				require.Len(t, created, 2)
+				assert.Equal(t, "a0", created[1].SortOrder)
+			},
+		},
+		{
+			name: "returns an error when the guide does not exist",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(nil, nil).Once()
+			},
+			wantErr:   true,
+			wantErrIs: constants.ErrGuideNotFound,
+		},
+		{
+			name: "propagates a guide lookup error",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(nil, assert.AnError).Once()
+			},
+			wantErr:   true,
+			wantErrIs: assert.AnError,
+		},
+		{
+			name: "propagates a batch repository error",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(nil, nil).Once()
+				mockStepsRepo.On("CreateBatch", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+			},
+			wantErr:   true,
+			wantErrIs: assert.AnError,
+		},
+		{
+			name: "resolves steps created concurrently after a duplicate client ID",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				existingA := &models.Step{ID: uuid.New(), GuideID: guideID, Type: models.StepTypeInteraction}
+				existingB := &models.Step{ID: uuid.New(), GuideID: guideID, Type: models.StepTypeInteraction}
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(nil, nil).Twice()
+				mockStepsRepo.On("CreateBatch", mock.Anything, mock.Anything).Return(nil, constants.ErrDuplicateClientID).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(existingA, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(existingB, nil).Once()
+			},
+			check: func(t *testing.T, created []*models.Step) {
+				require.Len(t, created, 2)
+			},
+		},
+		{
+			name: "stops before creating when a before-create hook fails",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(nil, nil).Once()
+			},
+			hooks: func() *interfaces.StepHooks {
+				hooks := &interfaces.StepHooks{}
+				hooks.RegisterBeforeCreate(func(context.Context, *types.CreateStepRequest) error {
+					return assert.AnError
+				})
+				return hooks
+			},
+			wantErr:   true,
+			wantErrIs: assert.AnError,
+		},
+		{
+			name: "propagates an after-create hook error",
+			steps: []types.CreateStepRequest{
+				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
+			},
+			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(nil, nil).Once()
+				mockStepsRepo.On("CreateBatch", mock.Anything, mock.Anything).
+					Return([]*models.Step{{ID: uuid.New(), GuideID: guideID, SortOrder: "a0"}}, nil).
+					Once()
+			},
+			hooks: func() *interfaces.StepHooks {
+				hooks := &interfaces.StepHooks{}
+				hooks.RegisterAfterCreate(func(context.Context, *models.Step) error {
+					return assert.AnError
+				})
+				return hooks
+			},
+			wantErr:   true,
+			wantErrIs: assert.AnError,
 		},
 	}
 
-	created, err := svc.CreateBatch(context.Background(), req)
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	require.NoError(t, err)
-	require.Len(t, created, 2)
-	assert.Equal(t, "a0", created[0].SortOrder)
-	assert.Equal(t, "a1", created[1].SortOrder)
+			mockStepsRepo := new(tests.MockStepsRepository)
+			mockGuidesRepo := new(tests.MockGuidesRepository)
+			mockPresignClient := new(tests.MockPresignService)
+			tt.setup(t, mockStepsRepo, mockGuidesRepo)
+			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 
-	mockStepsRepo.AssertExpectations(t)
-	mockGuidesRepo.AssertExpectations(t)
+			var hooks *interfaces.StepHooks
+			if tt.hooks != nil {
+				hooks = tt.hooks()
+			}
+
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), hooks)
+
+			created, err := svc.CreateBatch(context.Background(), &types.CreateStepsRequest{
+				GuideID: guideID,
+				Steps:   tt.steps,
+			})
+
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Nil(t, created)
+				if tt.wantErrIs != nil {
+					assert.ErrorIs(t, err, tt.wantErrIs)
+				}
+			} else {
+				require.NoError(t, err)
+				if tt.check != nil {
+					tt.check(t, created)
+				}
+			}
+
+			mockStepsRepo.AssertExpectations(t)
+			mockGuidesRepo.AssertExpectations(t)
+		})
+	}
 }
