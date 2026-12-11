@@ -6,11 +6,13 @@ import type { RedactionBox } from "@repo/data-commons";
 
 import { Button } from "@/components/ui/button";
 import { useMaskDrawing } from "@/hooks/useMaskDrawing";
+import { cn } from "@/lib/utils";
 
 type Props = {
   boxes: RedactionBox[];
   enabled?: boolean;
   zoom?: number;
+  className?: string;
   onAdd: (box: RedactionBox) => void;
   onRemove: (index: number) => void;
 };
@@ -22,7 +24,7 @@ const boxStyle = (box: RedactionBox) => ({
   height: `${box.height * 100}%`,
 });
 
-export function MaskEditor({ boxes, enabled = true, zoom = 1, onAdd, onRemove }: Props) {
+export function MaskEditor({ boxes, enabled = true, zoom = 1, className, onAdd, onRemove }: Props) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const { draft, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel } =
@@ -36,7 +38,7 @@ export function MaskEditor({ boxes, enabled = true, zoom = 1, onAdd, onRemove }:
     <div
       ref={overlayRef}
       data-slot="mask-editor"
-      className="absolute inset-0 z-5 cursor-crosshair touch-none"
+      className={cn("absolute inset-0 z-5 cursor-crosshair touch-none", className)}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}

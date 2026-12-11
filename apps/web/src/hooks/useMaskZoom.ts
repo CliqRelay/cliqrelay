@@ -1,13 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 5;
 const BUTTON_ZOOM_FACTOR = 1.25;
 const WHEEL_ZOOM_SPEED = 0.0015;
 const WHEEL_LINE_HEIGHT = 16;
+const SPACE_KEY_CODE = "Space";
 
 type Point = { x: number; y: number };
 type ZoomTransform = { scale: number; x: number; y: number };
+type PanState = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+  baseX: number;
+  baseY: number;
+  width: number;
+  height: number;
+  viewportWidth: number;
+  viewportHeight: number;
+};
 
 const IDENTITY: ZoomTransform = { scale: 1, x: 0, y: 0 };
 
@@ -22,6 +36,17 @@ const normalizeWheelDelta = (event: WheelEvent, viewport: HTMLElement) => {
   if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * WHEEL_LINE_HEIGHT;
   if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * viewport.clientHeight;
   return event.deltaY;
+};
+
+const isEditableTarget = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+const clampAxis = (value: number, base: number, size: number, viewportSize: number) => {
+  const alignsToStart = size <= viewportSize;
+  const min = alignsToStart ? -base : viewportSize - size - base;
+  const max = alignsToStart ? viewportSize - size - base : -base;
+  return Math.min(max, Math.max(min, value));
 };
 
 function zoomAround(
@@ -54,6 +79,9 @@ export function useMaskZoom() {
   const contentRef = useRef<HTMLDivElement>(null);
   const [transform, setTransform] = useState<ZoomTransform>(IDENTITY);
   const transformRef = useRef(transform);
+  const [isSpaceHeld, setIsSpaceHeld] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+  const panRef = useRef<PanState | null>(null);
 
   const apply = (next: ZoomTransform) => {
     transformRef.current = next;
@@ -102,6 +130,106 @@ export function useMaskZoom() {
     return () => viewport.removeEventListener("wheel", handleWheel);
   }, [viewport]);
 
+  useEffect(() => {
+    if (!viewport) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== SPACE_KEY_CODE || isEditableTarget(event.target)) return;
+      event.preventDefault();
+      if (!event.repeat) setIsSpaceHeld(true);
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== SPACE_KEY_CODE) return;
+      setIsSpaceHeld(false);
+    };
+
+    const handleBlur = () => setIsSpaceHeld(false);
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleBlur);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleBlur);
+    };
+  }, [viewport]);
+
+  const canPan = isSpaceHeld && transform.scale > MIN_SCALE;
+
+  const handlePanPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isSpaceHeld || transformRef.current.scale <= MIN_SCALE || event.button !== 0) return;
+
+    const content = contentRef.current;
+    if (!viewport || !content) return;
+
+    event.preventDefault();
+
+    const rect = viewport.getBoundingClientRect();
+    const contentRect = content.getBoundingClientRect();
+
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {}
+
+    panRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: transformRef.current.x,
+      originY: transformRef.current.y,
+      baseX: contentRect.left - rect.left - transformRef.current.x,
+      baseY: contentRect.top - rect.top - transformRef.current.y,
+      width: contentRect.width,
+      height: contentRect.height,
+      viewportWidth: rect.width,
+      viewportHeight: rect.height,
+    };
+    setIsPanning(true);
+  };
+
+  const handlePanPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+
+    event.preventDefault();
+    apply({
+      ...transformRef.current,
+      x: clampAxis(
+        pan.originX + event.clientX - pan.startX,
+        pan.baseX,
+        pan.width,
+        pan.viewportWidth,
+      ),
+      y: clampAxis(
+        pan.originY + event.clientY - pan.startY,
+        pan.baseY,
+        pan.height,
+        pan.viewportHeight,
+      ),
+    });
+  };
+
+  const finishPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+
+    panRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setIsPanning(false);
+  };
+
+  const reset = () => {
+    panRef.current = null;
+    setIsPanning(false);
+    setIsSpaceHeld(false);
+    apply(IDENTITY);
+  };
+
   return {
     viewportRef: setViewport,
     contentRef,
@@ -111,6 +239,15 @@ export function useMaskZoom() {
     transformStyle: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
     zoomIn: () => zoomTo(transformRef.current.scale * BUTTON_ZOOM_FACTOR),
     zoomOut: () => zoomTo(transformRef.current.scale / BUTTON_ZOOM_FACTOR),
-    reset: () => apply(IDENTITY),
+    reset,
+    isSpaceHeld,
+    isPanning,
+    canPan,
+    panPointerHandlers: {
+      onPointerDown: handlePanPointerDown,
+      onPointerMove: handlePanPointerMove,
+      onPointerUp: finishPan,
+      onPointerCancel: finishPan,
+    },
   };
 }

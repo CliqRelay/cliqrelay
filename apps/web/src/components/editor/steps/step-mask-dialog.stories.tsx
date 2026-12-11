@@ -29,6 +29,10 @@ async function findDialog() {
   return screen.findByRole("dialog", { name: "Mask screenshot" });
 }
 
+function contentTransform(dialog: HTMLElement) {
+  return dialog.querySelector<HTMLElement>("[data-slot='mask-content']")?.style.transform ?? "";
+}
+
 export const RendersScreenshotAndDrawingSurface: Story = {
   play: async () => {
     const dialog = await findDialog();
@@ -137,5 +141,57 @@ export const DrawsAccurateBoxWhileZoomed: Story = {
       width: expect.closeTo(0.5, 2),
       height: expect.closeTo(0.5, 2),
     });
+  },
+};
+
+export const PansWhileSpaceHeld: Story = {
+  play: async () => {
+    const dialog = await findDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }));
+
+    const viewport = dialog.querySelector<HTMLElement>("[data-slot='mask-viewport']");
+    if (!viewport) throw new Error("Zoom viewport not rendered");
+
+    const before = contentTransform(dialog);
+
+    fireEvent.keyDown(window, { code: "Space" });
+    fireEvent.pointerDown(viewport, { pointerId: 1, button: 0, clientX: 200, clientY: 200 });
+    fireEvent.pointerMove(viewport, { pointerId: 1, clientX: 260, clientY: 240 });
+    fireEvent.pointerUp(viewport, { pointerId: 1, clientX: 260, clientY: 240 });
+    fireEvent.keyUp(window, { code: "Space" });
+
+    await waitFor(() => expect(contentTransform(dialog)).not.toBe(before));
+  },
+};
+
+export const SpaceDisablesDrawing: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    const editor = dialog.querySelector<HTMLElement>("[data-slot='mask-editor']");
+    if (!editor) throw new Error("Mask editor not rendered");
+
+    const rect = editor.getBoundingClientRect();
+
+    fireEvent.keyDown(window, { code: "Space" });
+    fireEvent.pointerDown(editor, {
+      pointerId: 1,
+      button: 0,
+      clientX: rect.left + 10,
+      clientY: rect.top + 10,
+    });
+    fireEvent.pointerMove(editor, {
+      pointerId: 1,
+      clientX: rect.left + 60,
+      clientY: rect.top + 60,
+    });
+    fireEvent.pointerUp(editor, {
+      pointerId: 1,
+      clientX: rect.left + 60,
+      clientY: rect.top + 60,
+    });
+    fireEvent.keyUp(window, { code: "Space" });
+
+    await expect(args.onAdd).not.toHaveBeenCalled();
   },
 };

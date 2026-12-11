@@ -55,6 +55,10 @@ export function StepMaskDialog({
     zoomIn,
     zoomOut,
     reset,
+    isSpaceHeld,
+    isPanning,
+    canPan,
+    panPointerHandlers,
   } = useMaskZoom();
 
   const handleOpenChange = (next: boolean) => {
@@ -85,8 +89,8 @@ export function StepMaskDialog({
           <div className="flex flex-col gap-1">
             <DialogTitle>Mask screenshot</DialogTitle>
             <DialogDescription>
-              Drag over anything that should be hidden, then apply. Scroll or use the zoom controls
-              to inspect details.
+              Drag over anything that should be hidden, then apply. Scroll to zoom, hold Space and
+              drag to pan.
             </DialogDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -137,10 +141,15 @@ export function StepMaskDialog({
         <div
           ref={viewportRef}
           data-slot="mask-viewport"
-          className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-4"
+          className={cn(
+            "flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-4",
+            canPan && (isPanning ? "cursor-grabbing" : "cursor-grab"),
+          )}
+          {...panPointerHandlers}
         >
           <div
             ref={contentRef}
+            data-slot="mask-content"
             className="relative inline-block origin-top-left will-change-transform"
             style={{ transform: transformStyle }}
           >
@@ -153,8 +162,9 @@ export function StepMaskDialog({
             />
             <MaskEditor
               boxes={boxes}
-              enabled={!isApplying}
+              enabled={!isApplying && !isSpaceHeld}
               zoom={scale}
+              className={canPan ? (isPanning ? "cursor-grabbing" : "cursor-grab") : undefined}
               onAdd={onAdd}
               onRemove={onRemove}
             />
