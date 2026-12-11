@@ -10,6 +10,7 @@ import { useMaskDrawing } from "@/hooks/useMaskDrawing";
 type Props = {
   boxes: RedactionBox[];
   enabled?: boolean;
+  zoom?: number;
   onAdd: (box: RedactionBox) => void;
   onRemove: (index: number) => void;
 };
@@ -21,7 +22,7 @@ const boxStyle = (box: RedactionBox) => ({
   height: `${box.height * 100}%`,
 });
 
-export function MaskEditor({ boxes, enabled = true, onAdd, onRemove }: Props) {
+export function MaskEditor({ boxes, enabled = true, zoom = 1, onAdd, onRemove }: Props) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const { draft, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel } =
@@ -53,6 +54,7 @@ export function MaskEditor({ boxes, enabled = true, onAdd, onRemove }: Props) {
             size="icon-xs"
             aria-label="Remove mask"
             className="pointer-events-auto absolute -top-2.5 -right-2.5 rounded-full"
+            style={{ transform: `scale(${1 / zoom})` }}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => onRemove(index)}
           >
