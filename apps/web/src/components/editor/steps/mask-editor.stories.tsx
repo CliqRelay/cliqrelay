@@ -9,12 +9,8 @@ const meta = {
   component: MaskEditor,
   args: {
     boxes: [],
-    error: null,
-    isApplying: false,
     onAdd: fn(),
     onRemove: fn(),
-    onApply: fn(),
-    onCancel: fn(),
   },
   decorators: [
     (Story) => (
@@ -57,29 +53,33 @@ export const RemovesBox: Story = {
   },
 };
 
-export const ShowsError: Story = {
+export const DisabledDoesNotDraw: Story = {
   args: {
-    error: "Redaction boxes must not overlap",
-  },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText("Redaction boxes must not overlap"),
-    ).toBeInTheDocument();
-  },
-};
-
-export const ConfirmsBeforeApplying: Story = {
-  args: {
-    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2 }],
+    enabled: false,
   },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
+    const editor = canvasElement.querySelector<HTMLElement>("[data-slot='mask-editor']");
+    if (!editor) throw new Error("Mask editor not rendered");
 
-    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
-    await expect(canvas.getByText("This cannot be undone.")).toBeInTheDocument();
-    await expect(args.onApply).not.toHaveBeenCalled();
+    const rect = editor.getBoundingClientRect();
 
-    await userEvent.click(canvas.getByRole("button", { name: "Confirm" }));
-    await expect(args.onApply).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(editor, {
+      pointerId: 1,
+      button: 0,
+      clientX: rect.left + 20,
+      clientY: rect.top + 20,
+    });
+    fireEvent.pointerMove(editor, {
+      pointerId: 1,
+      clientX: rect.left + 120,
+      clientY: rect.top + 80,
+    });
+    fireEvent.pointerUp(editor, {
+      pointerId: 1,
+      clientX: rect.left + 120,
+      clientY: rect.top + 80,
+    });
+
+    await expect(args.onAdd).not.toHaveBeenCalled();
   },
 };

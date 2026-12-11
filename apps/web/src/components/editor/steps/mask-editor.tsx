@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
-import { CheckIcon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 
 import type { RedactionBox } from "@repo/data-commons";
 
@@ -9,12 +9,9 @@ import { useMaskDrawing } from "@/hooks/useMaskDrawing";
 
 type Props = {
   boxes: RedactionBox[];
-  error: string | null;
-  isApplying: boolean;
+  enabled?: boolean;
   onAdd: (box: RedactionBox) => void;
   onRemove: (index: number) => void;
-  onApply: () => void;
-  onCancel: () => void;
 };
 
 const boxStyle = (box: RedactionBox) => ({
@@ -24,22 +21,13 @@ const boxStyle = (box: RedactionBox) => ({
   height: `${box.height * 100}%`,
 });
 
-export function MaskEditor({
-  boxes,
-  error,
-  isApplying,
-  onAdd,
-  onRemove,
-  onApply,
-  onCancel,
-}: Props) {
+export function MaskEditor({ boxes, enabled = true, onAdd, onRemove }: Props) {
   const overlayRef = useRef<HTMLDivElement>(null);
-  const [confirming, setConfirming] = useState(false);
 
   const { draft, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel } =
     useMaskDrawing({
       containerRef: overlayRef,
-      enabled: !isApplying,
+      enabled,
       onDraw: onAdd,
     });
 
@@ -47,7 +35,7 @@ export function MaskEditor({
     <div
       ref={overlayRef}
       data-slot="mask-editor"
-      className="absolute inset-0 z-[5] cursor-crosshair touch-none"
+      className="absolute inset-0 z-5 cursor-crosshair touch-none"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -79,57 +67,6 @@ export function MaskEditor({
           style={boxStyle(draft)}
         />
       )}
-
-      <div
-        className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2 bg-background/95 p-2 backdrop-blur-sm"
-        onPointerDown={(event) => event.stopPropagation()}
-      >
-        {error && <p className="px-1 text-xs text-destructive">{error}</p>}
-
-        <div className="flex items-center justify-between gap-2">
-          <p className="px-1 text-xs text-muted-foreground">
-            {boxes.length === 0
-              ? "Drag over anything that should be hidden."
-              : `${boxes.length} mask${boxes.length === 1 ? "" : "s"} ready`}
-          </p>
-
-          <div className="flex items-center gap-1">
-            {confirming ? (
-              <>
-                <span className="text-xs text-muted-foreground">This cannot be undone.</span>
-                <Button type="button" size="xs" disabled={isApplying} onClick={onApply}>
-                  <ShieldAlertIcon />
-                  {isApplying ? "Applying…" : "Confirm"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={isApplying}
-                  onClick={() => setConfirming(false)}
-                >
-                  Back
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  disabled={boxes.length === 0 || isApplying}
-                  onClick={() => setConfirming(true)}
-                >
-                  <CheckIcon />
-                  Apply
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
