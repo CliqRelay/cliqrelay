@@ -7,6 +7,7 @@
  */
 import { faker } from "@faker-js/faker";
 
+import { MaskMode } from "../../models";
 import type {
   ApplyRedactionsResponse,
   CreateMediaAssetResponse,
@@ -53,7 +54,7 @@ export const getGetAllMediaAssetsByStepIdResponseMock = (
                   undefined,
                 ]),
                 mode: faker.helpers.arrayElement([
-                  faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  faker.helpers.arrayElement(Object.values(MaskMode)),
                   undefined,
                 ]),
                 width: faker.helpers.arrayElement([
@@ -123,7 +124,7 @@ export const getCreateMediaAssetResponseMock = (
                 undefined,
               ]),
               mode: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.helpers.arrayElement(Object.values(MaskMode)),
                 undefined,
               ]),
               width: faker.helpers.arrayElement([
@@ -194,7 +195,7 @@ export const getCreateMediaAssetsBatchResponseMock = (
                       undefined,
                     ]),
                     mode: faker.helpers.arrayElement([
-                      faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      faker.helpers.arrayElement(Object.values(MaskMode)),
                       undefined,
                     ]),
                     width: faker.helpers.arrayElement([
@@ -271,7 +272,7 @@ export const getGetMediaAssetByIdResponseMock = (
                   undefined,
                 ]),
                 mode: faker.helpers.arrayElement([
-                  faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  faker.helpers.arrayElement(Object.values(MaskMode)),
                   undefined,
                 ]),
                 width: faker.helpers.arrayElement([
@@ -348,7 +349,7 @@ export const getUpdateMediaAssetResponseMock = (
                 undefined,
               ]),
               mode: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.helpers.arrayElement(Object.values(MaskMode)),
                 undefined,
               ]),
               width: faker.helpers.arrayElement([
@@ -411,7 +412,7 @@ export const getApplyMediaAssetRedactionsResponseMock = (
                 undefined,
               ]),
               mode: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.helpers.arrayElement(Object.values(MaskMode)),
                 undefined,
               ]),
               width: faker.helpers.arrayElement([

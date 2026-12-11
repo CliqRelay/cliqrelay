@@ -7,7 +7,7 @@
  */
 import { faker } from "@faker-js/faker";
 
-import { StepAction, StepCanvasType, StepType } from "../../models";
+import { MaskMode, StepAction, StepCanvasType, StepType } from "../../models";
 import type {
   CreateStepResponse,
   CreateStepsResponse,
@@ -97,7 +97,7 @@ export const getGetAllStepsByGuideIdResponseMock = (
                     undefined,
                   ]),
                   mode: faker.helpers.arrayElement([
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    faker.helpers.arrayElement(Object.values(MaskMode)),
                     undefined,
                   ]),
                   width: faker.helpers.arrayElement([
@@ -223,7 +223,7 @@ export const getCreateStepResponseMock = (
                     undefined,
                   ]),
                   mode: faker.helpers.arrayElement([
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    faker.helpers.arrayElement(Object.values(MaskMode)),
                     undefined,
                   ]),
                   width: faker.helpers.arrayElement([
@@ -348,7 +348,7 @@ export const getCreateStepsBatchResponseMock = (
                     undefined,
                   ]),
                   mode: faker.helpers.arrayElement([
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    faker.helpers.arrayElement(Object.values(MaskMode)),
                     undefined,
                   ]),
                   width: faker.helpers.arrayElement([
@@ -473,7 +473,7 @@ export const getReorderStepsResponseMock = (
                     undefined,
                   ]),
                   mode: faker.helpers.arrayElement([
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    faker.helpers.arrayElement(Object.values(MaskMode)),
                     undefined,
                   ]),
                   width: faker.helpers.arrayElement([
@@ -600,7 +600,7 @@ export const getGetStepByIdResponseMock = (
                       undefined,
                     ]),
                     mode: faker.helpers.arrayElement([
-                      faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      faker.helpers.arrayElement(Object.values(MaskMode)),
                       undefined,
                     ]),
                     width: faker.helpers.arrayElement([
@@ -736,7 +736,7 @@ export const getUpdateStepResponseMock = (
                     undefined,
                   ]),
                   mode: faker.helpers.arrayElement([
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    faker.helpers.arrayElement(Object.values(MaskMode)),
                     undefined,
                   ]),
                   width: faker.helpers.arrayElement([
@@ -861,7 +861,7 @@ export const getDuplicateStepResponseMock = (
                     undefined,
                   ]),
                   mode: faker.helpers.arrayElement([
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    faker.helpers.arrayElement(Object.values(MaskMode)),
                     undefined,
                   ]),
                   width: faker.helpers.arrayElement([

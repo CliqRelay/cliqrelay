@@ -5,10 +5,11 @@
  * CliqRelay API - step-by-step visual documentation platform
  * OpenAPI spec version: 0.1.0
  */
+import type { MaskMode } from "./mask-mode";
 
 export type RedactionBox = {
   height?: number;
-  mode?: string;
+  mode?: MaskMode;
   width?: number;
   x?: number;
   y?: number;

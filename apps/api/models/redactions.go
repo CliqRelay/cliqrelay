@@ -5,6 +5,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/swaggest/jsonschema-go"
+
 	"github.com/CliqRelay/cliqrelay/constants"
 )
 
@@ -21,6 +23,16 @@ const (
 	MaskModeBlur  MaskMode = "blur"
 	MaskModeSolid MaskMode = "solid"
 )
+
+func (MaskMode) PrepareJSONSchema(schema *jsonschema.Schema) error {
+	schema.WithType(jsonschema.String.Type())
+	schema.Enum = []any{
+		string(MaskModeBlur),
+		string(MaskModeSolid),
+	}
+	schema.WithDescription("How a redaction box hides its content")
+	return nil
+}
 
 type RedactionBox struct {
 	X      float64  `json:"x"`

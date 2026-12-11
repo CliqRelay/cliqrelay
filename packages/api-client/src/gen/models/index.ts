@@ -59,6 +59,7 @@ export * from "./guide-sort-field";
 export * from "./guide-status";
 export * from "./guide";
 export * from "./health-response";
+export * from "./mask-mode";
 export * from "./media-asset";
 export * from "./organization-member-response";
 export * from "./permanently-delete-guide-response";

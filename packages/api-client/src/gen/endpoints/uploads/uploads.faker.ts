@@ -7,6 +7,7 @@
  */
 import { faker } from "@faker-js/faker";
 
+import { MaskMode } from "../../models";
 import type {
   PresignUploadBatchResponse,
   PresignUploadResponse,
@@ -69,7 +70,7 @@ export const getReplaceUploadResponseMock = (
                 undefined,
               ]),
               mode: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.helpers.arrayElement(Object.values(MaskMode)),
                 undefined,
               ]),
               width: faker.helpers.arrayElement([
