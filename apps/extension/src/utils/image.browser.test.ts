@@ -46,48 +46,6 @@ describe("image helpers", () => {
     thumbnailBitmap.close();
   });
 
-  test("burns mask boxes into the screenshot and the thumbnail", async () => {
-    const dataUrl = await createSourceDataUrl(40, 20);
-
-    const result = await processScreenshot(dataUrl, {
-      mask: {
-        boxes: [{ x: 0.25, y: 0.25, width: 0.5, height: 0.5 }],
-        mode: "solid",
-      },
-    });
-
-    const bitmap = await createImageBitmap(result.screenshotBlob);
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("Canvas 2D context is unavailable");
-    }
-    context.drawImage(bitmap, 0, 0);
-
-    const inside = context.getImageData(20, 10, 1, 1).data;
-    const outside = context.getImageData(1, 1, 1, 1).data;
-    expect(inside[0]).toBeLessThan(16);
-    expect(inside[1]).toBeLessThan(16);
-    expect(inside[2]).toBeLessThan(16);
-    expect(outside[0]).toBeCloseTo(0x33, -1);
-    expect(outside[1]).toBeCloseTo(0x66, -1);
-    expect(outside[2]).toBeCloseTo(0xff, -1);
-    bitmap.close();
-
-    const thumbBitmap = await createImageBitmap(result.thumbnailBlob);
-    const thumbCanvas = new OffscreenCanvas(thumbBitmap.width, thumbBitmap.height);
-    const thumbContext = thumbCanvas.getContext("2d");
-    if (!thumbContext) {
-      throw new Error("Canvas 2D context is unavailable");
-    }
-    thumbContext.drawImage(thumbBitmap, 0, 0);
-    const thumbInside = thumbContext.getImageData(10, 5, 1, 1).data;
-    expect(thumbInside[0]).toBeLessThan(16);
-    expect(thumbInside[1]).toBeLessThan(16);
-    expect(thumbInside[2]).toBeLessThan(16);
-    thumbBitmap.close();
-  });
-
   test("encodes base64 without FileReader", async () => {
     globalThis.FileReader = class {
       constructor() {

@@ -1,17 +1,13 @@
-import type { MaskConfig, ProcessScreenshotOptions, ProcessedScreenshot } from "@/models";
+import type { ProcessedScreenshot } from "@/models";
 import { SCREENSHOT_ENRICHMENT_QUEUE_SIZE } from "@/utils/constants";
 
 export type ScreenshotEnrichmentTask = {
   stepIds: readonly string[];
   dataUrl: string;
-  mask?: MaskConfig;
 };
 
 type ScreenshotEnrichmentDeps = {
-  processScreenshot: (
-    dataUrl: string,
-    options?: ProcessScreenshotOptions,
-  ) => Promise<ProcessedScreenshot>;
+  processScreenshot: (dataUrl: string) => Promise<ProcessedScreenshot>;
   attachBlobs: (stepIds: readonly string[], blobs: ProcessedScreenshot) => Promise<void>;
   markUnavailable: (stepIds: readonly string[]) => Promise<void>;
   maxSize?: number;
@@ -44,9 +40,7 @@ export const createScreenshotEnrichmentQueue = ({
 
   const runTask = async ({ task }: QueuedTask): Promise<void> => {
     try {
-      const blobs = task.mask
-        ? await processScreenshot(task.dataUrl, { mask: task.mask })
-        : await processScreenshot(task.dataUrl);
+      const blobs = await processScreenshot(task.dataUrl);
       await attachBlobs(task.stepIds, blobs);
     } catch (error) {
       log("[background] Screenshot enrichment failed:", { error });

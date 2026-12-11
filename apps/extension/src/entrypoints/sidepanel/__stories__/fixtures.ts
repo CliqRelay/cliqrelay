@@ -1,4 +1,3 @@
-import { defaultMaskCategories } from "@/models";
 import type {
   ExtensionSettings,
   LocalSession,
@@ -152,11 +151,6 @@ export const settings: ExtensionSettings = {
   capturePreferences: {
     captureClicks: true,
     captureInput: true,
-  },
-  masking: {
-    enabled: false,
-    mode: "blur",
-    categories: defaultMaskCategories,
   },
 };
 

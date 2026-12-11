@@ -4,7 +4,6 @@ import { StepAction } from "@repo/api-client";
 import { CliqRelayEvents } from "@repo/data-commons";
 
 import { targetElementSchema } from "./elements";
-import { maskConfigSchema, type MaskConfig } from "./masking";
 import { getValidationResult } from "./validation";
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
 
@@ -41,7 +40,6 @@ export const captureEventPayloadSchema = z.object({
   typingSessionId: z.string().optional(),
   typingComplete: z.boolean().optional(),
   keyCombo: z.string().optional(),
-  mask: maskConfigSchema.optional(),
 });
 export type CaptureEventPayload = z.infer<typeof captureEventPayloadSchema>;
 
@@ -75,7 +73,6 @@ export type CaptureServiceDependencies = {
   sink: CaptureSink;
   primeScreenshot?: PrimeScreenshotSink;
   shouldPrime?: () => boolean;
-  collectMasks?: () => MaskConfig | undefined;
 };
 
 export type CaptureService = {

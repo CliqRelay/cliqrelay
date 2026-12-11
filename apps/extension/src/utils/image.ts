@@ -1,5 +1,5 @@
 import { THUMBNAIL_QUALITY, THUMBNAIL_WIDTH, WEBP_QUALITY } from "./constants";
-import type { MaskConfig, ProcessScreenshotOptions, ProcessedScreenshot } from "@/models";
+import type { ProcessedScreenshot } from "@/models";
 
 export const dataUrlToBlob = (dataUrl: string): Blob => {
   const [header = "", data = ""] = dataUrl.split(",");
@@ -36,68 +36,13 @@ type EncodingOptions = {
   thumbnailQuality?: number;
 };
 
-const drawMasks = (
-  ctx: OffscreenCanvasRenderingContext2D,
-  canvas: OffscreenCanvas,
-  mask: MaskConfig,
-) => {
-  if (mask.boxes.length === 0) {
-    return;
-  }
-
-  const { width, height } = canvas;
-  const source = new OffscreenCanvas(width, height);
-  const sourceContext = source.getContext("2d");
-  if (!sourceContext) {
-    return;
-  }
-  sourceContext.drawImage(canvas, 0, 0);
-
-  for (const box of mask.boxes) {
-    const x = Math.round(box.x * width);
-    const y = Math.round(box.y * height);
-    const w = Math.round(box.width * width);
-    const h = Math.round(box.height * height);
-    if (w <= 0 || h <= 0) {
-      continue;
-    }
-
-    if (mask.mode === "solid") {
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(x, y, w, h);
-      continue;
-    }
-
-    const block = Math.max(2, Math.floor(Math.min(w, h) / 8));
-    const small = new OffscreenCanvas(
-      Math.max(1, Math.floor(w / block)),
-      Math.max(1, Math.floor(h / block)),
-    );
-    const smallContext = small.getContext("2d");
-    if (!smallContext) {
-      continue;
-    }
-    smallContext.drawImage(source, x, y, w, h, 0, 0, small.width, small.height);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    ctx.filter = `blur(${Math.max(4, Math.min(w, h) * 0.15)}px)`;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(small, 0, 0, small.width, small.height, x, y, w, h);
-    ctx.restore();
-  }
-};
-
 export const processScreenshot = async (
   dataUrl: string,
   {
     quality = WEBP_QUALITY,
     thumbnailWidth = THUMBNAIL_WIDTH,
     thumbnailQuality = THUMBNAIL_QUALITY,
-    mask,
-  }: EncodingOptions & ProcessScreenshotOptions = {},
+  }: EncodingOptions = {},
 ): Promise<ProcessedScreenshot> => {
   const bitmap = await createImageBitmap(dataUrlToBlob(dataUrl));
   const { width, height } = bitmap;
@@ -109,9 +54,6 @@ export const processScreenshot = async (
       throw new Error("OffscreenCanvas 2D context is unavailable");
     }
     screenshotContext.drawImage(bitmap, 0, 0);
-    if (mask) {
-      drawMasks(screenshotContext, screenshotCanvas, mask);
-    }
     const screenshotBlob = await screenshotCanvas.convertToBlob({
       type: "image/webp",
       quality,
