@@ -84,7 +84,7 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
   } = useStepMask(step.guideId, media?.id);
   const canMask =
     media != null && media.mimeType === "image/webp" && media.url != null && onUpdate != null;
-  const isRedacted = media?.redactions != null;
+  const isRedacted = (media?.redactions?.length ?? 0) > 0;
 
   const canDragIndicator = supportsIndicator && onUpdate != null && indicatorViewport != null;
 

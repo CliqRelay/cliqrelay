@@ -75,6 +75,9 @@ func (s *RedactionsService) Apply(
 	if err := models.ValidateRedactionBoxes(boxes); err != nil {
 		return nil, err
 	}
+	if err := stampRedactionBoxes(boxes, actorID); err != nil {
+		return nil, err
+	}
 
 	asset, err := s.mediaAssetsRepo.GetByID(ctx, mediaAssetID)
 	if err != nil {
@@ -110,14 +113,10 @@ func (s *RedactionsService) Apply(
 		}
 
 		updated, err = repo.Update(ctx, &types.UpdateMediaAssetDTO{
-			ID:        id,
-			Thumbnail: &thumbnail,
-			ByteSize:  &byteSize,
-			Redactions: &models.AppliedRedactions{
-				Boxes:     boxes,
-				AppliedAt: time.Now().UTC(),
-				AppliedBy: actorID,
-			},
+			ID:         id,
+			Thumbnail:  &thumbnail,
+			ByteSize:   &byteSize,
+			Redactions: boxes,
 		})
 		return err
 	})
@@ -191,19 +190,33 @@ func isWebP(asset *models.MediaAsset) bool {
 
 func alreadyApplied(asset *models.MediaAsset, boxes []models.RedactionBox) bool {
 	applied := asset.Redactions
-	if applied == nil || len(applied.Boxes) != len(boxes) {
+	if len(applied) != len(boxes) {
 		return false
 	}
 	for i := range boxes {
-		if applied.Boxes[i].Mode != boxes[i].Mode ||
-			math.Abs(applied.Boxes[i].X-boxes[i].X) > 1e-9 ||
-			math.Abs(applied.Boxes[i].Y-boxes[i].Y) > 1e-9 ||
-			math.Abs(applied.Boxes[i].Width-boxes[i].Width) > 1e-9 ||
-			math.Abs(applied.Boxes[i].Height-boxes[i].Height) > 1e-9 {
+		if applied[i].Mode != boxes[i].Mode ||
+			math.Abs(applied[i].X-boxes[i].X) > 1e-9 ||
+			math.Abs(applied[i].Y-boxes[i].Y) > 1e-9 ||
+			math.Abs(applied[i].Width-boxes[i].Width) > 1e-9 ||
+			math.Abs(applied[i].Height-boxes[i].Height) > 1e-9 {
 			return false
 		}
 	}
 	return true
+}
+
+func stampRedactionBoxes(boxes []models.RedactionBox, actorID string) error {
+	appliedBy, err := uuid.Parse(actorID)
+	if err != nil {
+		return fmt.Errorf("%w: invalid actor id", constants.ErrInvalidRedaction)
+	}
+
+	appliedAt := time.Now().UTC()
+	for i := range boxes {
+		boxes[i].AppliedAt = appliedAt
+		boxes[i].AppliedBy = appliedBy
+	}
+	return nil
 }
 
 func normalizeMaskModes(boxes []models.RedactionBox) []models.RedactionBox {

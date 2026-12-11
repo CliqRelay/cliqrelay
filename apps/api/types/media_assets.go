@@ -107,7 +107,7 @@ type UpdateMediaAssetDTO struct {
 	Height     *int
 	Width      *int
 	ByteSize   *int
-	Redactions *models.AppliedRedactions
+	Redactions []models.RedactionBox
 }
 
 type UpdateMediaAssetResponse struct {
@@ -116,4 +116,19 @@ type UpdateMediaAssetResponse struct {
 
 type DeleteMediaAssetResponse struct {
 	Message string `json:"message" required:"true"`
+}
+
+type ApplyRedactionsRequest struct {
+	Boxes []models.RedactionBox `json:"boxes" validate:"required,min=1,max=100" required:"true"`
+}
+
+func (r *ApplyRedactionsRequest) Validate() error {
+	if err := validator.Validate.Struct(r); err != nil {
+		return err
+	}
+	return models.ValidateRedactionBoxes(r.Boxes)
+}
+
+type ApplyRedactionsResponse struct {
+	MediaAsset *models.MediaAsset `json:"media_asset" required:"true" nullable:"false"`
 }

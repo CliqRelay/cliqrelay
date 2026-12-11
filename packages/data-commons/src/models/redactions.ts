@@ -15,6 +15,8 @@ export const redactionBoxSchema = z
     width: z.number().min(MIN_REDACTION_BOX_SIZE).max(1),
     height: z.number().min(MIN_REDACTION_BOX_SIZE).max(1),
     mode: maskModeSchema,
+    appliedAt: z.iso.datetime().optional(),
+    appliedBy: z.uuid().optional(),
   })
   .refine(
     (box) => box.x + box.width <= 1 + BOUNDS_EPSILON && box.y + box.height <= 1 + BOUNDS_EPSILON,
@@ -47,10 +49,3 @@ export const redactionBoxesSchema = z
     });
   });
 export type RedactionBoxes = z.infer<typeof redactionBoxesSchema>;
-
-export const appliedRedactionsSchema = z.object({
-  boxes: redactionBoxesSchema,
-  appliedAt: z.iso.datetime(),
-  appliedBy: z.string().min(1),
-});
-export type AppliedRedactions = z.infer<typeof appliedRedactionsSchema>;

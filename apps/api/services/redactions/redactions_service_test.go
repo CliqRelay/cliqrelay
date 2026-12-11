@@ -22,6 +22,8 @@ import (
 
 const testBucket = "bucket"
 
+const testActorID = "123e4567-e89b-12d3-a456-426614174000"
+
 func checkerImage() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for y := 0; y < 64; y++ {
@@ -140,7 +142,7 @@ func TestRedactionsService_Apply(t *testing.T) {
 		name    string
 		boxes   []models.RedactionBox
 		mime    string
-		applied *models.AppliedRedactions
+		applied []models.RedactionBox
 		setup   func(*testing.T, *applyFixture)
 		wantErr error
 		check   func(*testing.T, *applyFixture, *models.MediaAsset)
@@ -165,10 +167,13 @@ func TestRedactionsService_Apply(t *testing.T) {
 				assert.Equal(t, original.At(60, 60), result.At(60, 60))
 
 				require.NotNil(t, *f.captured)
-				require.NotNil(t, (*f.captured).Redactions)
-				assert.Equal(t, "user-1", (*f.captured).Redactions.AppliedBy)
-				assert.Equal(t, models.MaskModeSolid, (*f.captured).Redactions.Boxes[0].Mode)
-				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions.Boxes[1].Mode)
+				require.Len(t, (*f.captured).Redactions, 2)
+				assert.Equal(t, uuid.MustParse(testActorID), (*f.captured).Redactions[0].AppliedBy)
+				assert.Equal(t, uuid.MustParse(testActorID), (*f.captured).Redactions[1].AppliedBy)
+				assert.False(t, (*f.captured).Redactions[0].AppliedAt.IsZero())
+				assert.False(t, (*f.captured).Redactions[1].AppliedAt.IsZero())
+				assert.Equal(t, models.MaskModeSolid, (*f.captured).Redactions[0].Mode)
+				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions[1].Mode)
 				assert.NotEmpty(t, (*f.captured).Thumbnail)
 				assert.Contains(t, *(*f.captured).Thumbnail, "data:image/webp;base64,")
 			},
@@ -181,8 +186,8 @@ func TestRedactionsService_Apply(t *testing.T) {
 			},
 			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
 				require.NotNil(t, *f.captured)
-				require.NotNil(t, (*f.captured).Redactions)
-				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions.Boxes[0].Mode)
+				require.Len(t, (*f.captured).Redactions, 1)
+				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions[0].Mode)
 			},
 		},
 		{
@@ -199,11 +204,9 @@ func TestRedactionsService_Apply(t *testing.T) {
 			},
 		},
 		{
-			name:  "skips redaction when the same boxes are already applied",
-			boxes: []models.RedactionBox{blurBox},
-			applied: &models.AppliedRedactions{
-				Boxes: []models.RedactionBox{blurBox},
-			},
+			name:    "skips redaction when the same boxes are already applied",
+			boxes:   []models.RedactionBox{blurBox},
+			applied: []models.RedactionBox{blurBox},
 			setup: func(t *testing.T, f *applyFixture) {
 				f.expectGetByID()
 				f.expectPresignedURL()
@@ -253,7 +256,7 @@ func TestRedactionsService_Apply(t *testing.T) {
 				context.Background(),
 				fixture.asset.ID.String(),
 				&types.ApplyRedactionsRequest{Boxes: tt.boxes},
-				"user-1",
+				testActorID,
 			)
 
 			if tt.wantErr != nil {

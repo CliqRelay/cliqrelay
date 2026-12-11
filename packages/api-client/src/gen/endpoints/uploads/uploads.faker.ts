@@ -52,38 +52,22 @@ export const getReplaceUploadResponseMock = (
       null,
     ]),
     redactions: faker.helpers.arrayElement([
-      null,
-      {
+      Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         appliedAt: faker.helpers.arrayElement([
           faker.date.past().toISOString().slice(0, 19) + "Z",
           undefined,
         ]),
-        appliedBy: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+        appliedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        height: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        mode: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(MaskMode)),
           undefined,
         ]),
-        boxes: faker.helpers.arrayElement([
-          Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
-            () => ({
-              height: faker.helpers.arrayElement([
-                faker.number.float({ fractionDigits: 2 }),
-                undefined,
-              ]),
-              mode: faker.helpers.arrayElement([
-                faker.helpers.arrayElement(Object.values(MaskMode)),
-                undefined,
-              ]),
-              width: faker.helpers.arrayElement([
-                faker.number.float({ fractionDigits: 2 }),
-                undefined,
-              ]),
-              x: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
-              y: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
-            }),
-          ),
-          null,
-        ]),
-      },
+        width: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        x: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        y: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+      })),
+      null,
     ]),
     stepId: faker.string.uuid(),
     storagePath: faker.string.alpha({ length: { min: 10, max: 20 } }),

@@ -6,7 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export * from "./applied-redactions";
 export * from "./apply-redactions-request";
 export * from "./apply-redactions-response";
 export * from "./archive-guide-response";

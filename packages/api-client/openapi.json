@@ -1427,27 +1427,6 @@
   },
   "components": {
     "schemas": {
-      "AppliedRedactions": {
-        "properties": {
-          "applied_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "applied_by": {
-            "type": "string"
-          },
-          "boxes": {
-            "items": {
-              "$ref": "#/components/schemas/RedactionBox"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "ApplyRedactionsRequest": {
         "properties": {
           "boxes": {
@@ -2366,13 +2345,12 @@
             ]
           },
           "redactions": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/AppliedRedactions"
-              }
+            "items": {
+              "$ref": "#/components/schemas/RedactionBox"
+            },
+            "type": [
+              "array",
+              "null"
             ]
           },
           "step_id": {
@@ -2565,6 +2543,13 @@
       },
       "RedactionBox": {
         "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "applied_by": {
+            "$ref": "#/components/schemas/UUID"
+          },
           "height": {
             "format": "double",
             "type": "number"
