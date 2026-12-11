@@ -1,12 +1,15 @@
 import { useState } from "react";
 
-import { type RedactionBox, redactionBoxesSchema } from "@repo/data-commons";
+import { type MaskMode, type RedactionBox, redactionBoxesSchema } from "@repo/data-commons";
 
 import { useApplyRedactions } from "./useApplyRedactions";
+
+const DEFAULT_MASK_MODE: MaskMode = "blur";
 
 export function useStepMask(guideId: string, mediaAssetId?: string) {
   const [isOpen, setIsOpen] = useState(false);
   const [boxes, setBoxes] = useState<RedactionBox[]>([]);
+  const [mode, setMode] = useState<MaskMode>(DEFAULT_MASK_MODE);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewVersion, setPreviewVersion] = useState(0);
@@ -14,6 +17,7 @@ export function useStepMask(guideId: string, mediaAssetId?: string) {
 
   const open = () => {
     setBoxes([]);
+    setMode(DEFAULT_MASK_MODE);
     setError(null);
     setPreviewUrl(null);
     setPreviewVersion(0);
@@ -58,7 +62,7 @@ export function useStepMask(guideId: string, mediaAssetId?: string) {
     if (!mediaAssetId) return;
 
     try {
-      const response = await applyRedactions(mediaAssetId, { boxes, mode: "blur" });
+      const response = await applyRedactions(mediaAssetId, { boxes });
       setBoxes([]);
       setError(null);
       setPreviewUrl(response.mediaAsset.url ?? null);
@@ -72,6 +76,8 @@ export function useStepMask(guideId: string, mediaAssetId?: string) {
     isOpen,
     handleOpenChange,
     boxes,
+    mode,
+    handleModeChange: setMode,
     error,
     isApplying,
     previewUrl,

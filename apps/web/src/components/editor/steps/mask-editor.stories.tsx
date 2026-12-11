@@ -9,6 +9,7 @@ const meta = {
   component: MaskEditor,
   args: {
     boxes: [],
+    mode: "blur",
     onAdd: fn(),
     onRemove: fn(),
   },
@@ -40,12 +41,13 @@ export const DrawsBox: Story = {
     fireEvent.pointerUp(editor, { pointerId: 1, clientX: endX, clientY: endY });
 
     await waitFor(() => expect(args.onAdd).toHaveBeenCalledTimes(1));
+    await expect(args.onAdd).toHaveBeenCalledWith(expect.objectContaining({ mode: "blur" }));
   },
 };
 
 export const RemovesBox: Story = {
   args: {
-    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2 }],
+    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2, mode: "blur" }],
   },
   play: async ({ canvasElement, args }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Remove mask" }));
@@ -55,12 +57,27 @@ export const RemovesBox: Story = {
 
 export const KeepsRemoveControlReadableWhenZoomed: Story = {
   args: {
-    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2 }],
+    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2, mode: "blur" }],
     zoom: 2,
   },
   play: async ({ canvasElement }) => {
     const remove = within(canvasElement).getByRole("button", { name: "Remove mask" });
     await expect(remove.style.transform).toBe("scale(0.5)");
+  },
+};
+
+export const RendersMaskModes: Story = {
+  args: {
+    boxes: [
+      { x: 0.1, y: 0.1, width: 0.3, height: 0.3, mode: "solid" },
+      { x: 0.5, y: 0.5, width: 0.3, height: 0.3, mode: "blur" },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const solid = canvasElement.querySelector("[data-slot='mask-box'][data-mode='solid']");
+    const blur = canvasElement.querySelector("[data-slot='mask-box'][data-mode='blur']");
+    await expect(solid).toHaveClass("bg-black");
+    await expect(blur).toHaveClass("backdrop-blur-md");
   },
 };
 

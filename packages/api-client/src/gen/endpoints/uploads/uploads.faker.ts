@@ -68,6 +68,10 @@ export const getReplaceUploadResponseMock = (
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
               ]),
+              mode: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
               width: faker.helpers.arrayElement([
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
@@ -77,10 +81,6 @@ export const getReplaceUploadResponseMock = (
             }),
           ),
           null,
-        ]),
-        mode: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
         ]),
       },
     ]),

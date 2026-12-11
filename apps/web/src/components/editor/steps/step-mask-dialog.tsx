@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { CheckIcon, ShieldAlertIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 
-import type { RedactionBox } from "@repo/data-commons";
+import type { MaskMode, RedactionBox } from "@repo/data-commons";
 
 import { MaskEditor } from "./mask-editor";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useMaskZoom } from "@/hooks/useMaskZoom";
 import { cn } from "@/lib/utils";
 
@@ -24,8 +31,10 @@ type Props = {
   alt: string;
   imageKey?: string | number;
   boxes: RedactionBox[];
+  mode: MaskMode;
   error: string | null;
   isApplying: boolean;
+  onModeChange: (mode: MaskMode) => void;
   onAdd: (box: RedactionBox) => void;
   onRemove: (index: number) => void;
   onApply: () => Promise<void>;
@@ -38,8 +47,10 @@ export function StepMaskDialog({
   alt,
   imageKey,
   boxes,
+  mode,
   error,
   isApplying,
+  onModeChange,
   onAdd,
   onRemove,
   onApply,
@@ -162,6 +173,7 @@ export function StepMaskDialog({
             />
             <MaskEditor
               boxes={boxes}
+              mode={mode}
               enabled={!isApplying && !isSpaceHeld}
               zoom={scale}
               className={canPan ? (isPanning ? "cursor-grabbing" : "cursor-grab") : undefined}
@@ -172,12 +184,28 @@ export function StepMaskDialog({
         </div>
 
         <DialogFooter className="flex flex-row items-center justify-between gap-3 border-t px-4 py-3 sm:justify-between">
-          <p className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>
-            {error ??
-              (boxes.length === 0
-                ? "Drag over anything that should be hidden."
-                : `${boxes.length} mask${boxes.length === 1 ? "" : "s"} ready`)}
-          </p>
+          <div className="flex min-w-0 items-center gap-3">
+            <p className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>
+              {error ??
+                (boxes.length === 0
+                  ? "Drag over anything that should be hidden."
+                  : `${boxes.length} mask${boxes.length === 1 ? "" : "s"} ready`)}
+            </p>
+
+            <Select
+              value={mode}
+              onValueChange={(value) => onModeChange(value as MaskMode)}
+              disabled={isApplying}
+            >
+              <SelectTrigger size="sm" aria-label="Mask type" className="w-32 shrink-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="blur">Blur</SelectItem>
+                <SelectItem value="solid">Solid black</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           <div className="flex items-center gap-2">
             {confirming ? (

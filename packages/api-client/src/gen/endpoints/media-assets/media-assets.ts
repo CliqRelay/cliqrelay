@@ -732,7 +732,7 @@ export const getApplyMediaAssetRedactionsUrl = (id: string) => {
 };
 
 /**
- * Destructively bakes the supplied mask boxes into the stored image
+ * Bakes the supplied mask boxes into the stored image
  * @summary Apply redactions to a media asset
  */
 export const applyMediaAssetRedactions = async (
@@ -797,7 +797,7 @@ export type ApplyMediaAssetRedactionsMutationVariables = {
 };
 
 /**
- * Destructively bakes the supplied mask boxes into the stored image
+ * Bakes the supplied mask boxes into the stored image
  * @summary Apply redactions to a media asset
  */
 export const useApplyMediaAssetRedactions = <TError = unknown, TContext = unknown>(

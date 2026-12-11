@@ -134,12 +134,11 @@ func (f *applyFixture) expectRedaction(t *testing.T) {
 func TestRedactionsService_Apply(t *testing.T) {
 	t.Parallel()
 
-	box := []models.RedactionBox{{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5}}
+	blurBox := models.RedactionBox{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5, Mode: models.MaskModeBlur}
 
 	cases := []struct {
 		name    string
 		boxes   []models.RedactionBox
-		mode    models.MaskMode
 		mime    string
 		applied *models.AppliedRedactions
 		setup   func(*testing.T, *applyFixture)
@@ -147,31 +146,48 @@ func TestRedactionsService_Apply(t *testing.T) {
 		check   func(*testing.T, *applyFixture, *models.MediaAsset)
 	}{
 		{
-			name:  "applies a solid mask inside the box",
-			boxes: box,
-			mode:  models.MaskModeSolid,
+			name: "applies solid and blur masks inside their boxes",
+			boxes: []models.RedactionBox{
+				{X: 0, Y: 0, Width: 0.25, Height: 0.25, Mode: models.MaskModeSolid},
+				blurBox,
+			},
 			setup: func(t *testing.T, f *applyFixture) {
 				f.expectRedaction(t)
 			},
 			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
+				original := decode(t, f.original)
 				result := decode(t, *f.written)
-				inside := color.NRGBAModel.Convert(result.At(32, 32)).(color.NRGBA)
-				outside := color.NRGBAModel.Convert(result.At(2, 2)).(color.NRGBA)
-				assert.Equal(t, color.NRGBA{A: 255}, inside)
-				assert.Equal(t, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, outside)
+
+				solid := color.NRGBAModel.Convert(result.At(8, 8)).(color.NRGBA)
+				assert.Equal(t, color.NRGBA{A: 255}, solid)
+
+				assert.NotEqual(t, original.At(32, 32), result.At(32, 32))
+				assert.Equal(t, original.At(60, 60), result.At(60, 60))
 
 				require.NotNil(t, *f.captured)
 				require.NotNil(t, (*f.captured).Redactions)
 				assert.Equal(t, "user-1", (*f.captured).Redactions.AppliedBy)
-				assert.Equal(t, models.MaskModeSolid, (*f.captured).Redactions.Mode)
+				assert.Equal(t, models.MaskModeSolid, (*f.captured).Redactions.Boxes[0].Mode)
+				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions.Boxes[1].Mode)
 				assert.NotEmpty(t, (*f.captured).Thumbnail)
 				assert.Contains(t, *(*f.captured).Thumbnail, "data:image/webp;base64,")
 			},
 		},
 		{
+			name:  "defaults an unspecified mask mode to blur",
+			boxes: []models.RedactionBox{{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5}},
+			setup: func(t *testing.T, f *applyFixture) {
+				f.expectRedaction(t)
+			},
+			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
+				require.NotNil(t, *f.captured)
+				require.NotNil(t, (*f.captured).Redactions)
+				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions.Boxes[0].Mode)
+			},
+		},
+		{
 			name:  "blurs only inside the box",
-			boxes: box,
-			mode:  models.MaskModeBlur,
+			boxes: []models.RedactionBox{blurBox},
 			setup: func(t *testing.T, f *applyFixture) {
 				f.expectRedaction(t)
 			},
@@ -184,11 +200,9 @@ func TestRedactionsService_Apply(t *testing.T) {
 		},
 		{
 			name:  "skips redaction when the same boxes are already applied",
-			boxes: box,
-			mode:  models.MaskModeBlur,
+			boxes: []models.RedactionBox{blurBox},
 			applied: &models.AppliedRedactions{
-				Boxes: box,
-				Mode:  models.MaskModeBlur,
+				Boxes: []models.RedactionBox{blurBox},
 			},
 			setup: func(t *testing.T, f *applyFixture) {
 				f.expectGetByID()
@@ -202,7 +216,7 @@ func TestRedactionsService_Apply(t *testing.T) {
 		},
 		{
 			name:  "rejects unsupported media",
-			boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2}},
+			boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}},
 			mime:  "image/png",
 			setup: func(t *testing.T, f *applyFixture) {
 				f.expectGetByID()
@@ -238,7 +252,7 @@ func TestRedactionsService_Apply(t *testing.T) {
 			asset, err := fixture.service.Apply(
 				context.Background(),
 				fixture.asset.ID.String(),
-				&types.ApplyRedactionsRequest{Boxes: tt.boxes, Mode: tt.mode},
+				&types.ApplyRedactionsRequest{Boxes: tt.boxes},
 				"user-1",
 			)
 

@@ -6,8 +6,7 @@ import (
 )
 
 type ApplyRedactionsRequest struct {
-	Boxes []models.RedactionBox `json:"boxes" validate:"required,min=1,max=20" required:"true"`
-	Mode  models.MaskMode       `json:"mode,omitempty" validate:"omitempty,oneof=blur solid" nullable:"true"`
+	Boxes []models.RedactionBox `json:"boxes" validate:"required,min=1,max=100" required:"true"`
 }
 
 func (r *ApplyRedactionsRequest) Validate() error {

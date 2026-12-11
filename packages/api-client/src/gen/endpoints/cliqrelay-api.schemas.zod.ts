@@ -9,6 +9,7 @@ import * as zod from "zod";
 
 export const RedactionBox = zod.object({
   height: zod.number().optional(),
+  mode: zod.string().optional(),
   width: zod.number().optional(),
   x: zod.number().optional(),
   y: zod.number().optional(),
@@ -21,7 +22,6 @@ export const AppliedRedactions = zod.object({
   appliedAt: zod.iso.datetime({ offset: true }).optional(),
   appliedBy: zod.string().optional(),
   boxes: zod.array(RedactionBox).nullish(),
-  mode: zod.string().optional(),
 });
 
 export type AppliedRedactions = zod.input<typeof AppliedRedactions>;
@@ -29,7 +29,6 @@ export type AppliedRedactionsOutput = zod.output<typeof AppliedRedactions>;
 
 export const ApplyRedactionsRequest = zod.object({
   boxes: zod.array(RedactionBox).nullable(),
-  mode: zod.string().nullish(),
 });
 
 export type ApplyRedactionsRequest = zod.input<typeof ApplyRedactionsRequest>;

@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	MaxRedactionBoxes   = 20
+	MaxRedactionBoxes   = 100
 	MinRedactionBoxSize = 0.005
 	redactionOverlapEps = 1e-6
 	redactionBoundsEps  = 1e-6
@@ -23,15 +23,15 @@ const (
 )
 
 type RedactionBox struct {
-	X      float64 `json:"x"`
-	Y      float64 `json:"y"`
-	Width  float64 `json:"width"`
-	Height float64 `json:"height"`
+	X      float64  `json:"x"`
+	Y      float64  `json:"y"`
+	Width  float64  `json:"width"`
+	Height float64  `json:"height"`
+	Mode   MaskMode `json:"mode"`
 }
 
 type AppliedRedactions struct {
 	Boxes     []RedactionBox `json:"boxes"`
-	Mode      MaskMode       `json:"mode"`
 	AppliedAt time.Time      `json:"applied_at"`
 	AppliedBy string         `json:"applied_by"`
 }
@@ -47,6 +47,9 @@ func ValidateRedactionBoxes(boxes []RedactionBox) error {
 		}
 		if box.X < 0 || box.Y < 0 || box.Width < MinRedactionBoxSize || box.Height < MinRedactionBoxSize {
 			return fmt.Errorf("%w: box is too small or negative", constants.ErrInvalidRedaction)
+		}
+		if box.Mode != "" && box.Mode != MaskModeBlur && box.Mode != MaskModeSolid {
+			return fmt.Errorf("%w: unknown mask mode", constants.ErrInvalidRedaction)
 		}
 		if box.X+box.Width > 1+redactionBoundsEps || box.Y+box.Height > 1+redactionBoundsEps {
 			return fmt.Errorf("%w: box exceeds image bounds", constants.ErrInvalidRedaction)
