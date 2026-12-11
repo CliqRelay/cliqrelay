@@ -36,10 +36,11 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Mask sensitive fields")).toBeVisible();
-    const captureClicks = canvas.getByRole("switch", { name: "Capture clicks" });
-    await expect(captureClicks).toBeVisible();
-    await expect(getComputedStyle(captureClicks).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-    await expect(canvas.getByRole("switch", { name: "Capture input" })).toBeVisible();
+    const masking = canvas.getByRole("switch", { name: "Mask sensitive fields" });
+    await expect(masking).toBeVisible();
+    await expect(getComputedStyle(masking).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(canvas.queryByRole("switch", { name: "Capture clicks" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("switch", { name: "Capture input" })).not.toBeInTheDocument();
     await expect(canvas.getByText("Local sync")).toBeVisible();
     await expect(canvas.getByText("Synced")).toBeVisible();
   },
@@ -47,9 +48,11 @@ export const Default: Story = {
 
 export const AutoSavesOnToggle: Story = {
   play: async ({ canvasElement, args }) => {
-    await userEvent.click(within(canvasElement).getByRole("switch", { name: "Capture clicks" }));
+    await userEvent.click(
+      within(canvasElement).getByRole("switch", { name: "Mask sensitive fields" }),
+    );
     await expect(args.onUpdate).toHaveBeenCalledWith({
-      capturePreferences: { captureClicks: false, captureInput: true },
+      masking: expect.objectContaining({ enabled: true }),
     });
   },
 };

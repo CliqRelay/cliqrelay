@@ -70,36 +70,6 @@ export function SettingsView({ settings, onUpdate, localSync }: SettingsViewProp
     <div className="flex flex-col gap-4">
       <Card size="sm" className="overflow-hidden border-border/60 shadow-sm">
         <CardContent className="flex flex-col gap-0 p-0">
-          <form.Field name="capturePreferences">
-            {(field) => (
-              <div className="flex flex-col gap-3 px-4 py-3">
-                <p className="text-[11px] font-medium text-muted-foreground">Capture</p>
-                <ToggleRow
-                  id="capture-clicks"
-                  label="Capture clicks"
-                  description="Record click and navigation steps."
-                  checked={field.state.value.captureClicks}
-                  onCheckedChange={(checked) => {
-                    const next = { ...field.state.value, captureClicks: checked };
-                    field.handleChange(next);
-                    onUpdate({ capturePreferences: next });
-                  }}
-                />
-                <ToggleRow
-                  id="capture-input"
-                  label="Capture input"
-                  description="Record typed text and form changes."
-                  checked={field.state.value.captureInput}
-                  onCheckedChange={(checked) => {
-                    const next = { ...field.state.value, captureInput: checked };
-                    field.handleChange(next);
-                    onUpdate({ capturePreferences: next });
-                  }}
-                />
-              </div>
-            )}
-          </form.Field>
-
           <form.Field name="masking">
             {(field) => {
               const updateMasking = (next: ExtensionSettings["masking"]) => {
@@ -108,7 +78,7 @@ export function SettingsView({ settings, onUpdate, localSync }: SettingsViewProp
               };
 
               return (
-                <div className="flex flex-col gap-3 border-t border-border/50 px-4 py-3">
+                <div className="flex flex-col gap-3 px-4 py-3">
                   <p className="text-[11px] font-medium text-muted-foreground">Privacy</p>
 
                   <ToggleRow
