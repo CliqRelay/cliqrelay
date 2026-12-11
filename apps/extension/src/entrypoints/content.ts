@@ -27,6 +27,7 @@ export default defineContentScript({
     let maskingEnabled = false;
     let maskMode: MaskMode = "blur";
     let maskCategories: MaskCategories = defaultMaskCategories;
+    let capturePreferences = { captureClicks: true, captureInput: true };
 
     const captureService = createCaptureService({
       sink: browser.runtime.sendMessage,
@@ -37,6 +38,7 @@ export default defineContentScript({
           url,
         }),
       shouldPrime: () => isRecording,
+      capturePreferences: () => capturePreferences,
       collectMasks: () =>
         maskingEnabled
           ? collectMaskConfig(
@@ -73,6 +75,7 @@ export default defineContentScript({
       maskingEnabled = settings.masking.enabled;
       maskMode = settings.masking.mode;
       maskCategories = settings.masking.categories;
+      capturePreferences = settings.capturePreferences;
     };
     const unwatchSettings = watchSettings(applySettings);
     void getSettings().then((settings) => {

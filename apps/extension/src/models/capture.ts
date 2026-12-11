@@ -76,6 +76,10 @@ export type CaptureServiceDependencies = {
   primeScreenshot?: PrimeScreenshotSink;
   shouldPrime?: () => boolean;
   collectMasks?: () => MaskConfig | undefined;
+  capturePreferences?: () => {
+    captureClicks: boolean;
+    captureInput: boolean;
+  };
 };
 
 export type CaptureService = {
