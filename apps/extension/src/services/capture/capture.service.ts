@@ -110,16 +110,12 @@ export const createCaptureService = ({
   primeScreenshot,
   shouldPrime = () => true,
   collectMasks,
-  capturePreferences = () => ({ captureClicks: true, captureInput: true }),
 }: CaptureServiceDependencies): CaptureService => {
   let typingBuffer: BufferEntry[] = [];
   let lastSentText = "";
   let typingSessionId: string | null = null;
   let lastPrimedCaptureId: string | null = null;
   let suppressKeyboardActivationClick = false;
-
-  const shouldCaptureClicks = () => capturePreferences().captureClicks;
-  const shouldCaptureInput = () => capturePreferences().captureInput;
 
   const ensureTypingSession = (): string => {
     typingSessionId ??= createId();
@@ -179,10 +175,6 @@ export const createCaptureService = ({
     if (event.button !== 0) {
       return;
     }
-    if (!shouldCaptureClicks()) {
-      lastPrimedCaptureId = null;
-      return;
-    }
     if (isSensitiveTextField(event.target as Element | null)) {
       lastPrimedCaptureId = null;
       return;
@@ -191,7 +183,6 @@ export const createCaptureService = ({
   };
 
   const sendTypingUpdate = (text: string, typingComplete = false) => {
-    if (!shouldCaptureInput()) return;
     const sessionId = typingSessionId;
     if (!sessionId) return;
 
@@ -230,7 +221,6 @@ export const createCaptureService = ({
   };
 
   const handleKeydown = (event: KeyboardEvent) => {
-    if (!shouldCaptureInput()) return;
     ensureTypingSession();
 
     if (event.key === "Backspace") {
@@ -330,14 +320,6 @@ export const createCaptureService = ({
         if (event.type === "click") {
           lastPrimedCaptureId = null;
         }
-        return;
-      }
-
-      if (payload.action === "click" && !shouldCaptureClicks()) {
-        lastPrimedCaptureId = null;
-        return;
-      }
-      if (payload.action === "input" && !shouldCaptureInput()) {
         return;
       }
 
