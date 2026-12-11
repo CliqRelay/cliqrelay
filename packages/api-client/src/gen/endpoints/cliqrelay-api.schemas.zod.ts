@@ -7,9 +7,16 @@
  */
 import * as zod from "zod";
 
+export const MaskMode = zod
+  .enum(["blur", "solid"])
+  .describe("How a redaction box hides its content");
+
+export type MaskMode = zod.input<typeof MaskMode>;
+export type MaskModeOutput = zod.output<typeof MaskMode>;
+
 export const RedactionBox = zod.object({
   height: zod.number().optional(),
-  mode: zod.string().optional(),
+  mode: MaskMode.optional(),
   width: zod.number().optional(),
   x: zod.number().optional(),
   y: zod.number().optional(),

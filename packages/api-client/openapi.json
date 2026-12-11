@@ -2324,6 +2324,14 @@
         ],
         "type": "object"
       },
+      "MaskMode": {
+        "description": "How a redaction box hides its content",
+        "enum": [
+          "blur",
+          "solid"
+        ],
+        "type": "string"
+      },
       "MediaAsset": {
         "properties": {
           "alt_text": {
@@ -2562,7 +2570,7 @@
             "type": "number"
           },
           "mode": {
-            "type": "string"
+            "$ref": "#/components/schemas/MaskMode"
           },
           "width": {
             "format": "double",
