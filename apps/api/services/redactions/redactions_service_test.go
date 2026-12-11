@@ -22,10 +22,6 @@ import (
 
 const testBucket = "bucket"
 
-func stringPtr(value string) *string {
-	return &value
-}
-
 func checkerImage() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for y := 0; y < 64; y++ {
@@ -52,68 +48,8 @@ func newAsset(mimeType string) *models.MediaAsset {
 		ID:          uuid.New(),
 		StepID:      uuid.New(),
 		StoragePath: "uploads/guides/guide/steps/step/1.webp",
-		MimeType:    stringPtr(mimeType),
+		MimeType:    new(mimeType),
 	}
-}
-
-type applyFixture struct {
-	service  *RedactionsService
-	repo     *tests.MockMediaAssetsRepository
-	storage  *tests.MockStorageService
-	presign  *tests.MockPresignService
-	asset    *models.MediaAsset
-	original []byte
-}
-
-func newApplyFixture(t *testing.T) *applyFixture {
-	t.Helper()
-
-	repo := new(tests.MockMediaAssetsRepository)
-	storage := new(tests.MockStorageService)
-	presign := new(tests.MockPresignService)
-	asset := newAsset("image/webp")
-	original := encodeFixture(t, checkerImage())
-
-	repo.On("GetByID", mock.Anything, asset.ID.String()).Return(asset, nil)
-	repo.On("LockByIDForUpdate", mock.Anything, asset.ID).Return(asset, nil)
-	storage.On("GetObject", mock.Anything, testBucket, asset.StoragePath).
-		Return(io.NopCloser(bytes.NewReader(original)), nil)
-	presign.On("GetURL", mock.Anything, testBucket, asset.StoragePath).
-		Return("https://example.test/asset.webp", nil)
-
-	return &applyFixture{
-		service:  NewRedactionsService(repo, storage, presign, testBucket, nil),
-		repo:     repo,
-		storage:  storage,
-		presign:  presign,
-		asset:    asset,
-		original: original,
-	}
-}
-
-func (f *applyFixture) expectWrite(t *testing.T) *[]byte {
-	t.Helper()
-
-	written := new([]byte)
-	f.storage.On(
-		"PutObjectWithCacheControl",
-		mock.Anything, testBucket, f.asset.StoragePath, mock.Anything, "image/webp", "no-store",
-	).Run(func(args mock.Arguments) {
-		*written, _ = io.ReadAll(args.Get(3).(io.Reader))
-	}).Return(nil)
-	return written
-}
-
-func (f *applyFixture) expectUpdate(t *testing.T) **types.UpdateMediaAssetDTO {
-	t.Helper()
-
-	captured := new(*types.UpdateMediaAssetDTO)
-	f.repo.On("Update", mock.Anything, mock.Anything).
-		Run(func(args mock.Arguments) {
-			*captured = args.Get(1).(*types.UpdateMediaAssetDTO)
-		}).
-		Return(f.asset, nil)
-	return captured
 }
 
 func decode(t *testing.T, payload []byte) image.Image {
@@ -123,109 +59,201 @@ func decode(t *testing.T, payload []byte) image.Image {
 	return img
 }
 
-func TestApplySolidMask(t *testing.T) {
-	t.Parallel()
-
-	fixture := newApplyFixture(t)
-	written := fixture.expectWrite(t)
-	captured := fixture.expectUpdate(t)
-
-	boxes := []models.RedactionBox{{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5}}
-	_, err := fixture.service.Apply(
-		context.Background(),
-		fixture.asset.ID.String(),
-		&types.ApplyRedactionsRequest{Boxes: boxes, Mode: models.MaskModeSolid},
-		"user-1",
-	)
-	require.NoError(t, err)
-
-	result := decode(t, *written)
-	inside := color.NRGBAModel.Convert(result.At(32, 32)).(color.NRGBA)
-	outside := color.NRGBAModel.Convert(result.At(2, 2)).(color.NRGBA)
-	assert.Equal(t, color.NRGBA{A: 255}, inside)
-	assert.Equal(t, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, outside)
-
-	require.NotNil(t, *captured)
-	require.NotNil(t, (*captured).Redactions)
-	assert.Equal(t, "user-1", (*captured).Redactions.AppliedBy)
-	assert.Equal(t, models.MaskModeSolid, (*captured).Redactions.Mode)
-	assert.NotEmpty(t, (*captured).Thumbnail)
-	assert.Contains(t, *(*captured).Thumbnail, "data:image/webp;base64,")
+type applyFixture struct {
+	service  *RedactionsService
+	repo     *tests.MockMediaAssetsRepository
+	storage  *tests.MockStorageService
+	presign  *tests.MockPresignService
+	asset    *models.MediaAsset
+	original []byte
+	written  *[]byte
+	captured **types.UpdateMediaAssetDTO
 }
 
-func TestApplyBlurMaskChangesOnlyInsideBox(t *testing.T) {
-	t.Parallel()
+func newApplyFixture(t *testing.T) *applyFixture {
+	t.Helper()
 
-	fixture := newApplyFixture(t)
-	written := fixture.expectWrite(t)
-	fixture.expectUpdate(t)
+	repo := new(tests.MockMediaAssetsRepository)
+	storage := new(tests.MockStorageService)
+	presign := new(tests.MockPresignService)
 
-	original := decode(t, fixture.original)
-	boxes := []models.RedactionBox{{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5}}
-	_, err := fixture.service.Apply(
-		context.Background(),
-		fixture.asset.ID.String(),
-		&types.ApplyRedactionsRequest{Boxes: boxes, Mode: models.MaskModeBlur},
-		"user-1",
-	)
-	require.NoError(t, err)
-
-	result := decode(t, *written)
-	assert.NotEqual(t, original.At(32, 32), result.At(32, 32))
-	assert.Equal(t, original.At(2, 2), result.At(2, 2))
+	return &applyFixture{
+		service:  NewRedactionsService(repo, storage, presign, testBucket, nil),
+		repo:     repo,
+		storage:  storage,
+		presign:  presign,
+		asset:    newAsset("image/webp"),
+		original: encodeFixture(t, checkerImage()),
+		written:  new([]byte),
+		captured: new(*types.UpdateMediaAssetDTO),
+	}
 }
 
-func TestApplyIsIdempotentForSameBoxes(t *testing.T) {
+func (f *applyFixture) expectGetByID() {
+	f.repo.On("GetByID", mock.Anything, f.asset.ID.String()).Return(f.asset, nil).Once()
+}
+
+func (f *applyFixture) expectPresignedURL() {
+	f.presign.On("GetURL", mock.Anything, testBucket, f.asset.StoragePath).
+		Return("https://example.test/asset.webp", nil).Once()
+}
+
+func (f *applyFixture) expectWrite(t *testing.T) {
+	t.Helper()
+
+	f.storage.On(
+		"PutObjectWithCacheControl",
+		mock.Anything, testBucket, f.asset.StoragePath, mock.Anything, "image/webp", "no-store",
+	).Run(func(args mock.Arguments) {
+		*f.written, _ = io.ReadAll(args.Get(3).(io.Reader))
+	}).Return(nil).Once()
+}
+
+func (f *applyFixture) expectUpdate(t *testing.T) {
+	t.Helper()
+
+	f.repo.On("Update", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			*f.captured = args.Get(1).(*types.UpdateMediaAssetDTO)
+		}).
+		Return(f.asset, nil).Once()
+}
+
+func (f *applyFixture) expectRedaction(t *testing.T) {
+	t.Helper()
+
+	f.expectGetByID()
+	f.repo.On("LockByIDForUpdate", mock.Anything, f.asset.ID).Return(f.asset, nil).Once()
+	f.storage.On("GetObject", mock.Anything, testBucket, f.asset.StoragePath).
+		Return(io.NopCloser(bytes.NewReader(f.original)), nil).Once()
+	f.expectPresignedURL()
+	f.expectWrite(t)
+	f.expectUpdate(t)
+}
+
+func TestRedactionsService_Apply(t *testing.T) {
 	t.Parallel()
 
-	fixture := newApplyFixture(t)
-	boxes := []models.RedactionBox{{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5}}
-	fixture.asset.Redactions = &models.AppliedRedactions{
-		Boxes: boxes,
-		Mode:  models.MaskModeBlur,
+	box := []models.RedactionBox{{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5}}
+
+	cases := []struct {
+		name    string
+		boxes   []models.RedactionBox
+		mode    models.MaskMode
+		mime    string
+		applied *models.AppliedRedactions
+		setup   func(*testing.T, *applyFixture)
+		wantErr error
+		check   func(*testing.T, *applyFixture, *models.MediaAsset)
+	}{
+		{
+			name:  "applies a solid mask inside the box",
+			boxes: box,
+			mode:  models.MaskModeSolid,
+			setup: func(t *testing.T, f *applyFixture) {
+				f.expectRedaction(t)
+			},
+			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
+				result := decode(t, *f.written)
+				inside := color.NRGBAModel.Convert(result.At(32, 32)).(color.NRGBA)
+				outside := color.NRGBAModel.Convert(result.At(2, 2)).(color.NRGBA)
+				assert.Equal(t, color.NRGBA{A: 255}, inside)
+				assert.Equal(t, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, outside)
+
+				require.NotNil(t, *f.captured)
+				require.NotNil(t, (*f.captured).Redactions)
+				assert.Equal(t, "user-1", (*f.captured).Redactions.AppliedBy)
+				assert.Equal(t, models.MaskModeSolid, (*f.captured).Redactions.Mode)
+				assert.NotEmpty(t, (*f.captured).Thumbnail)
+				assert.Contains(t, *(*f.captured).Thumbnail, "data:image/webp;base64,")
+			},
+		},
+		{
+			name:  "blurs only inside the box",
+			boxes: box,
+			mode:  models.MaskModeBlur,
+			setup: func(t *testing.T, f *applyFixture) {
+				f.expectRedaction(t)
+			},
+			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
+				original := decode(t, f.original)
+				result := decode(t, *f.written)
+				assert.NotEqual(t, original.At(32, 32), result.At(32, 32))
+				assert.Equal(t, original.At(2, 2), result.At(2, 2))
+			},
+		},
+		{
+			name:  "skips redaction when the same boxes are already applied",
+			boxes: box,
+			mode:  models.MaskModeBlur,
+			applied: &models.AppliedRedactions{
+				Boxes: box,
+				Mode:  models.MaskModeBlur,
+			},
+			setup: func(t *testing.T, f *applyFixture) {
+				f.expectGetByID()
+				f.expectPresignedURL()
+			},
+			check: func(t *testing.T, f *applyFixture, asset *models.MediaAsset) {
+				assert.Equal(t, "https://example.test/asset.webp", *asset.URL)
+				f.storage.AssertNotCalled(t, "GetObject", mock.Anything, mock.Anything, mock.Anything)
+				f.repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+			},
+		},
+		{
+			name:  "rejects unsupported media",
+			boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2}},
+			mime:  "image/png",
+			setup: func(t *testing.T, f *applyFixture) {
+				f.expectGetByID()
+			},
+			wantErr: constants.ErrRedactionUnsupported,
+		},
+		{
+			name: "rejects overlapping boxes before loading the asset",
+			boxes: []models.RedactionBox{
+				{X: 0.1, Y: 0.1, Width: 0.3, Height: 0.3},
+				{X: 0.2, Y: 0.2, Width: 0.3, Height: 0.3},
+			},
+			wantErr: constants.ErrInvalidRedaction,
+			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
+				f.repo.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+			},
+		},
 	}
 
-	asset, err := fixture.service.Apply(
-		context.Background(),
-		fixture.asset.ID.String(),
-		&types.ApplyRedactionsRequest{Boxes: boxes, Mode: models.MaskModeBlur},
-		"user-1",
-	)
-	require.NoError(t, err)
-	assert.Equal(t, "https://example.test/asset.webp", *asset.URL)
-	fixture.storage.AssertNotCalled(t, "GetObject", mock.Anything, mock.Anything, mock.Anything)
-	fixture.repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
-}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestApplyRejectsUnsupportedMedia(t *testing.T) {
-	t.Parallel()
+			fixture := newApplyFixture(t)
+			if tt.mime != "" {
+				fixture.asset.MimeType = new(tt.mime)
+			}
+			fixture.asset.Redactions = tt.applied
+			if tt.setup != nil {
+				tt.setup(t, fixture)
+			}
 
-	fixture := newApplyFixture(t)
-	fixture.asset.MimeType = stringPtr("image/png")
+			asset, err := fixture.service.Apply(
+				context.Background(),
+				fixture.asset.ID.String(),
+				&types.ApplyRedactionsRequest{Boxes: tt.boxes, Mode: tt.mode},
+				"user-1",
+			)
 
-	_, err := fixture.service.Apply(
-		context.Background(),
-		fixture.asset.ID.String(),
-		&types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2}}},
-		"user-1",
-	)
-	assert.ErrorIs(t, err, constants.ErrRedactionUnsupported)
-}
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			if tt.check != nil {
+				tt.check(t, fixture, asset)
+			}
 
-func TestApplyRejectsOverlappingBoxesBeforeLoadingAsset(t *testing.T) {
-	t.Parallel()
-
-	fixture := newApplyFixture(t)
-
-	_, err := fixture.service.Apply(
-		context.Background(),
-		fixture.asset.ID.String(),
-		&types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{
-			{X: 0.1, Y: 0.1, Width: 0.3, Height: 0.3},
-			{X: 0.2, Y: 0.2, Width: 0.3, Height: 0.3},
-		}},
-		"user-1",
-	)
-	assert.ErrorIs(t, err, constants.ErrInvalidRedaction)
-	fixture.repo.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+			fixture.repo.AssertExpectations(t)
+			fixture.storage.AssertExpectations(t)
+			fixture.presign.AssertExpectations(t)
+		})
+	}
 }

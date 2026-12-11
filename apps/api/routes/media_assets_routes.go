@@ -137,7 +137,7 @@ func RegisterMediaAssetsOpenAPIDocs(svc openapi.OpenAPIService, basePath string)
 		fmt.Sprintf("%s/media-assets/{id}/redactions/apply", basePath),
 		openapi.WithOperationID("applyMediaAssetRedactions"),
 		openapi.WithSummary("Apply redactions to a media asset"),
-		openapi.WithDescription("Destructively bakes the supplied mask boxes into the stored image"),
+		openapi.WithDescription("Bakes the supplied mask boxes into the stored image"),
 		openapi.WithTags("Media Assets"),
 		openapi.WithRequest(&types.MediaAssetID{}),
 		openapi.WithRequest(&types.ApplyRedactionsRequest{}),

@@ -47,9 +47,6 @@ func NewRedactionsService(
 	bucket string,
 	logger *slog.Logger,
 ) *RedactionsService {
-	if logger == nil {
-		logger = slog.Default()
-	}
 	return &RedactionsService{
 		mediaAssetsRepo: mediaAssetsRepo,
 		storage:         storage,
