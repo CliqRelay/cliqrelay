@@ -109,7 +109,6 @@ export const createCaptureService = ({
   sink,
   primeScreenshot,
   shouldPrime = () => true,
-  collectMasks,
 }: CaptureServiceDependencies): CaptureService => {
   let typingBuffer: BufferEntry[] = [];
   let lastSentText = "";
@@ -139,17 +138,6 @@ export const createCaptureService = ({
     } catch {
       // sink failure is non-fatal
     }
-  };
-
-  const withMask = (payload: CaptureEventPayload | null): CaptureEventPayload | null => {
-    if (!payload) {
-      return payload;
-    }
-    const mask = collectMasks?.();
-    if (mask) {
-      payload.mask = mask;
-    }
-    return payload;
   };
 
   const prime = () => {
@@ -266,7 +254,7 @@ export const createCaptureService = ({
 
         if (action === "keypress" && isModifierCombo) {
           finishTypingSession();
-          const payload = withMask(buildCaptureEventPayload(event, window.location.href));
+          const payload = buildCaptureEventPayload(event, window.location.href);
           if (payload) {
             if (lastPrimedCaptureId) {
               payload.captureId = lastPrimedCaptureId;
@@ -315,7 +303,7 @@ export const createCaptureService = ({
 
       finishTypingSession();
 
-      const payload = withMask(buildCaptureEventPayload(event, window.location.href));
+      const payload = buildCaptureEventPayload(event, window.location.href);
       if (!payload) {
         if (event.type === "click") {
           lastPrimedCaptureId = null;

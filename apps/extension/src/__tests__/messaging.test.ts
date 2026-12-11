@@ -2,17 +2,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
-import { defaultMaskCategories, type RecordingStatus } from "@/models";
+import type { RecordingStatus } from "@/models";
 
 const startMock = vi.fn();
 const stopCaptureMock = vi.fn();
 const addMessageListenerMock = vi.fn();
 const unwatchMock = vi.fn();
-const unwatchSettingsMock = vi.fn();
-const getSettingsMock = vi.fn(async () => ({
-  capturePreferences: { captureClicks: true, captureInput: true },
-  masking: { enabled: false, mode: "blur" as const, categories: defaultMaskCategories },
-}));
 const overlayMock = {
   enable: vi.fn(),
   disable: vi.fn(),
@@ -51,11 +46,6 @@ vi.mock("@/services/highlight", () => ({
 
 vi.mock("@/services/recording", () => ({
   recordingStatusStore: statusStoreMock,
-}));
-
-vi.mock("@/services/settings", () => ({
-  getSettings: getSettingsMock,
-  watchSettings: vi.fn(() => unwatchSettingsMock),
 }));
 
 const ctx = { onInvalidated: vi.fn() };
@@ -129,7 +119,6 @@ describe("content script", () => {
     onInvalidated();
 
     expect(unwatchMock).toHaveBeenCalled();
-    expect(unwatchSettingsMock).toHaveBeenCalled();
     expect(overlayMock.disable).toHaveBeenCalled();
     expect(stopCaptureMock).toHaveBeenCalled();
   }, 60_000);

@@ -10,19 +10,9 @@ import { STORAGE_KEY_SETTINGS } from "@/utils/constants";
 const settingsStorageKey = STORAGE_KEY_SETTINGS;
 
 const mergeSettings = (stored?: Partial<ExtensionSettings>): ExtensionSettings => ({
-  ...defaultExtensionSettings,
-  ...stored,
   capturePreferences: {
     ...defaultExtensionSettings.capturePreferences,
     ...stored?.capturePreferences,
-  },
-  masking: {
-    ...defaultExtensionSettings.masking,
-    ...stored?.masking,
-    categories: {
-      ...defaultExtensionSettings.masking.categories,
-      ...stored?.masking?.categories,
-    },
   },
 });
 
@@ -60,19 +50,9 @@ export const updateSettingsFactory = (storage: BrowserStorage, getSettings: GetS
   return async (updates: Partial<ExtensionSettings>): Promise<ExtensionSettings> => {
     const current = await getSettings();
     const merged: ExtensionSettings = {
-      ...current,
-      ...updates,
       capturePreferences: {
         ...current.capturePreferences,
         ...updates.capturePreferences,
-      },
-      masking: {
-        ...current.masking,
-        ...updates.masking,
-        categories: {
-          ...current.masking.categories,
-          ...updates.masking?.categories,
-        },
       },
     };
     await storage.set({ [settingsStorageKey]: merged });

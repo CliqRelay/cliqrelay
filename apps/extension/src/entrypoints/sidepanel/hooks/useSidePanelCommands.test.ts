@@ -13,7 +13,7 @@ vi.mock("wxt/browser", () => ({
 }));
 
 import { sidePanelCommands } from "./useSidePanelCommands";
-import { defaultMaskCategories, sidePanelCommandType } from "@/models";
+import { sidePanelCommandType } from "@/models";
 
 describe("sidePanelCommands", () => {
   beforeEach(() => {
@@ -97,7 +97,6 @@ describe("sidePanelCommands", () => {
   test("fetches and validates settings", async () => {
     const settings = {
       capturePreferences: { captureClicks: false, captureInput: true },
-      masking: { enabled: true, mode: "solid", categories: defaultMaskCategories },
     };
     mocks.sendMessage.mockResolvedValue(settings);
 

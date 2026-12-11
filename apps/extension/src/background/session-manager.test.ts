@@ -4,7 +4,6 @@ import { ApiError } from "@repo/api-client";
 
 import { createSessionManager } from "./session-manager";
 import {
-  defaultMaskCategories,
   type LocalSession,
   type LocalStep,
   type OutboxLifecycle,
@@ -17,11 +16,9 @@ const NOW = new Date().toISOString();
 
 const settings = {
   capturePreferences: { captureClicks: true, captureInput: true },
-  masking: { enabled: false, mode: "blur" as const, categories: defaultMaskCategories },
 };
 const updatedSettings = {
   capturePreferences: { captureClicks: false, captureInput: true },
-  masking: { enabled: false, mode: "blur" as const, categories: defaultMaskCategories },
 };
 
 const { apiMock, authulaMock } = vi.hoisted(() => ({

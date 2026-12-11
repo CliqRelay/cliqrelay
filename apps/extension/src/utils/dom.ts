@@ -1,6 +1,6 @@
 import type { StepAction } from "@repo/api-client";
 
-import { MASK_CATEGORY_SELECTORS, type TargetElement } from "@/models";
+import { type TargetElement } from "@/models";
 
 const escapeAttributeValue = (value: string) =>
   value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
@@ -104,7 +104,7 @@ export const isSensitiveField = (element: Element | null): boolean => {
 export const isSensitiveTextField = (element: Element | null): boolean =>
   element !== null && isTextEntryField(element) && isSensitiveField(element);
 
-export const EXPLICIT_SENSITIVE_SELECTOR = Object.values(MASK_CATEGORY_SELECTORS).flat().join(",");
+const EXPLICIT_SENSITIVE_SELECTOR = "[data-sensitive], .private-data";
 
 export const isSensitiveElement = (element: Element | null): boolean => {
   if (!element) {
