@@ -73,6 +73,10 @@ export type CaptureServiceDependencies = {
   sink: CaptureSink;
   primeScreenshot?: PrimeScreenshotSink;
   shouldPrime?: () => boolean;
+  capturePreferences?: () => {
+    captureClicks: boolean;
+    captureInput: boolean;
+  };
 };
 
 export type CaptureService = {

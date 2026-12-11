@@ -3,10 +3,11 @@ import { browser } from "wxt/browser";
 import { BridgeMessageTypes, bridgeRequestSchema } from "@repo/data-commons";
 
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
-import type { RecordingStatus } from "@/models";
+import type { ExtensionSettings, RecordingStatus } from "@/models";
 import { createCaptureService } from "@/services/capture";
 import { createHighlightOverlay } from "@/services/highlight";
 import { recordingStatusStore } from "@/services/recording";
+import { getSettings, watchSettings } from "@/services/settings";
 import { isAllowedOrigin } from "@/utils/http";
 import { isMessageOfType } from "@/utils/message";
 
@@ -16,6 +17,7 @@ export default defineContentScript({
     document.documentElement.dataset.cliqrelayExtension = "true";
 
     let isRecording = false;
+    let capturePreferences = { captureClicks: true, captureInput: true };
 
     const captureService = createCaptureService({
       sink: browser.runtime.sendMessage,
@@ -26,6 +28,7 @@ export default defineContentScript({
           url,
         }),
       shouldPrime: () => isRecording,
+      capturePreferences: () => capturePreferences,
     });
     const stopCapture = captureService.start();
 
@@ -47,8 +50,21 @@ export default defineContentScript({
       }
     });
 
+    let hasObservedSettings = false;
+    const applySettings = (settings: ExtensionSettings) => {
+      hasObservedSettings = true;
+      capturePreferences = settings.capturePreferences;
+    };
+    const unwatchSettings = watchSettings(applySettings);
+    void getSettings().then((settings) => {
+      if (!hasObservedSettings) {
+        applySettings(settings);
+      }
+    });
+
     ctx.onInvalidated(() => {
       unwatchRecordingStatus();
+      unwatchSettings();
       highlightOverlay.disable();
       stopCapture();
     });

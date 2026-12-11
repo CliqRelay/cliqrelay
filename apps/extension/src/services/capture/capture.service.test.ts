@@ -8,6 +8,7 @@ const createHarness = (
   options: {
     primeScreenshot?: (captureId: string, url: string) => void;
     shouldPrime?: () => boolean;
+    capturePreferences?: () => { captureClicks: boolean; captureInput: boolean };
   } = {},
 ) => {
   const sink = vi.fn();
@@ -16,6 +17,7 @@ const createHarness = (
     sink,
     primeScreenshot,
     shouldPrime: options.shouldPrime,
+    capturePreferences: options.capturePreferences,
   });
   const stop = service.start(document);
 
@@ -407,5 +409,66 @@ describe("capture service screenshot priming", () => {
     pointerDown();
 
     expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+});
+
+describe("capture service preferences", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const pointerDown = () =>
+    document.body.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }),
+    );
+  const click = () =>
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+  test("captures clicks by default", () => {
+    const { payloads } = createHarness();
+
+    click();
+
+    expect(payloads().some((payload) => payload.action === "click")).toBe(true);
+  });
+
+  test("skips clicks and priming when capture clicks is off", () => {
+    const { payloads, primeScreenshot } = createHarness({
+      capturePreferences: () => ({ captureClicks: false, captureInput: true }),
+    });
+
+    pointerDown();
+    click();
+
+    expect(primeScreenshot).not.toHaveBeenCalled();
+    expect(payloads().some((payload) => payload.action === "click")).toBe(false);
+  });
+
+  test("skips typing when capture input is off", () => {
+    const { type, typingPayloads } = createHarness({
+      capturePreferences: () => ({ captureClicks: true, captureInput: false }),
+    });
+
+    type("a");
+
+    expect(typingPayloads()).toHaveLength(0);
+  });
+
+  test("skips change captures when capture input is off", () => {
+    const { payloads } = createHarness({
+      capturePreferences: () => ({ captureClicks: true, captureInput: false }),
+    });
+    const select = document.createElement("select");
+    document.body.append(select);
+
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(payloads().some((payload) => payload.action === "input")).toBe(false);
   });
 });
