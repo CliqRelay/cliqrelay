@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { StepMaskDialog } from "./step-mask-dialog";
 import { TEST_IMAGE_URL } from "@/test/fixtures/steps";
@@ -78,5 +78,64 @@ export const ClosesDialog: Story = {
     const dialog = await findDialog();
     await userEvent.click(within(dialog).getByRole("button", { name: "Close mask dialog" }));
     await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+  },
+};
+
+export const ZoomsWithControls: Story = {
+  play: async () => {
+    const dialog = await findDialog();
+    const zoomLabel = within(dialog).getByRole("button", { name: "Reset zoom" });
+
+    await expect(zoomLabel).toHaveTextContent("100%");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }));
+    await expect(zoomLabel).toHaveTextContent("125%");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Zoom out" }));
+    await expect(zoomLabel).toHaveTextContent("100%");
+  },
+};
+
+export const ZoomsWithScroll: Story = {
+  play: async () => {
+    const dialog = await findDialog();
+    const viewport = dialog.querySelector<HTMLElement>("[data-slot='mask-viewport']");
+    if (!viewport) throw new Error("Zoom viewport not rendered");
+
+    fireEvent.wheel(viewport, { deltaY: -100 });
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Reset zoom" })).not.toHaveTextContent(
+        "100%",
+      ),
+    );
+  },
+};
+
+export const DrawsAccurateBoxWhileZoomed: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }));
+
+    const editor = dialog.querySelector<HTMLElement>("[data-slot='mask-editor']");
+    if (!editor) throw new Error("Mask editor not rendered");
+
+    const rect = editor.getBoundingClientRect();
+    const point = (ratio: number) => ({
+      clientX: rect.left + rect.width * ratio,
+      clientY: rect.top + rect.height * ratio,
+    });
+
+    fireEvent.pointerDown(editor, { pointerId: 1, button: 0, ...point(0.25) });
+    fireEvent.pointerMove(editor, { pointerId: 1, ...point(0.75) });
+    fireEvent.pointerUp(editor, { pointerId: 1, ...point(0.75) });
+
+    await waitFor(() => expect(args.onAdd).toHaveBeenCalledTimes(1));
+    await expect(args.onAdd).toHaveBeenCalledWith({
+      x: expect.closeTo(0.25, 2),
+      y: expect.closeTo(0.25, 2),
+      width: expect.closeTo(0.5, 2),
+      height: expect.closeTo(0.5, 2),
+    });
   },
 };

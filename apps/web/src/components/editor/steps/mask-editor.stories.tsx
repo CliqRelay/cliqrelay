@@ -53,6 +53,17 @@ export const RemovesBox: Story = {
   },
 };
 
+export const KeepsRemoveControlReadableWhenZoomed: Story = {
+  args: {
+    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2 }],
+    zoom: 2,
+  },
+  play: async ({ canvasElement }) => {
+    const remove = within(canvasElement).getByRole("button", { name: "Remove mask" });
+    await expect(remove.style.transform).toBe("scale(0.5)");
+  },
+};
+
 export const DisabledDoesNotDraw: Story = {
   args: {
     enabled: false,

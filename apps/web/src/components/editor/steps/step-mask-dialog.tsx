@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { CheckIcon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { CheckIcon, ShieldAlertIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 
 import type { RedactionBox } from "@repo/data-commons";
 
@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useMaskZoom } from "@/hooks/useMaskZoom";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -44,10 +45,22 @@ export function StepMaskDialog({
   onApply,
 }: Props) {
   const [confirming, setConfirming] = useState(false);
+  const {
+    viewportRef,
+    contentRef,
+    scale,
+    canZoomIn,
+    canZoomOut,
+    transformStyle,
+    zoomIn,
+    zoomOut,
+    reset,
+  } = useMaskZoom();
 
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setConfirming(false);
+      reset();
     }
     onOpenChange(next);
   };
@@ -55,6 +68,7 @@ export function StepMaskDialog({
   const handleConfirm = async () => {
     try {
       await onApply();
+      reset();
     } finally {
       setConfirming(false);
     }
@@ -71,22 +85,65 @@ export function StepMaskDialog({
           <div className="flex flex-col gap-1">
             <DialogTitle>Mask screenshot</DialogTitle>
             <DialogDescription>
-              Drag over anything that should be hidden, then apply.
+              Drag over anything that should be hidden, then apply. Scroll or use the zoom controls
+              to inspect details.
             </DialogDescription>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close mask dialog"
-            onClick={() => handleOpenChange(false)}
-          >
-            <XIcon />
-          </Button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 rounded-md border bg-background p-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Zoom out"
+                disabled={!canZoomOut}
+                onClick={zoomOut}
+              >
+                <ZoomOutIcon />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label="Reset zoom"
+                className="min-w-12 tabular-nums"
+                onClick={reset}
+              >
+                {Math.round(scale * 100)}%
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Zoom in"
+                disabled={!canZoomIn}
+                onClick={zoomIn}
+              >
+                <ZoomInIcon />
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close mask dialog"
+              onClick={() => handleOpenChange(false)}
+            >
+              <XIcon />
+            </Button>
+          </div>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-4">
-          <div className="relative inline-block">
+        <div
+          ref={viewportRef}
+          data-slot="mask-viewport"
+          className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-4"
+        >
+          <div
+            ref={contentRef}
+            className="relative inline-block origin-top-left will-change-transform"
+            style={{ transform: transformStyle }}
+          >
             <img
               key={imageKey}
               src={src}
@@ -94,7 +151,13 @@ export function StepMaskDialog({
               draggable={false}
               className="block max-h-[calc(100dvh-12rem)] max-w-full object-contain"
             />
-            <MaskEditor boxes={boxes} enabled={!isApplying} onAdd={onAdd} onRemove={onRemove} />
+            <MaskEditor
+              boxes={boxes}
+              enabled={!isApplying}
+              zoom={scale}
+              onAdd={onAdd}
+              onRemove={onRemove}
+            />
           </div>
         </div>
 
