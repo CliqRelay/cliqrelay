@@ -12,5 +12,4 @@ export type AppliedRedactions = {
   appliedBy?: string;
   /** @nullable */
   boxes?: RedactionBox[] | null;
-  mode?: string;
 };

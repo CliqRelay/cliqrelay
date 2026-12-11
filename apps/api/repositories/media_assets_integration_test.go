@@ -709,8 +709,7 @@ func TestBunMediaAssetsRepository_UpdateRedactions(t *testing.T) {
 	asset := seedMediaAsset(t, db, stepID, fmt.Sprintf("/uploads/redactions-%s.webp", uuid.New()))
 
 	applied := &models.AppliedRedactions{
-		Boxes:     []models.RedactionBox{{X: 0.1, Y: 0.2, Width: 0.3, Height: 0.4}},
-		Mode:      models.MaskModeBlur,
+		Boxes:     []models.RedactionBox{{X: 0.1, Y: 0.2, Width: 0.3, Height: 0.4, Mode: models.MaskModeBlur}},
 		AppliedAt: time.Now().UTC().Truncate(time.Microsecond),
 		AppliedBy: "user-1",
 	}
@@ -726,7 +725,7 @@ func TestBunMediaAssetsRepository_UpdateRedactions(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, updated)
 	require.NotNil(t, updated.Redactions)
-	assert.Equal(t, applied.Mode, updated.Redactions.Mode)
+	assert.Equal(t, applied.Boxes[0].Mode, updated.Redactions.Boxes[0].Mode)
 	assert.Equal(t, applied.AppliedBy, updated.Redactions.AppliedBy)
 	require.Len(t, updated.Redactions.Boxes, 1)
 	assert.Equal(t, applied.Boxes[0], updated.Redactions.Boxes[0])

@@ -14,8 +14,10 @@ const meta = {
     src: TEST_IMAGE_URL,
     alt: "Step screenshot",
     boxes: [],
+    mode: "blur",
     error: null,
     isApplying: false,
+    onModeChange: fn(),
     onAdd: fn(),
     onRemove: fn(),
     onApply: fn(),
@@ -52,7 +54,7 @@ export const ShowsError: Story = {
 
 export const RemovesBox: Story = {
   args: {
-    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2 }],
+    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2, mode: "blur" }],
   },
   play: async ({ args }) => {
     const dialog = await findDialog();
@@ -63,7 +65,7 @@ export const RemovesBox: Story = {
 
 export const ConfirmsBeforeApplying: Story = {
   args: {
-    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2 }],
+    boxes: [{ x: 0.2, y: 0.2, width: 0.3, height: 0.2, mode: "blur" }],
   },
   play: async ({ args }) => {
     const dialog = await findDialog();
@@ -82,6 +84,15 @@ export const ClosesDialog: Story = {
     const dialog = await findDialog();
     await userEvent.click(within(dialog).getByRole("button", { name: "Close mask dialog" }));
     await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+  },
+};
+
+export const ChangesMaskType: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Mask type" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Solid black" }));
+    await expect(args.onModeChange).toHaveBeenCalledWith("solid");
   },
 };
 
@@ -140,6 +151,7 @@ export const DrawsAccurateBoxWhileZoomed: Story = {
       y: expect.closeTo(0.25, 2),
       width: expect.closeTo(0.5, 2),
       height: expect.closeTo(0.5, 2),
+      mode: "blur",
     });
   },
 };

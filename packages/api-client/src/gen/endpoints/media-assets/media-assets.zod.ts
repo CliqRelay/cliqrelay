@@ -80,7 +80,7 @@ export const UpdateMediaAssetBody = UpdateMediaAssetRequest;
 export const UpdateMediaAssetResponseSchema = UpdateMediaAssetResponse;
 
 /**
- * Destructively bakes the supplied mask boxes into the stored image
+ * Bakes the supplied mask boxes into the stored image
  * @summary Apply redactions to a media asset
  */
 export const ApplyMediaAssetRedactionsParams = zod.object({

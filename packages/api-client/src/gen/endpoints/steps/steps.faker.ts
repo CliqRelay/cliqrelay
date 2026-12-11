@@ -96,6 +96,10 @@ export const getGetAllStepsByGuideIdResponseMock = (
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
                   ]),
+                  mode: faker.helpers.arrayElement([
+                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    undefined,
+                  ]),
                   width: faker.helpers.arrayElement([
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
@@ -111,10 +115,6 @@ export const getGetAllStepsByGuideIdResponseMock = (
                 }),
               ),
               null,
-            ]),
-            mode: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
             ]),
           },
         ]),
@@ -222,6 +222,10 @@ export const getCreateStepResponseMock = (
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
                   ]),
+                  mode: faker.helpers.arrayElement([
+                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    undefined,
+                  ]),
                   width: faker.helpers.arrayElement([
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
@@ -237,10 +241,6 @@ export const getCreateStepResponseMock = (
                 }),
               ),
               null,
-            ]),
-            mode: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
             ]),
           },
         ]),
@@ -347,6 +347,10 @@ export const getCreateStepsBatchResponseMock = (
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
                   ]),
+                  mode: faker.helpers.arrayElement([
+                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    undefined,
+                  ]),
                   width: faker.helpers.arrayElement([
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
@@ -362,10 +366,6 @@ export const getCreateStepsBatchResponseMock = (
                 }),
               ),
               null,
-            ]),
-            mode: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
             ]),
           },
         ]),
@@ -472,6 +472,10 @@ export const getReorderStepsResponseMock = (
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
                   ]),
+                  mode: faker.helpers.arrayElement([
+                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    undefined,
+                  ]),
                   width: faker.helpers.arrayElement([
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
@@ -487,10 +491,6 @@ export const getReorderStepsResponseMock = (
                 }),
               ),
               null,
-            ]),
-            mode: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
             ]),
           },
         ]),
@@ -599,6 +599,10 @@ export const getGetStepByIdResponseMock = (
                       faker.number.float({ fractionDigits: 2 }),
                       undefined,
                     ]),
+                    mode: faker.helpers.arrayElement([
+                      faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      undefined,
+                    ]),
                     width: faker.helpers.arrayElement([
                       faker.number.float({ fractionDigits: 2 }),
                       undefined,
@@ -614,10 +618,6 @@ export const getGetStepByIdResponseMock = (
                   }),
                 ),
                 null,
-              ]),
-              mode: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                undefined,
               ]),
             },
           ]),
@@ -735,6 +735,10 @@ export const getUpdateStepResponseMock = (
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
                   ]),
+                  mode: faker.helpers.arrayElement([
+                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    undefined,
+                  ]),
                   width: faker.helpers.arrayElement([
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
@@ -750,10 +754,6 @@ export const getUpdateStepResponseMock = (
                 }),
               ),
               null,
-            ]),
-            mode: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
             ]),
           },
         ]),
@@ -860,6 +860,10 @@ export const getDuplicateStepResponseMock = (
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
                   ]),
+                  mode: faker.helpers.arrayElement([
+                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    undefined,
+                  ]),
                   width: faker.helpers.arrayElement([
                     faker.number.float({ fractionDigits: 2 }),
                     undefined,
@@ -875,10 +879,6 @@ export const getDuplicateStepResponseMock = (
                 }),
               ),
               null,
-            ]),
-            mode: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
             ]),
           },
         ]),

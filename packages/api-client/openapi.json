@@ -1444,9 +1444,6 @@
               "array",
               "null"
             ]
-          },
-          "mode": {
-            "type": "string"
           }
         },
         "type": "object"
@@ -1459,12 +1456,6 @@
             },
             "type": [
               "array",
-              "null"
-            ]
-          },
-          "mode": {
-            "type": [
-              "string",
               "null"
             ]
           }
@@ -2569,6 +2560,9 @@
           "height": {
             "format": "double",
             "type": "number"
+          },
+          "mode": {
+            "type": "string"
           },
           "width": {
             "format": "double",

@@ -52,6 +52,10 @@ export const getGetAllMediaAssetsByStepIdResponseMock = (
                   faker.number.float({ fractionDigits: 2 }),
                   undefined,
                 ]),
+                mode: faker.helpers.arrayElement([
+                  faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  undefined,
+                ]),
                 width: faker.helpers.arrayElement([
                   faker.number.float({ fractionDigits: 2 }),
                   undefined,
@@ -67,10 +71,6 @@ export const getGetAllMediaAssetsByStepIdResponseMock = (
               }),
             ),
             null,
-          ]),
-          mode: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            undefined,
           ]),
         },
       ]),
@@ -122,6 +122,10 @@ export const getCreateMediaAssetResponseMock = (
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
               ]),
+              mode: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
               width: faker.helpers.arrayElement([
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
@@ -131,10 +135,6 @@ export const getCreateMediaAssetResponseMock = (
             }),
           ),
           null,
-        ]),
-        mode: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
         ]),
       },
     ]),
@@ -193,6 +193,10 @@ export const getCreateMediaAssetsBatchResponseMock = (
                       faker.number.float({ fractionDigits: 2 }),
                       undefined,
                     ]),
+                    mode: faker.helpers.arrayElement([
+                      faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      undefined,
+                    ]),
                     width: faker.helpers.arrayElement([
                       faker.number.float({ fractionDigits: 2 }),
                       undefined,
@@ -208,10 +212,6 @@ export const getCreateMediaAssetsBatchResponseMock = (
                   }),
                 ),
                 null,
-              ]),
-              mode: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                undefined,
               ]),
             },
           ]),
@@ -270,6 +270,10 @@ export const getGetMediaAssetByIdResponseMock = (
                   faker.number.float({ fractionDigits: 2 }),
                   undefined,
                 ]),
+                mode: faker.helpers.arrayElement([
+                  faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  undefined,
+                ]),
                 width: faker.helpers.arrayElement([
                   faker.number.float({ fractionDigits: 2 }),
                   undefined,
@@ -285,10 +289,6 @@ export const getGetMediaAssetByIdResponseMock = (
               }),
             ),
             null,
-          ]),
-          mode: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            undefined,
           ]),
         },
       ]),
@@ -347,6 +347,10 @@ export const getUpdateMediaAssetResponseMock = (
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
               ]),
+              mode: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
               width: faker.helpers.arrayElement([
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
@@ -356,10 +360,6 @@ export const getUpdateMediaAssetResponseMock = (
             }),
           ),
           null,
-        ]),
-        mode: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
         ]),
       },
     ]),
@@ -410,6 +410,10 @@ export const getApplyMediaAssetRedactionsResponseMock = (
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
               ]),
+              mode: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                undefined,
+              ]),
               width: faker.helpers.arrayElement([
                 faker.number.float({ fractionDigits: 2 }),
                 undefined,
@@ -419,10 +423,6 @@ export const getApplyMediaAssetRedactionsResponseMock = (
             }),
           ),
           null,
-        ]),
-        mode: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
         ]),
       },
     ]),

@@ -72,6 +72,8 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
     isOpen: isMaskOpen,
     handleOpenChange: handleMaskOpenChange,
     boxes: maskBoxes,
+    mode: maskMode,
+    handleModeChange: handleMaskModeChange,
     error: maskError,
     isApplying,
     previewUrl: maskPreviewUrl,
@@ -188,8 +190,10 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
         alt={mediaAltText}
         imageKey={`${maskPreviewVersion}-${media.updatedAt}`}
         boxes={maskBoxes}
+        mode={maskMode}
         error={maskError}
         isApplying={isApplying}
+        onModeChange={handleMaskModeChange}
         onAdd={handleAddMask}
         onRemove={handleRemoveMask}
         onApply={handleApplyMasks}

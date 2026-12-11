@@ -8,6 +8,7 @@
 
 export type RedactionBox = {
   height?: number;
+  mode?: string;
   width?: number;
   x?: number;
   y?: number;

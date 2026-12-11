@@ -71,16 +71,9 @@ func (s *RedactionsService) Apply(
 		return nil, constants.ErrInvalidMediaAssetID
 	}
 
-	if err := models.ValidateRedactionBoxes(req.Boxes); err != nil {
+	boxes := normalizeMaskModes(req.Boxes)
+	if err := models.ValidateRedactionBoxes(boxes); err != nil {
 		return nil, err
-	}
-
-	mode := req.Mode
-	if mode == "" {
-		mode = models.MaskModeBlur
-	}
-	if mode != models.MaskModeBlur && mode != models.MaskModeSolid {
-		return nil, fmt.Errorf("%w: unknown mask mode", constants.ErrInvalidRedaction)
 	}
 
 	asset, err := s.mediaAssetsRepo.GetByID(ctx, mediaAssetID)
@@ -93,7 +86,7 @@ func (s *RedactionsService) Apply(
 	if !isWebP(asset) {
 		return nil, constants.ErrRedactionUnsupported
 	}
-	if alreadyApplied(asset, req.Boxes, mode) {
+	if alreadyApplied(asset, boxes) {
 		return s.withURL(ctx, asset)
 	}
 
@@ -106,12 +99,12 @@ func (s *RedactionsService) Apply(
 		if !isWebP(locked) {
 			return constants.ErrRedactionUnsupported
 		}
-		if alreadyApplied(locked, req.Boxes, mode) {
+		if alreadyApplied(locked, boxes) {
 			updated = locked
 			return nil
 		}
 
-		_, thumbnail, byteSize, err := s.redact(ctx, locked, req.Boxes, mode)
+		_, thumbnail, byteSize, err := s.redact(ctx, locked, boxes)
 		if err != nil {
 			return err
 		}
@@ -121,8 +114,7 @@ func (s *RedactionsService) Apply(
 			Thumbnail: &thumbnail,
 			ByteSize:  &byteSize,
 			Redactions: &models.AppliedRedactions{
-				Boxes:     req.Boxes,
-				Mode:      mode,
+				Boxes:     boxes,
 				AppliedAt: time.Now().UTC(),
 				AppliedBy: actorID,
 			},
@@ -143,7 +135,6 @@ func (s *RedactionsService) redact(
 	ctx context.Context,
 	asset *models.MediaAsset,
 	boxes []models.RedactionBox,
-	mode models.MaskMode,
 ) (image.Image, string, int, error) {
 	object, err := s.storage.GetObject(ctx, s.bucket, asset.StoragePath)
 	if err != nil {
@@ -161,7 +152,7 @@ func (s *RedactionsService) redact(
 		return nil, "", 0, fmt.Errorf("decode webp: %w", err)
 	}
 
-	masked := applyMasks(src, boxes, mode)
+	masked := applyMasks(src, boxes)
 
 	payload, err := encodeWithinLimit(masked, constants.StepUploadMaxBytes)
 	if err != nil {
@@ -198,13 +189,14 @@ func isWebP(asset *models.MediaAsset) bool {
 	return asset.MimeType != nil && *asset.MimeType == webpContentType
 }
 
-func alreadyApplied(asset *models.MediaAsset, boxes []models.RedactionBox, mode models.MaskMode) bool {
+func alreadyApplied(asset *models.MediaAsset, boxes []models.RedactionBox) bool {
 	applied := asset.Redactions
-	if applied == nil || applied.Mode != mode || len(applied.Boxes) != len(boxes) {
+	if applied == nil || len(applied.Boxes) != len(boxes) {
 		return false
 	}
 	for i := range boxes {
-		if math.Abs(applied.Boxes[i].X-boxes[i].X) > 1e-9 ||
+		if applied.Boxes[i].Mode != boxes[i].Mode ||
+			math.Abs(applied.Boxes[i].X-boxes[i].X) > 1e-9 ||
 			math.Abs(applied.Boxes[i].Y-boxes[i].Y) > 1e-9 ||
 			math.Abs(applied.Boxes[i].Width-boxes[i].Width) > 1e-9 ||
 			math.Abs(applied.Boxes[i].Height-boxes[i].Height) > 1e-9 {
@@ -214,7 +206,18 @@ func alreadyApplied(asset *models.MediaAsset, boxes []models.RedactionBox, mode 
 	return true
 }
 
-func applyMasks(src image.Image, boxes []models.RedactionBox, mode models.MaskMode) *image.NRGBA {
+func normalizeMaskModes(boxes []models.RedactionBox) []models.RedactionBox {
+	normalized := make([]models.RedactionBox, len(boxes))
+	for i, box := range boxes {
+		if box.Mode == "" {
+			box.Mode = models.MaskModeBlur
+		}
+		normalized[i] = box
+	}
+	return normalized
+}
+
+func applyMasks(src image.Image, boxes []models.RedactionBox) *image.NRGBA {
 	bounds := src.Bounds()
 	dst := image.NewNRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 	draw.Draw(dst, dst.Bounds(), src, bounds.Min, draw.Src)
@@ -225,7 +228,7 @@ func applyMasks(src image.Image, boxes []models.RedactionBox, mode models.MaskMo
 			continue
 		}
 
-		if mode == models.MaskModeSolid {
+		if box.Mode == models.MaskModeSolid {
 			draw.Draw(dst, rect, image.NewUniform(color.Black), image.Point{}, draw.Src)
 			continue
 		}

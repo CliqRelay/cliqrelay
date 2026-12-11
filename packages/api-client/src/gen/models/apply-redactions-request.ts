@@ -10,6 +10,4 @@ import type { RedactionBox } from "./redaction-box";
 export type ApplyRedactionsRequest = {
   /** @nullable */
   boxes: RedactionBox[] | null;
-  /** @nullable */
-  mode?: string | null;
 };

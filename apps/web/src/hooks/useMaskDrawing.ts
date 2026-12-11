@@ -4,10 +4,11 @@ import { MIN_REDACTION_BOX_SIZE, type RedactionBox } from "@repo/data-commons";
 
 type Point = { x: number; y: number };
 type Draft = { start: Point; current: Point };
+type DrawnBox = Omit<RedactionBox, "mode">;
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
-const toBox = (draft: Draft): RedactionBox => ({
+const toBox = (draft: Draft): DrawnBox => ({
   x: Math.min(draft.start.x, draft.current.x),
   y: Math.min(draft.start.y, draft.current.y),
   width: Math.abs(draft.current.x - draft.start.x),
@@ -17,11 +18,11 @@ const toBox = (draft: Draft): RedactionBox => ({
 type MaskDrawingOptions = {
   containerRef: RefObject<HTMLElement | null>;
   enabled?: boolean;
-  onDraw: (box: RedactionBox) => void;
+  onDraw: (box: DrawnBox) => void;
 };
 
 export function useMaskDrawing({ containerRef, enabled = true, onDraw }: MaskDrawingOptions) {
-  const [draft, setDraft] = useState<RedactionBox | null>(null);
+  const [draft, setDraft] = useState<DrawnBox | null>(null);
   const draftRef = useRef<Draft | null>(null);
 
   const toPoint = (event: ReactPointerEvent<HTMLElement>): Point | null => {

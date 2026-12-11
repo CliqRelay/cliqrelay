@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const MAX_REDACTION_BOXES = 20;
+export const MAX_REDACTION_BOXES = 100;
 export const MIN_REDACTION_BOX_SIZE = 0.005;
 const BOUNDS_EPSILON = 1e-6;
 const OVERLAP_EPSILON = 1e-6;
@@ -14,6 +14,7 @@ export const redactionBoxSchema = z
     y: z.number().min(0).max(1),
     width: z.number().min(MIN_REDACTION_BOX_SIZE).max(1),
     height: z.number().min(MIN_REDACTION_BOX_SIZE).max(1),
+    mode: maskModeSchema,
   })
   .refine(
     (box) => box.x + box.width <= 1 + BOUNDS_EPSILON && box.y + box.height <= 1 + BOUNDS_EPSILON,
@@ -49,7 +50,6 @@ export type RedactionBoxes = z.infer<typeof redactionBoxesSchema>;
 
 export const appliedRedactionsSchema = z.object({
   boxes: redactionBoxesSchema,
-  mode: maskModeSchema,
   appliedAt: z.iso.datetime(),
   appliedBy: z.string().min(1),
 });

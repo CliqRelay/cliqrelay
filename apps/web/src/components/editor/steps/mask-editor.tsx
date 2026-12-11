@@ -2,7 +2,7 @@ import { useRef } from "react";
 
 import { XIcon } from "lucide-react";
 
-import type { RedactionBox } from "@repo/data-commons";
+import type { MaskMode, RedactionBox } from "@repo/data-commons";
 
 import { Button } from "@/components/ui/button";
 import { useMaskDrawing } from "@/hooks/useMaskDrawing";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 type Props = {
   boxes: RedactionBox[];
+  mode: MaskMode;
   enabled?: boolean;
   zoom?: number;
   className?: string;
@@ -17,21 +18,34 @@ type Props = {
   onRemove: (index: number) => void;
 };
 
-const boxStyle = (box: RedactionBox) => ({
+type BoxArea = Pick<RedactionBox, "x" | "y" | "width" | "height">;
+
+const boxStyle = (box: BoxArea) => ({
   left: `${box.x * 100}%`,
   top: `${box.y * 100}%`,
   width: `${box.width * 100}%`,
   height: `${box.height * 100}%`,
 });
 
-export function MaskEditor({ boxes, enabled = true, zoom = 1, className, onAdd, onRemove }: Props) {
+const boxFill = (mode: MaskMode) =>
+  mode === "solid" ? "bg-black" : "bg-white/10 backdrop-blur-md";
+
+export function MaskEditor({
+  boxes,
+  mode,
+  enabled = true,
+  zoom = 1,
+  className,
+  onAdd,
+  onRemove,
+}: Props) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const { draft, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel } =
     useMaskDrawing({
       containerRef: overlayRef,
       enabled,
-      onDraw: onAdd,
+      onDraw: (box) => onAdd({ ...box, mode }),
     });
 
   return (
@@ -47,7 +61,12 @@ export function MaskEditor({ boxes, enabled = true, zoom = 1, className, onAdd, 
       {boxes.map((box, index) => (
         <div
           key={index}
-          className="pointer-events-none absolute border border-dashed border-red-400 bg-white/10 backdrop-blur-md"
+          data-slot="mask-box"
+          data-mode={box.mode}
+          className={cn(
+            "pointer-events-none absolute border border-dashed border-red-400",
+            boxFill(box.mode),
+          )}
           style={boxStyle(box)}
         >
           <Button
@@ -67,7 +86,9 @@ export function MaskEditor({ boxes, enabled = true, zoom = 1, className, onAdd, 
 
       {draft && (
         <div
-          className="pointer-events-none absolute border border-red-400 bg-red-400/20"
+          data-slot="mask-draft"
+          data-mode={mode}
+          className={cn("pointer-events-none absolute border border-red-400", boxFill(mode))}
           style={boxStyle(draft)}
         />
       )}

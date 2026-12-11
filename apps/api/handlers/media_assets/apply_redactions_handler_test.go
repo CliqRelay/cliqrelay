@@ -18,8 +18,7 @@ func TestApplyRedactionsHandler(t *testing.T) {
 	t.Parallel()
 
 	validRequest := types.ApplyRedactionsRequest{
-		Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2}},
-		Mode:  models.MaskModeBlur,
+		Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}},
 	}
 
 	cases := []struct {
@@ -39,7 +38,6 @@ func TestApplyRedactionsHandler(t *testing.T) {
 						StoragePath: "uploads/guides/g/steps/s/1.webp",
 						Redactions: &models.AppliedRedactions{
 							Boxes: validRequest.Boxes,
-							Mode:  models.MaskModeBlur,
 						},
 					}, nil).
 					Once()

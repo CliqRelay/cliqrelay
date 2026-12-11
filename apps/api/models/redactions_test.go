@@ -25,9 +25,14 @@ func TestValidateRedactionBoxes(t *testing.T) {
 		{
 			name: "valid adjacent boxes",
 			boxes: []RedactionBox{
-				{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2},
-				{X: 0.3, Y: 0.1, Width: 0.2, Height: 0.2},
+				{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: MaskModeSolid},
+				{X: 0.3, Y: 0.1, Width: 0.2, Height: 0.2, Mode: MaskModeBlur},
 			},
+		},
+		{
+			name:    "unknown mask mode",
+			boxes:   []RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: "pixelate"}},
+			wantErr: true,
 		},
 		{
 			name:    "exceeds bounds",
