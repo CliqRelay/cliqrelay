@@ -964,7 +964,7 @@
           "Media Assets"
         ],
         "summary": "Apply redactions to a media asset",
-        "description": "Destructively bakes the supplied mask boxes into the stored image",
+        "description": "Bakes the supplied mask boxes into the stored image",
         "operationId": "applyMediaAssetRedactions",
         "parameters": [
           {
