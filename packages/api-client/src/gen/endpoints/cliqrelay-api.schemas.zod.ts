@@ -7,6 +7,11 @@
  */
 import * as zod from "zod";
 
+export const Uuid = zod.uuid();
+
+export type Uuid = zod.input<typeof Uuid>;
+export type UuidOutput = zod.output<typeof Uuid>;
+
 export const MaskMode = zod
   .enum(["blur", "solid"])
   .describe("How a redaction box hides its content");
@@ -15,6 +20,8 @@ export type MaskMode = zod.input<typeof MaskMode>;
 export type MaskModeOutput = zod.output<typeof MaskMode>;
 
 export const RedactionBox = zod.object({
+  appliedAt: zod.iso.datetime({ offset: true }).optional(),
+  appliedBy: Uuid.optional(),
   height: zod.number().optional(),
   mode: MaskMode.optional(),
   width: zod.number().optional(),
@@ -25,26 +32,12 @@ export const RedactionBox = zod.object({
 export type RedactionBox = zod.input<typeof RedactionBox>;
 export type RedactionBoxOutput = zod.output<typeof RedactionBox>;
 
-export const AppliedRedactions = zod.object({
-  appliedAt: zod.iso.datetime({ offset: true }).optional(),
-  appliedBy: zod.string().optional(),
-  boxes: zod.array(RedactionBox).nullish(),
-});
-
-export type AppliedRedactions = zod.input<typeof AppliedRedactions>;
-export type AppliedRedactionsOutput = zod.output<typeof AppliedRedactions>;
-
 export const ApplyRedactionsRequest = zod.object({
   boxes: zod.array(RedactionBox).nullable(),
 });
 
 export type ApplyRedactionsRequest = zod.input<typeof ApplyRedactionsRequest>;
 export type ApplyRedactionsRequestOutput = zod.output<typeof ApplyRedactionsRequest>;
-
-export const Uuid = zod.uuid();
-
-export type Uuid = zod.input<typeof Uuid>;
-export type UuidOutput = zod.output<typeof Uuid>;
 
 export const MediaAsset = zod.object({
   altText: zod.string().nullish(),
@@ -53,7 +46,7 @@ export const MediaAsset = zod.object({
   height: zod.int().nullish(),
   id: Uuid,
   mimeType: zod.string().nullish(),
-  redactions: zod.union([zod.null(), AppliedRedactions]).optional(),
+  redactions: zod.array(RedactionBox).nullish(),
   stepId: Uuid,
   storagePath: zod.string(),
   thumbnail: zod.string().nullish(),

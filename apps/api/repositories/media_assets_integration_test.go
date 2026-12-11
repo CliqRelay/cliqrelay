@@ -708,11 +708,15 @@ func TestBunMediaAssetsRepository_UpdateRedactions(t *testing.T) {
 	stepID, _ := seedSimpleStep(t, db)
 	asset := seedMediaAsset(t, db, stepID, fmt.Sprintf("/uploads/redactions-%s.webp", uuid.New()))
 
-	applied := &models.AppliedRedactions{
-		Boxes:     []models.RedactionBox{{X: 0.1, Y: 0.2, Width: 0.3, Height: 0.4, Mode: models.MaskModeBlur}},
+	applied := []models.RedactionBox{{
+		X:         0.1,
+		Y:         0.2,
+		Width:     0.3,
+		Height:    0.4,
+		Mode:      models.MaskModeBlur,
 		AppliedAt: time.Now().UTC().Truncate(time.Microsecond),
-		AppliedBy: "user-1",
-	}
+		AppliedBy: uuid.MustParse("123e4567-e89b-12d3-a456-426614174000"),
+	}}
 	thumbnail := "data:image/webp;base64,abc"
 	byteSize := 1234
 
@@ -724,11 +728,10 @@ func TestBunMediaAssetsRepository_UpdateRedactions(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotNil(t, updated)
-	require.NotNil(t, updated.Redactions)
-	assert.Equal(t, applied.Boxes[0].Mode, updated.Redactions.Boxes[0].Mode)
-	assert.Equal(t, applied.AppliedBy, updated.Redactions.AppliedBy)
-	require.Len(t, updated.Redactions.Boxes, 1)
-	assert.Equal(t, applied.Boxes[0], updated.Redactions.Boxes[0])
+	require.Len(t, updated.Redactions, 1)
+	assert.Equal(t, applied[0].Mode, updated.Redactions[0].Mode)
+	assert.Equal(t, applied[0].AppliedBy, updated.Redactions[0].AppliedBy)
+	assert.Equal(t, applied[0], updated.Redactions[0])
 	require.NotNil(t, updated.Thumbnail)
 	assert.Equal(t, thumbnail, *updated.Thumbnail)
 	require.NotNil(t, updated.ByteSize)
@@ -737,8 +740,8 @@ func TestBunMediaAssetsRepository_UpdateRedactions(t *testing.T) {
 	reloaded, err := repo.GetByID(context.Background(), asset.ID.String())
 	require.NoError(t, err)
 	require.NotNil(t, reloaded)
-	require.NotNil(t, reloaded.Redactions)
-	assert.Equal(t, applied.Boxes[0], reloaded.Redactions.Boxes[0])
+	require.Len(t, reloaded.Redactions, 1)
+	assert.Equal(t, applied[0], reloaded.Redactions[0])
 }
 
 func TestBunMediaAssetsRepository_ExistingStoragePaths(t *testing.T) {

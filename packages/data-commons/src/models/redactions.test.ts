@@ -30,6 +30,20 @@ describe("redactionBoxSchema", () => {
         .success,
     ).toBe(false);
   });
+
+  test("accepts a box with per-box applied metadata", () => {
+    expect(
+      redactionBoxSchema.safeParse({
+        x: 0.1,
+        y: 0.2,
+        width: 0.3,
+        height: 0.4,
+        mode: "solid",
+        appliedAt: "2026-12-11T00:00:00.000Z",
+        appliedBy: "123e4567-e89b-12d3-a456-426614174000",
+      }).success,
+    ).toBe(true);
+  });
 });
 
 describe("redactionBoxesSchema", () => {

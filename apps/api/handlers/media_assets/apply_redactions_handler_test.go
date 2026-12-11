@@ -36,9 +36,7 @@ func TestApplyRedactionsHandler(t *testing.T) {
 					Return(&models.MediaAsset{
 						ID:          uuid.MustParse(assetID),
 						StoragePath: "uploads/guides/g/steps/s/1.webp",
-						Redactions: &models.AppliedRedactions{
-							Boxes: validRequest.Boxes,
-						},
+						Redactions:  validRequest.Boxes,
 					}, nil).
 					Once()
 			},

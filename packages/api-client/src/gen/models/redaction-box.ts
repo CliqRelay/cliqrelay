@@ -6,8 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { MaskMode } from "./mask-mode";
+import type { Uuid } from "./uuid";
 
 export type RedactionBox = {
+  appliedAt?: string;
+  appliedBy?: Uuid;
   height?: number;
   mode?: MaskMode;
   width?: number;
