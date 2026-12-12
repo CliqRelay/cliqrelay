@@ -7,6 +7,64 @@
  */
 import * as zod from "zod";
 
+export const Uuid = zod.uuid();
+
+export type Uuid = zod.input<typeof Uuid>;
+export type UuidOutput = zod.output<typeof Uuid>;
+
+export const MaskMode = zod
+  .enum(["blur", "solid"])
+  .describe("How a redaction box hides its content");
+
+export type MaskMode = zod.input<typeof MaskMode>;
+export type MaskModeOutput = zod.output<typeof MaskMode>;
+
+export const RedactionBox = zod.object({
+  appliedAt: zod.iso.datetime({ offset: true }).optional(),
+  appliedBy: Uuid.optional(),
+  height: zod.number().optional(),
+  mode: MaskMode.optional(),
+  width: zod.number().optional(),
+  x: zod.number().optional(),
+  y: zod.number().optional(),
+});
+
+export type RedactionBox = zod.input<typeof RedactionBox>;
+export type RedactionBoxOutput = zod.output<typeof RedactionBox>;
+
+export const ApplyRedactionsRequest = zod.object({
+  boxes: zod.array(RedactionBox).nullable(),
+});
+
+export type ApplyRedactionsRequest = zod.input<typeof ApplyRedactionsRequest>;
+export type ApplyRedactionsRequestOutput = zod.output<typeof ApplyRedactionsRequest>;
+
+export const MediaAsset = zod.object({
+  altText: zod.string().nullish(),
+  byteSize: zod.int().nullish(),
+  createdAt: zod.iso.datetime({ offset: true }),
+  height: zod.int().nullish(),
+  id: Uuid,
+  mimeType: zod.string().nullish(),
+  redactions: zod.array(RedactionBox).nullish(),
+  stepId: Uuid,
+  storagePath: zod.string(),
+  thumbnail: zod.string().nullish(),
+  updatedAt: zod.iso.datetime({ offset: true }),
+  url: zod.string().nullish(),
+  width: zod.int().nullish(),
+});
+
+export type MediaAsset = zod.input<typeof MediaAsset>;
+export type MediaAssetOutput = zod.output<typeof MediaAsset>;
+
+export const ApplyRedactionsResponse = zod.object({
+  mediaAsset: MediaAsset,
+});
+
+export type ApplyRedactionsResponse = zod.input<typeof ApplyRedactionsResponse>;
+export type ApplyRedactionsResponseOutput = zod.output<typeof ApplyRedactionsResponse>;
+
 export const GuideCreator = zod.object({
   email: zod.string(),
   id: zod.string(),
@@ -17,11 +75,6 @@ export const GuideCreator = zod.object({
 
 export type GuideCreator = zod.input<typeof GuideCreator>;
 export type GuideCreatorOutput = zod.output<typeof GuideCreator>;
-
-export const Uuid = zod.uuid();
-
-export type Uuid = zod.input<typeof Uuid>;
-export type UuidOutput = zod.output<typeof Uuid>;
 
 export const GuideStatus = zod
   .enum(["draft", "published", "archived", "deleted"])
@@ -128,24 +181,6 @@ export const CreateMediaAssetRequest = zod.object({
 
 export type CreateMediaAssetRequest = zod.input<typeof CreateMediaAssetRequest>;
 export type CreateMediaAssetRequestOutput = zod.output<typeof CreateMediaAssetRequest>;
-
-export const MediaAsset = zod.object({
-  altText: zod.string().nullish(),
-  byteSize: zod.int().nullish(),
-  createdAt: zod.iso.datetime({ offset: true }),
-  height: zod.int().nullish(),
-  id: Uuid,
-  mimeType: zod.string().nullish(),
-  stepId: Uuid,
-  storagePath: zod.string(),
-  thumbnail: zod.string().nullish(),
-  updatedAt: zod.iso.datetime({ offset: true }),
-  url: zod.string().nullish(),
-  width: zod.int().nullish(),
-});
-
-export type MediaAsset = zod.input<typeof MediaAsset>;
-export type MediaAssetOutput = zod.output<typeof MediaAsset>;
 
 export const CreateMediaAssetResponse = zod.object({
   mediaAsset: MediaAsset,

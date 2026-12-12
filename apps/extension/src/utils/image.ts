@@ -30,24 +30,19 @@ export const blobToBase64 = async (blob: Blob): Promise<string> => {
 export const blobToDataUrl = async (blob: Blob): Promise<string> =>
   `data:${blob.type || "application/octet-stream"};base64,${await blobToBase64(blob)}`;
 
-type ProcessScreenshotOptions = {
+type EncodingOptions = {
   quality?: number;
   thumbnailWidth?: number;
   thumbnailQuality?: number;
 };
 
-/**
- * Decodes the capture once and produces both stored blobs from the same
- * bitmap. IndexedDB keeps the full screenshot until sync; the thumbnail is
- * kept for the panel and the API.
- */
 export const processScreenshot = async (
   dataUrl: string,
   {
     quality = WEBP_QUALITY,
     thumbnailWidth = THUMBNAIL_WIDTH,
     thumbnailQuality = THUMBNAIL_QUALITY,
-  }: ProcessScreenshotOptions = {},
+  }: EncodingOptions = {},
 ): Promise<ProcessedScreenshot> => {
   const bitmap = await createImageBitmap(dataUrlToBlob(dataUrl));
   const { width, height } = bitmap;
@@ -70,7 +65,7 @@ export const processScreenshot = async (
     if (!thumbnailContext) {
       throw new Error("OffscreenCanvas 2D context is unavailable");
     }
-    thumbnailContext.drawImage(bitmap, 0, 0, thumbnailWidth, thumbnailHeight);
+    thumbnailContext.drawImage(screenshotCanvas, 0, 0, thumbnailWidth, thumbnailHeight);
     const thumbnailBlob = await thumbnailCanvas.convertToBlob({
       type: "image/webp",
       quality: thumbnailQuality,

@@ -22,6 +22,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ApplyRedactionsRequest,
+  ApplyRedactionsResponse,
   CreateMediaAssetRequest,
   CreateMediaAssetResponse,
   CreateMediaAssetsRequest,
@@ -724,4 +726,96 @@ export const useUpdateMediaAsset = <TError = unknown, TContext = unknown>(
   TContext
 > => {
   return useMutation(getUpdateMediaAssetMutationOptions(options), queryClient);
+};
+export const getApplyMediaAssetRedactionsUrl = (id: string) => {
+  return `${import.meta.env.VITE_API_URL}/api/v1/media-assets/${id}/redactions/apply`;
+};
+
+/**
+ * Bakes the supplied mask boxes into the stored image
+ * @summary Apply redactions to a media asset
+ */
+export const applyMediaAssetRedactions = async (
+  id: string,
+  applyRedactionsRequest?: ApplyRedactionsRequest,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<ApplyRedactionsResponse> => {
+  return customFetch<ApplyRedactionsResponse>(getApplyMediaAssetRedactionsUrl(id), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(applyRedactionsRequest),
+  });
+};
+
+export const getApplyMediaAssetRedactionsMutationKey = () => ["applyMediaAssetRedactions"] as const;
+
+export const getApplyMediaAssetRedactionsMutationOptions = <
+  TError = unknown,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof applyMediaAssetRedactions>>,
+    TError,
+    ApplyMediaAssetRedactionsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof applyMediaAssetRedactions>>,
+  TError,
+  ApplyMediaAssetRedactionsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getApplyMediaAssetRedactionsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof applyMediaAssetRedactions>>,
+    ApplyMediaAssetRedactionsMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return applyMediaAssetRedactions(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ApplyMediaAssetRedactionsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof applyMediaAssetRedactions>>
+>;
+export type ApplyMediaAssetRedactionsMutationBody = ApplyRedactionsRequest | undefined;
+export type ApplyMediaAssetRedactionsMutationError = unknown;
+export type ApplyMediaAssetRedactionsMutationVariables = {
+  id: string;
+  data?: ApplyRedactionsRequest;
+};
+
+/**
+ * Bakes the supplied mask boxes into the stored image
+ * @summary Apply redactions to a media asset
+ */
+export const useApplyMediaAssetRedactions = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof applyMediaAssetRedactions>>,
+      TError,
+      ApplyMediaAssetRedactionsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof applyMediaAssetRedactions>>,
+  TError,
+  ApplyMediaAssetRedactionsMutationVariables,
+  TContext
+> => {
+  return useMutation(getApplyMediaAssetRedactionsMutationOptions(options), queryClient);
 };

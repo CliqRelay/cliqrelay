@@ -1,6 +1,6 @@
 import type { StepAction } from "@repo/api-client";
 
-import type { TargetElement } from "@/models";
+import { type TargetElement } from "@/models";
 
 const escapeAttributeValue = (value: string) =>
   value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
@@ -103,6 +103,20 @@ export const isSensitiveField = (element: Element | null): boolean => {
 
 export const isSensitiveTextField = (element: Element | null): boolean =>
   element !== null && isTextEntryField(element) && isSensitiveField(element);
+
+const EXPLICIT_SENSITIVE_SELECTOR = "[data-sensitive], .private-data";
+
+export const isSensitiveElement = (element: Element | null): boolean => {
+  if (!element) {
+    return false;
+  }
+
+  return (
+    isSensitiveField(element) ||
+    element.matches(EXPLICIT_SENSITIVE_SELECTOR) ||
+    element.closest(EXPLICIT_SENSITIVE_SELECTOR) != null
+  );
+};
 
 export const getSelector = (element: Element) => {
   const dataTestId = element.getAttribute("data-testid");
@@ -257,7 +271,9 @@ export const getEventTargetElement = (
           height: boundingBox.height,
         }
       : undefined,
-    innerText: getElementText(target).replace(/\s+/g, " ").trim() || undefined,
+    innerText: isSensitiveElement(target)
+      ? undefined
+      : getElementText(target).replace(/\s+/g, " ").trim() || undefined,
     tagName,
     elementType: isInput ? target.type : undefined,
     ariaLabel: target.getAttribute("aria-label") || undefined,

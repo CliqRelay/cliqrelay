@@ -958,6 +958,47 @@
         }
       }
     },
+    "/api/v1/media-assets/{id}/redactions/apply": {
+      "post": {
+        "tags": [
+          "Media Assets"
+        ],
+        "summary": "Apply redactions to a media asset",
+        "description": "Bakes the supplied mask boxes into the stored image",
+        "operationId": "applyMediaAssetRedactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRedactionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyRedactionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{org_id}/members/me": {
       "get": {
         "tags": [
@@ -1386,6 +1427,34 @@
   },
   "components": {
     "schemas": {
+      "ApplyRedactionsRequest": {
+        "properties": {
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionBox"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "boxes"
+        ],
+        "type": "object"
+      },
+      "ApplyRedactionsResponse": {
+        "properties": {
+          "media_asset": {
+            "$ref": "#/components/schemas/MediaAsset"
+          }
+        },
+        "required": [
+          "media_asset"
+        ],
+        "type": "object"
+      },
       "ArchiveGuideResponse": {
         "properties": {
           "guide": {
@@ -2234,6 +2303,14 @@
         ],
         "type": "object"
       },
+      "MaskMode": {
+        "description": "How a redaction box hides its content",
+        "enum": [
+          "blur",
+          "solid"
+        ],
+        "type": "string"
+      },
       "MediaAsset": {
         "properties": {
           "alt_text": {
@@ -2265,6 +2342,15 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "redactions": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionBox"
+            },
+            "type": [
+              "array",
+              "null"
             ]
           },
           "step_id": {
@@ -2453,6 +2539,37 @@
         "required": [
           "guide"
         ],
+        "type": "object"
+      },
+      "RedactionBox": {
+        "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "applied_by": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/MaskMode"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "ReorderStepsRequest": {

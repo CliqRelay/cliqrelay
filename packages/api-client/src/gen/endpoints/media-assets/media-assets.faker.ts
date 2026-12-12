@@ -7,7 +7,9 @@
  */
 import { faker } from "@faker-js/faker";
 
+import { MaskMode } from "../../models";
 import type {
+  ApplyRedactionsResponse,
   CreateMediaAssetResponse,
   CreateMediaAssetsResponse,
   DeleteMediaAssetResponse,
@@ -31,6 +33,27 @@ export const getGetAllMediaAssetsByStepIdResponseMock = (
       id: faker.string.uuid(),
       mimeType: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      redactions: faker.helpers.arrayElement([
+        Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+          appliedAt: faker.helpers.arrayElement([
+            faker.date.past().toISOString().slice(0, 19) + "Z",
+            undefined,
+          ]),
+          appliedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+          height: faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            undefined,
+          ]),
+          mode: faker.helpers.arrayElement([
+            faker.helpers.arrayElement(Object.values(MaskMode)),
+            undefined,
+          ]),
+          width: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+          x: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+          y: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        })),
         null,
       ]),
       stepId: faker.string.uuid(),
@@ -61,6 +84,24 @@ export const getCreateMediaAssetResponseMock = (
     id: faker.string.uuid(),
     mimeType: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    redactions: faker.helpers.arrayElement([
+      Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+        appliedAt: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          undefined,
+        ]),
+        appliedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        height: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        mode: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(MaskMode)),
+          undefined,
+        ]),
+        width: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        x: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        y: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+      })),
       null,
     ]),
     stepId: faker.string.uuid(),
@@ -100,6 +141,38 @@ export const getCreateMediaAssetsBatchResponseMock = (
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             null,
           ]),
+          redactions: faker.helpers.arrayElement([
+            Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+              () => ({
+                appliedAt: faker.helpers.arrayElement([
+                  faker.date.past().toISOString().slice(0, 19) + "Z",
+                  undefined,
+                ]),
+                appliedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+                height: faker.helpers.arrayElement([
+                  faker.number.float({ fractionDigits: 2 }),
+                  undefined,
+                ]),
+                mode: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement(Object.values(MaskMode)),
+                  undefined,
+                ]),
+                width: faker.helpers.arrayElement([
+                  faker.number.float({ fractionDigits: 2 }),
+                  undefined,
+                ]),
+                x: faker.helpers.arrayElement([
+                  faker.number.float({ fractionDigits: 2 }),
+                  undefined,
+                ]),
+                y: faker.helpers.arrayElement([
+                  faker.number.float({ fractionDigits: 2 }),
+                  undefined,
+                ]),
+              }),
+            ),
+            null,
+          ]),
           stepId: faker.string.uuid(),
           storagePath: faker.string.alpha({ length: { min: 10, max: 20 } }),
           thumbnail: faker.helpers.arrayElement([
@@ -137,6 +210,27 @@ export const getGetMediaAssetByIdResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
+      redactions: faker.helpers.arrayElement([
+        Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+          appliedAt: faker.helpers.arrayElement([
+            faker.date.past().toISOString().slice(0, 19) + "Z",
+            undefined,
+          ]),
+          appliedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+          height: faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            undefined,
+          ]),
+          mode: faker.helpers.arrayElement([
+            faker.helpers.arrayElement(Object.values(MaskMode)),
+            undefined,
+          ]),
+          width: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+          x: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+          y: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        })),
+        null,
+      ]),
       stepId: faker.string.uuid(),
       storagePath: faker.string.alpha({ length: { min: 10, max: 20 } }),
       thumbnail: faker.helpers.arrayElement([
@@ -172,6 +266,71 @@ export const getUpdateMediaAssetResponseMock = (
     id: faker.string.uuid(),
     mimeType: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    redactions: faker.helpers.arrayElement([
+      Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+        appliedAt: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          undefined,
+        ]),
+        appliedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        height: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        mode: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(MaskMode)),
+          undefined,
+        ]),
+        width: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        x: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        y: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+      })),
+      null,
+    ]),
+    stepId: faker.string.uuid(),
+    storagePath: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    thumbnail: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+    width: faker.helpers.arrayElement([faker.number.int(), null]),
+  },
+  ...overrideResponse,
+});
+
+export const getApplyMediaAssetRedactionsResponseMock = (
+  overrideResponse: Partial<Extract<ApplyRedactionsResponse, object>> = {},
+): ApplyRedactionsResponse => ({
+  mediaAsset: {
+    altText: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    byteSize: faker.helpers.arrayElement([faker.number.int(), null]),
+    createdAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    height: faker.helpers.arrayElement([faker.number.int(), null]),
+    id: faker.string.uuid(),
+    mimeType: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    redactions: faker.helpers.arrayElement([
+      Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+        appliedAt: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          undefined,
+        ]),
+        appliedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        height: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        mode: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(MaskMode)),
+          undefined,
+        ]),
+        width: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        x: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+        y: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), undefined]),
+      })),
       null,
     ]),
     stepId: faker.string.uuid(),

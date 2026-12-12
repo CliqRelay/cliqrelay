@@ -35,7 +35,6 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("There are no settings to configure yet.")).toBeVisible();
     await expect(canvas.getByText("Local sync")).toBeVisible();
     await expect(canvas.getByText("Synced")).toBeVisible();
   },
@@ -72,14 +71,5 @@ export const NoLocalData: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("Nothing stored locally")).toBeVisible();
-  },
-};
-
-export const LoadingSettings: Story = {
-  args: {
-    settings: undefined,
-  },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("Loading settings...")).toBeVisible();
   },
 };

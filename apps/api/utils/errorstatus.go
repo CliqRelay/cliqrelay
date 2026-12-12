@@ -11,13 +11,20 @@ func ErrorStatus(err error) int {
 	switch {
 	case errors.Is(err, constants.ErrUnauthorized):
 		return http.StatusUnauthorized
-	case errors.Is(err, constants.ErrInvalidGuideID):
+	case errors.Is(err, constants.ErrInvalidGuideID),
+		errors.Is(err, constants.ErrInvalidStepID),
+		errors.Is(err, constants.ErrInvalidMediaAssetID),
+		errors.Is(err, constants.ErrInvalidRedaction):
 		return http.StatusBadRequest
 	case errors.Is(err, constants.ErrOrganizationNotFound),
 		errors.Is(err, constants.ErrOrganizationMemberNotFound),
 		errors.Is(err, constants.ErrTeamNotFound),
+		errors.Is(err, constants.ErrStepNotFound),
+		errors.Is(err, constants.ErrMediaAssetNotFound),
 		errors.Is(err, constants.ErrGuideNotFound):
 		return http.StatusNotFound
+	case errors.Is(err, constants.ErrRedactionUnsupported):
+		return http.StatusUnprocessableEntity
 	case errors.Is(err, constants.ErrTeamAccessDenied),
 		errors.Is(err, constants.ErrGuideAccessDenied),
 		errors.Is(err, constants.ErrGuideCreateDenied),

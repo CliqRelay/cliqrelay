@@ -5,6 +5,7 @@ type DomainServices struct {
 	StepsService           StepsService
 	StarredGuidesService   StarredGuidesService
 	MediaAssetsService     MediaAssetsService
+	RedactionsService      RedactionsService
 	ExportService          ExportService
 	UploadsService         UploadsService
 	PurgeService           PurgeService

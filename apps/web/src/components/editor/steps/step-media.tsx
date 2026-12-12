@@ -7,18 +7,22 @@ import {
   ImageIcon,
   ImageUpIcon,
   Loader2Icon,
+  ScanEyeIcon,
+  ShieldCheckIcon,
   UploadIcon,
 } from "lucide-react";
 
 import type { Step } from "@repo/api-client";
 import { ExtensionSlot, extensionRegistry } from "@repo/extensions-sdk";
 
+import { StepMaskDialog } from "./step-mask-dialog";
 import { StepMediaToolbar, StepMediaToolbarButton } from "./step-media-toolbar";
 import { StepOverlay } from "./step-overlay";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ExtensionSlotKeys } from "@/constants/extension-slots";
 import { useIndicatorDrag } from "@/hooks/useIndicatorDrag";
+import { useStepMask } from "@/hooks/useStepMask";
 import { cn } from "@/lib/utils";
 import {
   type IndicatorPosition,
@@ -63,6 +67,24 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
   const hasAspectRatio = containerAspectRatio != null;
   const hasOverlay = overlay != null;
   const supportsIndicator = step.type !== "canvas";
+
+  const {
+    isOpen: isMaskOpen,
+    handleOpenChange: handleMaskOpenChange,
+    boxes: maskBoxes,
+    mode: maskMode,
+    handleModeChange: handleMaskModeChange,
+    error: maskError,
+    isApplying,
+    previewUrl: maskPreviewUrl,
+    previewVersion: maskPreviewVersion,
+    addBox: handleAddMask,
+    removeBox: handleRemoveMask,
+    apply: handleApplyMasks,
+  } = useStepMask(step.guideId, media?.id);
+  const canMask =
+    media != null && media.mimeType === "image/webp" && media.url != null && onUpdate != null;
+  const isRedacted = (media?.redactions?.length ?? 0) > 0;
 
   const canDragIndicator = supportsIndicator && onUpdate != null && indicatorViewport != null;
 
@@ -123,11 +145,13 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
     });
   };
 
+  const handleToggleMask = () => handleMaskOpenChange(true);
+
   const slotName = ExtensionSlotKeys.STEP_MEDIA_TOOLBAR;
   const hasSlot = extensionRegistry.getSlot(slotName) != null;
 
   const mediaToolbar =
-    onReplaceMedia || hasSlot || canToggleIndicator ? (
+    onReplaceMedia || hasSlot || canToggleIndicator || canMask ? (
       <StepMediaToolbar visible={isReplacing}>
         {onReplaceMedia && (
           <StepMediaToolbarButton
@@ -145,8 +169,43 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
             icon={hasIndicator ? <CircleOffIcon /> : <CircleDotIcon />}
           />
         )}
+        {canMask && (
+          <StepMediaToolbarButton
+            label="Mask screenshot"
+            disabled={isApplying}
+            onClick={handleToggleMask}
+            icon={<ScanEyeIcon />}
+          />
+        )}
         <ExtensionSlot name={slotName} props={{ step }} />
       </StepMediaToolbar>
+    ) : null;
+
+  const maskDialog =
+    media?.url != null && canMask ? (
+      <StepMaskDialog
+        open={isMaskOpen}
+        onOpenChange={handleMaskOpenChange}
+        src={maskPreviewUrl ?? media.url}
+        alt={mediaAltText}
+        imageKey={`${maskPreviewVersion}-${media.updatedAt}`}
+        boxes={maskBoxes}
+        mode={maskMode}
+        error={maskError}
+        isApplying={isApplying}
+        onModeChange={handleMaskModeChange}
+        onAdd={handleAddMask}
+        onRemove={handleRemoveMask}
+        onApply={handleApplyMasks}
+      />
+    ) : null;
+
+  const redactedBadge =
+    isRedacted && !isMaskOpen ? (
+      <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[10px] font-medium text-muted-foreground shadow-sm">
+        <ShieldCheckIcon className="h-3 w-3" />
+        Redacted
+      </div>
     ) : null;
 
   if (media) {
@@ -188,6 +247,7 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                   />
                 )}
                 <img
+                  key={media.updatedAt}
                   ref={imgRef}
                   src={media.url}
                   alt={mediaAltText}
@@ -203,7 +263,7 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                     setError(true);
                   }}
                 />
-                {hasOverlay && indicatorPosition && showOverlay && (
+                {hasOverlay && indicatorPosition && showOverlay && !isMaskOpen && (
                   <StepOverlay
                     left={`${renderedIndicatorPosition.x * 100}%`}
                     top={`${renderedIndicatorPosition.y * 100}%`}
@@ -218,6 +278,8 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                 )}
               </>
             )}
+            {maskDialog}
+            {redactedBadge}
             {error && (
               <div className="flex aspect-video items-center justify-center gap-2">
                 <ImageIcon className="h-4 w-4 text-muted-foreground/40" />
@@ -255,6 +317,7 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
                 />
               )}
               <img
+                key={media.updatedAt}
                 ref={imgRef}
                 src={media.url}
                 alt={mediaAltText}
@@ -272,6 +335,8 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
               />
             </>
           )}
+          {maskDialog}
+          {redactedBadge}
           {error && (
             <div className="flex items-center justify-center gap-2 py-6">
               <ImageIcon className="h-4 w-4 text-muted-foreground/40" />
