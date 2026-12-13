@@ -1,13 +1,64 @@
-// Note: These mocks would live in your test package alongside the tests.
-// This file shows interfaces and mock implementations for the Todos domain.
+// These mocks and helpers illustrate the Todos domain. Mocks reused across
+// packages belong in a shared tests/ folder (e.g. tests/mock_todo.go);
+// only package-local helpers stay in the package's own _test.go files.
 
 package todos_test
 
 import (
 	"context"
+	"errors"
+	"testing"
+
+	"uuid"
 
 	"github.com/stretchr/testify/mock"
 )
+
+// Sentinel errors: table-driven tests assert these with require.ErrorIs
+// via a wantErr error field, never a wantErr bool.
+var (
+	ErrEmptyTitle   = errors.New("empty title")
+	ErrTodoNotFound = errors.New("todo not found")
+)
+
+// todoOption customises a Todo inside newTestTodo (functional options
+// pattern). Each option is a small func that sets one field; options are
+// unexported and local to these test helpers.
+type todoOption func(*Todo)
+
+func withTodoID(id string) todoOption {
+	return func(todo *Todo) {
+		todo.ID = id
+	}
+}
+
+func withTodoTitle(title string) todoOption {
+	return func(todo *Todo) {
+		todo.Title = title
+	}
+}
+
+// newTestTodo is a domain factory (Level 2): consistent defaults, fresh
+// value on every call. With no options it returns a valid default todo;
+// variations are expressed as functional options, e.g.
+//
+//	newTestTodo(t)
+//	newTestTodo(t, withTodoTitle("Buy milk"))
+//	newTestTodo(t, withTodoID("todo-1"), withTodoTitle("Buy milk"))
+func newTestTodo(t *testing.T, opts ...todoOption) *Todo {
+	t.Helper()
+
+	todo := &Todo{
+		ID:    uuid.NewString(),
+		Title: "Write tests",
+	}
+
+	for _, opt := range opts {
+		opt(todo)
+	}
+
+	return todo
+}
 
 // MockTodoService demonstrates mocking a service interface in tests.
 // Use testify/mock to set up expectations and verify calls without real database access.
