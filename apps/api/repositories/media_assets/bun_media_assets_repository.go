@@ -3,7 +3,6 @@ package media_assets
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -175,14 +174,6 @@ func (r *BunMediaAssetsRepository) Update(ctx context.Context, dto *types.Update
 	}
 	if dto.ByteSize != nil {
 		set("byte_size", *dto.ByteSize)
-	}
-	if dto.Redactions != nil {
-		payload, err := json.Marshal(dto.Redactions)
-		if err != nil {
-			return nil, err
-		}
-		hasChanges = true
-		query.Set("redactions = ?::jsonb", string(payload))
 	}
 
 	if !hasChanges {

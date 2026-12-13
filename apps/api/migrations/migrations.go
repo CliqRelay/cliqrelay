@@ -43,7 +43,6 @@ func RunMigrations(ctx context.Context, auth *authula.Auth, opts ...Option) erro
 		starredGuidesInitial(),
 		guideExportsInitial(),
 		clientIDsInitial(),
-		mediaAssetsRedactions(),
 	}
 
 	migrationSet := []authulamigrations.MigrationSet{

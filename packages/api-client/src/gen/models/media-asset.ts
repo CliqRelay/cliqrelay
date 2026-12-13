@@ -5,7 +5,6 @@
  * CliqRelay API - step-by-step visual documentation platform
  * OpenAPI spec version: 0.1.0
  */
-import type { RedactionBox } from "./redaction-box";
 import type { Uuid } from "./uuid";
 
 export type MediaAsset = {
@@ -19,8 +18,6 @@ export type MediaAsset = {
   id: Uuid;
   /** @nullable */
   mimeType?: string | null;
-  /** @nullable */
-  redactions?: RedactionBox[] | null;
   stepId: Uuid;
   storagePath: string;
   /** @nullable */

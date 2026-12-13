@@ -100,14 +100,13 @@ func (r *UpdateMediaAssetRequest) Validate() error {
 }
 
 type UpdateMediaAssetDTO struct {
-	ID         uuid.UUID
-	AltText    *string
-	Thumbnail  *string
-	MimeType   *string
-	Height     *int
-	Width      *int
-	ByteSize   *int
-	Redactions []models.RedactionBox
+	ID        uuid.UUID
+	AltText   *string
+	Thumbnail *string
+	MimeType  *string
+	Height    *int
+	Width     *int
+	ByteSize  *int
 }
 
 type UpdateMediaAssetResponse struct {
@@ -119,7 +118,7 @@ type DeleteMediaAssetResponse struct {
 }
 
 type ApplyRedactionsRequest struct {
-	Boxes []models.RedactionBox `json:"boxes" validate:"required,min=1,max=100" required:"true"`
+	Boxes []models.RedactionBox `json:"boxes" validate:"required,min=1,max=250" required:"true"`
 }
 
 func (r *ApplyRedactionsRequest) Validate() error {

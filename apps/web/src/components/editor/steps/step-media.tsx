@@ -8,7 +8,6 @@ import {
   ImageUpIcon,
   Loader2Icon,
   ScanEyeIcon,
-  ShieldCheckIcon,
   UploadIcon,
 } from "lucide-react";
 
@@ -84,7 +83,6 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
   } = useStepMask(step.guideId, media?.id);
   const canMask =
     media != null && media.mimeType === "image/webp" && media.url != null && onUpdate != null;
-  const isRedacted = (media?.redactions?.length ?? 0) > 0;
 
   const canDragIndicator = supportsIndicator && onUpdate != null && indicatorViewport != null;
 
@@ -200,14 +198,6 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
       />
     ) : null;
 
-  const redactedBadge =
-    isRedacted && !isMaskOpen ? (
-      <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[10px] font-medium text-muted-foreground shadow-sm">
-        <ShieldCheckIcon className="h-3 w-3" />
-        Redacted
-      </div>
-    ) : null;
-
   if (media) {
     const hasScreenshot = media.mimeType?.startsWith("image/");
     const hasGif = media.mimeType?.startsWith("image/gif");
@@ -279,7 +269,6 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
               </>
             )}
             {maskDialog}
-            {redactedBadge}
             {error && (
               <div className="flex aspect-video items-center justify-center gap-2">
                 <ImageIcon className="h-4 w-4 text-muted-foreground/40" />
@@ -336,7 +325,6 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
             </>
           )}
           {maskDialog}
-          {redactedBadge}
           {error && (
             <div className="flex items-center justify-center gap-2 py-6">
               <ImageIcon className="h-4 w-4 text-muted-foreground/40" />

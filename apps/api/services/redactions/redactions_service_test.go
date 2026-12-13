@@ -22,8 +22,6 @@ import (
 
 const testBucket = "bucket"
 
-const testActorID = "123e4567-e89b-12d3-a456-426614174000"
-
 func checkerImage() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for y := 0; y < 64; y++ {
@@ -142,7 +140,6 @@ func TestRedactionsService_Apply(t *testing.T) {
 		name    string
 		boxes   []models.RedactionBox
 		mime    string
-		applied []models.RedactionBox
 		setup   func(*testing.T, *applyFixture)
 		wantErr error
 		check   func(*testing.T, *applyFixture, *models.MediaAsset)
@@ -167,13 +164,6 @@ func TestRedactionsService_Apply(t *testing.T) {
 				assert.Equal(t, original.At(60, 60), result.At(60, 60))
 
 				require.NotNil(t, *f.captured)
-				require.Len(t, (*f.captured).Redactions, 2)
-				assert.Equal(t, uuid.MustParse(testActorID), (*f.captured).Redactions[0].AppliedBy)
-				assert.Equal(t, uuid.MustParse(testActorID), (*f.captured).Redactions[1].AppliedBy)
-				assert.False(t, (*f.captured).Redactions[0].AppliedAt.IsZero())
-				assert.False(t, (*f.captured).Redactions[1].AppliedAt.IsZero())
-				assert.Equal(t, models.MaskModeSolid, (*f.captured).Redactions[0].Mode)
-				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions[1].Mode)
 				assert.NotEmpty(t, (*f.captured).Thumbnail)
 				assert.Contains(t, *(*f.captured).Thumbnail, "data:image/webp;base64,")
 			},
@@ -186,8 +176,10 @@ func TestRedactionsService_Apply(t *testing.T) {
 			},
 			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
 				require.NotNil(t, *f.captured)
-				require.Len(t, (*f.captured).Redactions, 1)
-				assert.Equal(t, models.MaskModeBlur, (*f.captured).Redactions[0].Mode)
+				assert.NotEmpty(t, (*f.captured).Thumbnail)
+				original := decode(t, f.original)
+				result := decode(t, *f.written)
+				assert.NotEqual(t, original.At(32, 32), result.At(32, 32))
 			},
 		},
 		{
@@ -204,20 +196,6 @@ func TestRedactionsService_Apply(t *testing.T) {
 			},
 		},
 		{
-			name:    "skips redaction when the same boxes are already applied",
-			boxes:   []models.RedactionBox{blurBox},
-			applied: []models.RedactionBox{blurBox},
-			setup: func(t *testing.T, f *applyFixture) {
-				f.expectGetByID()
-				f.expectPresignedURL()
-			},
-			check: func(t *testing.T, f *applyFixture, asset *models.MediaAsset) {
-				assert.Equal(t, "https://example.test/asset.webp", *asset.URL)
-				f.storage.AssertNotCalled(t, "GetObject", mock.Anything, mock.Anything, mock.Anything)
-				f.repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
-			},
-		},
-		{
 			name:  "rejects unsupported media",
 			boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}},
 			mime:  "image/png",
@@ -227,14 +205,17 @@ func TestRedactionsService_Apply(t *testing.T) {
 			wantErr: constants.ErrRedactionUnsupported,
 		},
 		{
-			name: "rejects overlapping boxes before loading the asset",
+			name: "applies overlapping boxes",
 			boxes: []models.RedactionBox{
-				{X: 0.1, Y: 0.1, Width: 0.3, Height: 0.3},
-				{X: 0.2, Y: 0.2, Width: 0.3, Height: 0.3},
+				{X: 0.1, Y: 0.1, Width: 0.3, Height: 0.3, Mode: models.MaskModeBlur},
+				{X: 0.2, Y: 0.2, Width: 0.3, Height: 0.3, Mode: models.MaskModeSolid},
 			},
-			wantErr: constants.ErrInvalidRedaction,
+			setup: func(t *testing.T, f *applyFixture) {
+				f.expectRedaction(t)
+			},
 			check: func(t *testing.T, f *applyFixture, _ *models.MediaAsset) {
-				f.repo.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+				require.NotNil(t, *f.captured)
+				assert.NotEmpty(t, (*f.captured).Thumbnail)
 			},
 		},
 	}
@@ -247,7 +228,6 @@ func TestRedactionsService_Apply(t *testing.T) {
 			if tt.mime != "" {
 				fixture.asset.MimeType = new(tt.mime)
 			}
-			fixture.asset.Redactions = tt.applied
 			if tt.setup != nil {
 				tt.setup(t, fixture)
 			}
@@ -256,7 +236,6 @@ func TestRedactionsService_Apply(t *testing.T) {
 				context.Background(),
 				fixture.asset.ID.String(),
 				&types.ApplyRedactionsRequest{Boxes: tt.boxes},
-				testActorID,
 			)
 
 			if tt.wantErr != nil {
@@ -271,6 +250,54 @@ func TestRedactionsService_Apply(t *testing.T) {
 			fixture.repo.AssertExpectations(t)
 			fixture.storage.AssertExpectations(t)
 			fixture.presign.AssertExpectations(t)
+		})
+	}
+}
+
+func TestValidateRedactionSource(t *testing.T) {
+	t.Parallel()
+
+	t.Run("accepts a valid webp within limits", func(t *testing.T) {
+		t.Parallel()
+		data := encodeFixture(t, checkerImage())
+		assert.NoError(t, validateRedactionSource(data))
+	})
+
+	t.Run("rejects data over the byte limit", func(t *testing.T) {
+		t.Parallel()
+		data := make([]byte, constants.StepUploadMaxBytes+1)
+		assert.ErrorIs(t, validateRedactionSource(data), constants.ErrInvalidFileSize)
+	})
+
+	t.Run("rejects undecodable data", func(t *testing.T) {
+		t.Parallel()
+		assert.Error(t, validateRedactionSource([]byte("not a webp")))
+	})
+}
+
+func TestValidateSourceConfig(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		config  image.Config
+		wantErr bool
+	}{
+		{name: "within pixel cap", config: image.Config{Width: 8000, Height: 6000}},
+		{name: "over pixel cap", config: image.Config{Width: 10000, Height: 6000}, wantErr: true},
+		{name: "zero width", config: image.Config{Width: 0, Height: 100}, wantErr: true},
+		{name: "negative height", config: image.Config{Width: 100, Height: -1}, wantErr: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := validateSourceConfig(tc.config)
+			if tc.wantErr {
+				assert.ErrorIs(t, err, constants.ErrInvalidFileSize)
+				return
+			}
+			assert.NoError(t, err)
 		})
 	}
 }

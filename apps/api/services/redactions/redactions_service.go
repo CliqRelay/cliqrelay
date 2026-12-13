@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/deepteams/webp"
 	"github.com/disintegration/imaging"
@@ -30,6 +29,7 @@ const (
 	lossyFallbackQuality  = 90
 	redactionCacheControl = "no-store"
 	webpContentType       = "image/webp"
+	maxSourcePixels       = 50_000_000
 )
 
 type RedactionsService struct {
@@ -60,7 +60,6 @@ func (s *RedactionsService) Apply(
 	ctx context.Context,
 	mediaAssetID string,
 	req *types.ApplyRedactionsRequest,
-	actorID string,
 ) (*models.MediaAsset, error) {
 	if strings.TrimSpace(mediaAssetID) == "" {
 		return nil, constants.ErrInvalidMediaAssetID
@@ -75,9 +74,6 @@ func (s *RedactionsService) Apply(
 	if err := models.ValidateRedactionBoxes(boxes); err != nil {
 		return nil, err
 	}
-	if err := stampRedactionBoxes(boxes, actorID); err != nil {
-		return nil, err
-	}
 
 	asset, err := s.mediaAssetsRepo.GetByID(ctx, mediaAssetID)
 	if err != nil {
@@ -89,9 +85,6 @@ func (s *RedactionsService) Apply(
 	if !isWebP(asset) {
 		return nil, constants.ErrRedactionUnsupported
 	}
-	if alreadyApplied(asset, boxes) {
-		return s.withURL(ctx, asset)
-	}
 
 	var updated *models.MediaAsset
 	err = s.mediaAssetsRepo.Tx(ctx, func(ctx context.Context, repo interfaces.MediaAssetsRepository) error {
@@ -102,10 +95,6 @@ func (s *RedactionsService) Apply(
 		if !isWebP(locked) {
 			return constants.ErrRedactionUnsupported
 		}
-		if alreadyApplied(locked, boxes) {
-			updated = locked
-			return nil
-		}
 
 		_, thumbnail, byteSize, err := s.redact(ctx, locked, boxes)
 		if err != nil {
@@ -113,10 +102,9 @@ func (s *RedactionsService) Apply(
 		}
 
 		updated, err = repo.Update(ctx, &types.UpdateMediaAssetDTO{
-			ID:         id,
-			Thumbnail:  &thumbnail,
-			ByteSize:   &byteSize,
-			Redactions: boxes,
+			ID:        id,
+			Thumbnail: &thumbnail,
+			ByteSize:  &byteSize,
 		})
 		return err
 	})
@@ -130,6 +118,26 @@ func (s *RedactionsService) Apply(
 	return s.withURL(ctx, updated)
 }
 
+func validateRedactionSource(data []byte) error {
+	if len(data) > constants.StepUploadMaxBytes {
+		return constants.ErrInvalidFileSize
+	}
+
+	config, err := webp.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("decode webp config: %w", err)
+	}
+
+	return validateSourceConfig(config)
+}
+
+func validateSourceConfig(config image.Config) error {
+	if config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > maxSourcePixels {
+		return constants.ErrInvalidFileSize
+	}
+	return nil
+}
+
 func (s *RedactionsService) redact(
 	ctx context.Context,
 	asset *models.MediaAsset,
@@ -141,9 +149,12 @@ func (s *RedactionsService) redact(
 	}
 	defer func() { _ = object.Close() }()
 
-	data, err := io.ReadAll(io.LimitReader(object, int64(constants.StepUploadMaxBytes)*4))
+	data, err := io.ReadAll(io.LimitReader(object, int64(constants.StepUploadMaxBytes)+1))
 	if err != nil {
 		return nil, "", 0, fmt.Errorf("read media object: %w", err)
+	}
+	if err := validateRedactionSource(data); err != nil {
+		return nil, "", 0, err
 	}
 
 	src, err := webp.Decode(bytes.NewReader(data))
@@ -186,37 +197,6 @@ func (s *RedactionsService) withURL(ctx context.Context, asset *models.MediaAsse
 
 func isWebP(asset *models.MediaAsset) bool {
 	return asset.MimeType != nil && *asset.MimeType == webpContentType
-}
-
-func alreadyApplied(asset *models.MediaAsset, boxes []models.RedactionBox) bool {
-	applied := asset.Redactions
-	if len(applied) != len(boxes) {
-		return false
-	}
-	for i := range boxes {
-		if applied[i].Mode != boxes[i].Mode ||
-			math.Abs(applied[i].X-boxes[i].X) > 1e-9 ||
-			math.Abs(applied[i].Y-boxes[i].Y) > 1e-9 ||
-			math.Abs(applied[i].Width-boxes[i].Width) > 1e-9 ||
-			math.Abs(applied[i].Height-boxes[i].Height) > 1e-9 {
-			return false
-		}
-	}
-	return true
-}
-
-func stampRedactionBoxes(boxes []models.RedactionBox, actorID string) error {
-	appliedBy, err := uuid.Parse(actorID)
-	if err != nil {
-		return fmt.Errorf("%w: invalid actor id", constants.ErrInvalidRedaction)
-	}
-
-	appliedAt := time.Now().UTC()
-	for i := range boxes {
-		boxes[i].AppliedAt = appliedAt
-		boxes[i].AppliedBy = appliedBy
-	}
-	return nil
 }
 
 func normalizeMaskModes(boxes []models.RedactionBox) []models.RedactionBox {

@@ -8,5 +8,5 @@ import (
 )
 
 type RedactionsService interface {
-	Apply(ctx context.Context, mediaAssetID string, req *types.ApplyRedactionsRequest, actorID string) (*models.MediaAsset, error)
+	Apply(ctx context.Context, mediaAssetID string, req *types.ApplyRedactionsRequest) (*models.MediaAsset, error)
 }

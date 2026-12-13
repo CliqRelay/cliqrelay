@@ -2344,15 +2344,6 @@
               "string"
             ]
           },
-          "redactions": {
-            "items": {
-              "$ref": "#/components/schemas/RedactionBox"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "step_id": {
             "$ref": "#/components/schemas/UUID"
           },
@@ -2543,13 +2534,6 @@
       },
       "RedactionBox": {
         "properties": {
-          "applied_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "applied_by": {
-            "$ref": "#/components/schemas/UUID"
-          },
           "height": {
             "format": "double",
             "type": "number"

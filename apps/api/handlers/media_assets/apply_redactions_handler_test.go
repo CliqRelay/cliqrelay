@@ -2,6 +2,7 @@ package media_assets_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -21,6 +22,11 @@ func TestApplyRedactionsHandler(t *testing.T) {
 		Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}},
 	}
 
+	tooManyBoxes := make([]models.RedactionBox, models.MaxRedactionBoxes+1)
+	for i := range tooManyBoxes {
+		tooManyBoxes[i] = models.RedactionBox{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}
+	}
+
 	cases := []struct {
 		name           string
 		payload        any
@@ -36,7 +42,6 @@ func TestApplyRedactionsHandler(t *testing.T) {
 					Return(&models.MediaAsset{
 						ID:          uuid.MustParse(assetID),
 						StoragePath: "uploads/guides/g/steps/s/1.webp",
-						Redactions:  validRequest.Boxes,
 					}, nil).
 					Once()
 			},
@@ -47,9 +52,23 @@ func TestApplyRedactionsHandler(t *testing.T) {
 			name: "invalid boxes",
 			payload: types.ApplyRedactionsRequest{
 				Boxes: []models.RedactionBox{
-					{X: 0.1, Y: 0.1, Width: 0.3, Height: 0.3},
-					{X: 0.2, Y: 0.2, Width: 0.3, Height: 0.3},
+					{X: 0.9, Y: 0.1, Width: 0.3, Height: 0.3, Mode: models.MaskModeBlur},
 				},
+			},
+			setup:          func(*tests.MockRedactionsUseCase, string) {},
+			expectedStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name:           "too many boxes",
+			payload:        types.ApplyRedactionsRequest{Boxes: tooManyBoxes},
+			setup:          func(*tests.MockRedactionsUseCase, string) {},
+			expectedStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name: "body over limit",
+			payload: map[string]any{
+				"boxes":   validRequest.Boxes,
+				"padding": strings.Repeat("a", 300*1024),
 			},
 			setup:          func(*tests.MockRedactionsUseCase, string) {},
 			expectedStatus: http.StatusUnprocessableEntity,

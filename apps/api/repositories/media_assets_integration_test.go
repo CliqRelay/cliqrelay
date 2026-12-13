@@ -58,11 +58,6 @@ func assertMediaAssetFields(t *testing.T, want, got *models.MediaAsset) {
 	assert.Equal(t, want.Height, got.Height)
 	assert.Equal(t, want.Width, got.Width)
 	assert.Equal(t, want.ByteSize, got.ByteSize)
-	if len(want.Redactions) == 0 {
-		assert.Empty(t, got.Redactions)
-	} else {
-		assert.Equal(t, want.Redactions, got.Redactions)
-	}
 }
 
 func storagePaths(assets []*models.MediaAsset) []string {
@@ -257,16 +252,6 @@ func TestBunMediaAssetsRepository_GetByStepID(t *testing.T) {
 func TestBunMediaAssetsRepository_Update(t *testing.T) {
 	t.Parallel()
 
-	applied := []models.RedactionBox{{
-		X:         0.1,
-		Y:         0.2,
-		Width:     0.3,
-		Height:    0.4,
-		Mode:      models.MaskModeBlur,
-		AppliedAt: time.Date(2026, 1, 2, 3, 4, 5, 123456000, time.UTC),
-		AppliedBy: uuid.MustParse("123e4567-e89b-12d3-a456-426614174000"),
-	}}
-
 	cases := []struct {
 		name                   string
 		setup                  func(*testing.T, *bun.DB) (*types.UpdateMediaAssetDTO, time.Time)
@@ -362,22 +347,20 @@ func TestBunMediaAssetsRepository_Update(t *testing.T) {
 			wantUpdatedAtUnchanged: true,
 		},
 		{
-			name: "updates redactions thumbnail and byte size",
+			name: "updates thumbnail and byte size",
 			setup: func(t *testing.T, db *bun.DB) (*types.UpdateMediaAssetDTO, time.Time) {
 				stepID, _ := seedSimpleStep(t, db)
 				asset := seedMediaAsset(t, db, stepID, "/uploads/redactions.webp")
 				return &types.UpdateMediaAssetDTO{
-					ID:         asset.ID,
-					Thumbnail:  new("data:image/webp;base64,abc"),
-					ByteSize:   new(1234),
-					Redactions: applied,
+					ID:        asset.ID,
+					Thumbnail: new("data:image/webp;base64,abc"),
+					ByteSize:  new(1234),
 				}, time.Time{}
 			},
 			want: &models.MediaAsset{
 				StoragePath: "/uploads/redactions.webp",
 				Thumbnail:   new("data:image/webp;base64,abc"),
 				ByteSize:    new(1234),
-				Redactions:  applied,
 			},
 		},
 		{

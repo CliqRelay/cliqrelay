@@ -45,10 +45,10 @@ export const RendersScreenshotAndDrawingSurface: Story = {
 
 export const ShowsError: Story = {
   args: {
-    error: "Redaction boxes must not overlap",
+    error: "Box exceeds image bounds",
   },
   play: async () => {
-    await expect(await screen.findByText("Redaction boxes must not overlap")).toBeInTheDocument();
+    await expect(await screen.findByText("Box exceeds image bounds")).toBeInTheDocument();
   },
 };
 

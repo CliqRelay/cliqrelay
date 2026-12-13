@@ -10,6 +10,8 @@ import (
 	"github.com/CliqRelay/cliqrelay/utils"
 )
 
+const maxApplyRedactionsBodyBytes = 256 << 10
+
 type ApplyRedactionsHandler struct {
 	redactionsUseCase interfaces.RedactionsUseCase
 }
@@ -25,6 +27,8 @@ func (h *ApplyRedactionsHandler) Handle() http.HandlerFunc {
 		actor := reqCtx.Actor
 
 		mediaAssetID := r.PathValue("id")
+
+		r.Body = http.MaxBytesReader(w, r.Body, maxApplyRedactionsBodyBytes)
 
 		var request types.ApplyRedactionsRequest
 		if err := utils.ParseJSON(r, &request); err != nil {

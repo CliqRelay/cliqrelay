@@ -14,6 +14,7 @@ func ErrorStatus(err error) int {
 	case errors.Is(err, constants.ErrInvalidGuideID),
 		errors.Is(err, constants.ErrInvalidStepID),
 		errors.Is(err, constants.ErrInvalidMediaAssetID),
+		errors.Is(err, constants.ErrInvalidFileSize),
 		errors.Is(err, constants.ErrInvalidRedaction):
 		return http.StatusBadRequest
 	case errors.Is(err, constants.ErrOrganizationNotFound),

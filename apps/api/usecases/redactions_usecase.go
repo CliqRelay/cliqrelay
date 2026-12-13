@@ -66,5 +66,5 @@ func (uc *RedactionsUseCase) Apply(
 		return nil, err
 	}
 
-	return uc.redactionsService.Apply(ctx, mediaAssetID, req, actor.ID)
+	return uc.redactionsService.Apply(ctx, mediaAssetID, req)
 }

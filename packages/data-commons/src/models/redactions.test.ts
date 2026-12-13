@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_REDACTION_BOXES, redactionBoxesSchema, redactionBoxSchema } from "./redactions";
+import { redactionBoxesSchema, redactionBoxSchema } from "./redactions";
 
 describe("redactionBoxSchema", () => {
   test("accepts a box inside the image", () => {
@@ -31,18 +31,15 @@ describe("redactionBoxSchema", () => {
     ).toBe(false);
   });
 
-  test("accepts a box with per-box applied metadata", () => {
+  test("rejects non-finite coordinates", () => {
     expect(
-      redactionBoxSchema.safeParse({
-        x: 0.1,
-        y: 0.2,
-        width: 0.3,
-        height: 0.4,
-        mode: "solid",
-        appliedAt: "2026-12-11T00:00:00.000Z",
-        appliedBy: "123e4567-e89b-12d3-a456-426614174000",
-      }).success,
-    ).toBe(true);
+      redactionBoxSchema.safeParse({ x: Infinity, y: 0.2, width: 0.3, height: 0.4, mode: "blur" })
+        .success,
+    ).toBe(false);
+    expect(
+      redactionBoxSchema.safeParse({ x: 0.1, y: 0.2, width: Number.NaN, height: 0.4, mode: "blur" })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -55,26 +52,28 @@ describe("redactionBoxesSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  test("rejects overlapping boxes", () => {
+  test("accepts overlapping boxes", () => {
     const result = redactionBoxesSchema.safeParse([
       { x: 0.1, y: 0.1, width: 0.3, height: 0.3, mode: "blur" },
       { x: 0.2, y: 0.2, width: 0.3, height: 0.3, mode: "solid" },
     ]);
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
   });
 
   test("rejects an empty list", () => {
     expect(redactionBoxesSchema.safeParse([]).success).toBe(false);
   });
 
-  test("rejects more boxes than the limit", () => {
-    const boxes = Array.from({ length: MAX_REDACTION_BOXES + 1 }, (_, index) => ({
-      x: (index % 10) * 0.1,
-      y: Math.floor(index / 10) * 0.1,
-      width: 0.05,
-      height: 0.05,
-      mode: "blur" as const,
-    }));
-    expect(redactionBoxesSchema.safeParse(boxes).success).toBe(false);
+  test("accepts 250 boxes and rejects 251", () => {
+    const makeBoxes = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        x: (index % 20) * 0.05,
+        y: Math.floor(index / 20) * 0.05,
+        width: 0.04,
+        height: 0.04,
+        mode: "blur" as const,
+      }));
+    expect(redactionBoxesSchema.safeParse(makeBoxes(250)).success).toBe(true);
+    expect(redactionBoxesSchema.safeParse(makeBoxes(251)).success).toBe(false);
   });
 });
