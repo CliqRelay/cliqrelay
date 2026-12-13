@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./apply-redactions-request";
+export * from "./apply-redactions-response";
 export * from "./archive-guide-response";
 export * from "./bulk-guides-action-params";
 export * from "./bulk-guides-request";
@@ -56,6 +58,7 @@ export * from "./guide-sort-field";
 export * from "./guide-status";
 export * from "./guide";
 export * from "./health-response";
+export * from "./mask-mode";
 export * from "./media-asset";
 export * from "./organization-member-response";
 export * from "./permanently-delete-guide-response";
@@ -66,6 +69,7 @@ export * from "./presign-upload-request";
 export * from "./presign-upload-response";
 export * from "./publish-guide-response";
 export * from "./recalculate-duration-response";
+export * from "./redaction-box";
 export * from "./reorder-steps-request";
 export * from "./reorder-steps-response";
 export * from "./replace-upload-request";

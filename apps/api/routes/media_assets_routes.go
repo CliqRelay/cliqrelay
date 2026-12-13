@@ -14,13 +14,14 @@ import (
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-func MediaAssetsRoutes(cfg *config.HTTPConfig, mediaUseCase interfaces.MediaAssetsUseCase) []authulamodels.Route {
+func MediaAssetsRoutes(cfg *config.HTTPConfig, mediaUseCase interfaces.MediaAssetsUseCase, redactionsUseCase interfaces.RedactionsUseCase) []authulamodels.Route {
 	createHandler := handlersmediaassets.NewCreateMediaAssetHandler(mediaUseCase)
 	createBatchHandler := handlersmediaassets.NewCreateMediaAssetsHandler(mediaUseCase)
 	getAllHandler := handlersmediaassets.NewGetAllMediaAssetsHandler(mediaUseCase)
 	getByIDHandler := handlersmediaassets.NewGetMediaAssetByIDHandler(mediaUseCase)
 	updateHandler := handlersmediaassets.NewUpdateMediaAssetHandler(mediaUseCase)
 	deleteHandler := handlersmediaassets.NewDeleteMediaAssetHandler(mediaUseCase)
+	applyRedactionsHandler := handlersmediaassets.NewApplyRedactionsHandler(redactionsUseCase)
 
 	authMiddleware := []func(http.Handler) http.Handler{
 		authulamiddleware.RequireActor(authulamodels.ActorUser),
@@ -58,6 +59,12 @@ func MediaAssetsRoutes(cfg *config.HTTPConfig, mediaUseCase interfaces.MediaAsse
 			Path:       fmt.Sprintf("%s/media-assets/{id}", base),
 			Middleware: authMiddleware,
 			Handler:    updateHandler.Handle(),
+		},
+		{
+			Method:     "POST",
+			Path:       fmt.Sprintf("%s/media-assets/{id}/redactions/apply", base),
+			Middleware: authMiddleware,
+			Handler:    applyRedactionsHandler.Handle(),
 		},
 		{
 			Method:     "DELETE",
@@ -123,6 +130,18 @@ func RegisterMediaAssetsOpenAPIDocs(svc openapi.OpenAPIService, basePath string)
 		openapi.WithRequest(&types.MediaAssetID{}),
 		openapi.WithRequest(&types.UpdateMediaAssetRequest{}),
 		openapi.WithResponseStatus(http.StatusOK, &types.UpdateMediaAssetResponse{}),
+	)
+
+	_ = svc.AddOperation(
+		http.MethodPost,
+		fmt.Sprintf("%s/media-assets/{id}/redactions/apply", basePath),
+		openapi.WithOperationID("applyMediaAssetRedactions"),
+		openapi.WithSummary("Apply redactions to a media asset"),
+		openapi.WithDescription("Bakes the supplied mask boxes into the stored image"),
+		openapi.WithTags("Media Assets"),
+		openapi.WithRequest(&types.MediaAssetID{}),
+		openapi.WithRequest(&types.ApplyRedactionsRequest{}),
+		openapi.WithResponseStatus(http.StatusOK, &types.ApplyRedactionsResponse{}),
 	)
 
 	_ = svc.AddOperation(

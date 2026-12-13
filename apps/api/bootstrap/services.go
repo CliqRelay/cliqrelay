@@ -11,6 +11,7 @@ import (
 	orphaneduploadsservice "github.com/CliqRelay/cliqrelay/services/orphaned_uploads"
 	"github.com/CliqRelay/cliqrelay/services/presign"
 	"github.com/CliqRelay/cliqrelay/services/purge"
+	redactionsservice "github.com/CliqRelay/cliqrelay/services/redactions"
 	starredguidesservice "github.com/CliqRelay/cliqrelay/services/starred_guides"
 	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/services/storage"
@@ -32,6 +33,7 @@ func buildServices(o *options, repos *interfaces.Repositories) *builtServices {
 	starredService := starredguidesservice.NewStarredGuidesService(repos.StarredGuides, repos.Guides)
 	stepsService := stepsservice.NewStepsService(o.infraCfg.RedisClient, repos.Steps, repos.Guides, presignService, storageService, repos.MediaAssets, o.infraCfg.S3Bucket, o.infraCfg.Logger, o.stepHooks)
 	mediaAssetsService := mediaassetsservice.NewMediaAssetsService(repos.MediaAssets, repos.Steps, repos.Guides, o.infraCfg.RedisClient, o.infraCfg.Logger, o.mediaHooks)
+	redactionsService := redactionsservice.NewRedactionsService(repos.MediaAssets, storageService, presignService, o.infraCfg.S3Bucket, o.infraCfg.Logger)
 	exportService := resolveExportService(o, repos, storageService, presignService)
 	uploadsService := uploadsservice.NewUploadsService(repos.Guides, repos.Steps, repos.MediaAssets, presignService, o.infraCfg.RedisClient, o.infraCfg.Logger, o.infraCfg.S3Bucket)
 	teamsService := teamsservice.NewTeamsService(repos.Teams)
@@ -47,6 +49,7 @@ func buildServices(o *options, repos *interfaces.Repositories) *builtServices {
 			StepsService:           stepsService,
 			StarredGuidesService:   starredService,
 			MediaAssetsService:     mediaAssetsService,
+			RedactionsService:      redactionsService,
 			ExportService:          exportService,
 			UploadsService:         uploadsService,
 			PurgeService:           purgeService,

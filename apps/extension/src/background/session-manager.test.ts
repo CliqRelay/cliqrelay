@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "@repo/api-client";
 
 import { createSessionManager } from "./session-manager";
-import type {
-  LocalSession,
-  LocalStep,
-  OutboxLifecycle,
-  RecordingLifecycleStore,
-  SidePanelCommand,
+import {
+  type LocalSession,
+  type LocalStep,
+  type OutboxLifecycle,
+  type RecordingLifecycleStore,
+  type SidePanelCommand,
 } from "@/models";
 import type { GetSettings, UpdateSettings } from "@/services/settings";
 

@@ -24,6 +24,8 @@ var (
 	ErrDuplicateClientID     = errors.New("client id already exists")
 	ErrMediaAssetCopyFailed  = errors.New("failed to copy media asset")
 	ErrStepMediaNotSupported = errors.New("step does not support media")
+	ErrInvalidRedaction      = errors.New("invalid redaction")
+	ErrRedactionUnsupported  = errors.New("media asset does not support redaction")
 
 	ErrOrganizationNotFound       = errors.New("organization not found")
 	ErrOrganizationAccessDenied   = errors.New("organization access denied")

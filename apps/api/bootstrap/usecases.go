@@ -29,6 +29,7 @@ func buildUseCases(o *options, svcs *builtServices) (*interfaces.DomainUseCases,
 	guidesUseCase := usecases.NewGuidesUseCase(authorizationService, svcs.Domain.GuidesService, svcs.Domain.StarredGuidesService, svcs.Domain.ExportService)
 	stepsUseCase := usecases.NewStepsUseCase(authorizationService, svcs.Domain.StepsService, svcs.Domain.GuidesService)
 	mediaAssetsUseCase := usecases.NewMediaAssetsUseCase(authorizationService, svcs.Domain.MediaAssetsService, svcs.Domain.StepsService, svcs.Domain.GuidesService)
+	redactionsUseCase := usecases.NewRedactionsUseCase(authorizationService, svcs.Domain.RedactionsService, svcs.Domain.MediaAssetsService, svcs.Domain.StepsService, svcs.Domain.GuidesService)
 	organizationsUseCase := usecases.NewOrganizationsUseCase(orgPlugin.Api)
 	teamsUseCase := usecases.NewTeamsUseCase(svcs.Domain.TeamsService)
 	uploadsUseCase := usecases.NewUploadsUseCase(authorizationService, svcs.Domain.UploadsService, svcs.Domain.GuidesService, svcs.Domain.StepsService)
@@ -37,6 +38,7 @@ func buildUseCases(o *options, svcs *builtServices) (*interfaces.DomainUseCases,
 		GuidesUseCase:        guidesUseCase,
 		StepsUseCase:         stepsUseCase,
 		MediaAssetsUseCase:   mediaAssetsUseCase,
+		RedactionsUseCase:    redactionsUseCase,
 		UploadsUseCase:       uploadsUseCase,
 		OrganizationsUseCase: organizationsUseCase,
 		TeamsUseCase:         teamsUseCase,

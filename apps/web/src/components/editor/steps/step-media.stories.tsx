@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { extensionRegistry } from "@repo/extensions-sdk";
 
@@ -260,6 +260,22 @@ export const IndicatorCanBeShown: Story = {
         viewportHeight: 500,
       },
     });
+  },
+};
+
+export const MaskDialogCanBeOpened: Story = {
+  args: {
+    step: makeInteractionStep({ mediaAssets: [makeMediaAsset({ mimeType: "image/webp" })] }),
+    onUpdate: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Mask screenshot" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Mask screenshot" });
+    await expect(dialog.querySelector("[data-slot='mask-editor']")).toBeInTheDocument();
+    await expect(within(dialog).getByRole("button", { name: "Apply" })).toBeInTheDocument();
+    await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   },
 };
 

@@ -117,7 +117,7 @@ If no `TEST_DATABASE_URL` is set, testcontainers starts a `postgres:18-alpine` c
 
 - A single `TestMain` in `repositories/repositories_test.go` starts one global Postgres container (via testcontainers-go) for the entire test suite.
 - Three isolated schemas are created -- one per domain -- with full migration DDL applied via the Authula `Migrator`.
-- Each schema has its own `*bun.DB` connection (`guidesDB`, `stepsDB`, `mediaAssetsDB`).
+- Each schema has its own `*bun.DB` connection (`guidesDB`, `stepsDB`, `teamsDB`). Repository tests live colocated with their own container/schema setup.
 - After all tests complete, schemas are dropped and the container is terminated.
 - UUID-based data isolation within each schema enables `t.Parallel()` across test cases.
 - Seed helpers (`seedGuide`) auto-create `users` table rows when `userID == ""`, satisfying FK constraints.

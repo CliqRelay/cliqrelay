@@ -44,6 +44,22 @@ func (r *BunMediaAssetsRepository) LockStepForUpdate(ctx context.Context, stepID
 	return err
 }
 
+func (r *BunMediaAssetsRepository) LockByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.MediaAsset, error) {
+	mediaAsset := &models.MediaAsset{}
+	err := r.db.NewSelect().
+		Model(mediaAsset).
+		Where("id = ?", id).
+		For("UPDATE").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, constants.ErrMediaAssetNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return mediaAsset, nil
+}
+
 func (r *BunMediaAssetsRepository) Create(ctx context.Context, dto *types.CreateMediaAssetDTO) (*models.MediaAsset, error) {
 	mediaAsset := &models.MediaAsset{
 		ID:          uuid.New(),

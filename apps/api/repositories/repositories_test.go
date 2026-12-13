@@ -15,10 +15,9 @@ import (
 )
 
 var (
-	guidesDB      *bun.DB
-	stepsDB       *bun.DB
-	mediaAssetsDB *bun.DB
-	teamsDB       *bun.DB
+	guidesDB *bun.DB
+	stepsDB  *bun.DB
+	teamsDB  *bun.DB
 )
 
 func TestMain(m *testing.M) {
@@ -52,16 +51,6 @@ func TestMain(m *testing.M) {
 	}
 	cleanups = append(cleanups, func() {
 		_ = stepsDB.Close()
-	})
-
-	mediaAssetsDB, _, err = tests.SetupTestSchema("media_assets", dsn)
-	if err != nil {
-		runCleanups(cleanups)
-		cleanupContainer()
-		os.Exit(1)
-	}
-	cleanups = append(cleanups, func() {
-		_ = mediaAssetsDB.Close()
 	})
 
 	teamsDB, _, err = tests.SetupTestSchema("teams", dsn)
