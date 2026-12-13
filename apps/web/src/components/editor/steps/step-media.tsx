@@ -31,6 +31,7 @@ import {
 import { resolveThumbnailSource } from "@/utils/image.utils";
 import {
   readIndicatorPosition,
+  resolveCreateIndicatorViewport,
   resolveIndicatorViewport,
   resolveMediaLayout,
   withIndicatorPosition,
@@ -135,7 +136,7 @@ export function StepMedia({ step, onUpdate, onReplaceMedia, isReplacing, classNa
       return;
     }
 
-    const viewport = resolveIndicatorViewport(targetElement, media, imgRef.current);
+    const viewport = resolveCreateIndicatorViewport(targetElement, media, imgRef.current);
     if (!viewport) return;
 
     onUpdate(step.id, {
