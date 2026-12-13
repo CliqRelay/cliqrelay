@@ -27,7 +27,8 @@ All examples use a generic Todos domain (`TodoService`, `TodoHandler`, `TodoRepo
 7. **Verify observable behaviour**: returned result, persisted changes, and meaningful side effects — not internal choreography.
 8. **Real infrastructure at the right layer**: a real test database for repositories, mocks above it.
 9. **Names describe behaviour** (`TestTodoService_CreateTodo`, subtest `"rejects empty title"`).
-10. **Reuse shared helpers/mocks** from a shared `tests/` folder — never reinvent or duplicate them per package.
+10. **Explicit test data**: populate models with direct struct literals by default. Use a small factory when the same default recurs.
+11. **Reuse shared helpers/mocks** from a shared `tests/` folder — never reinvent or duplicate them per package.
 
 ## The standard test lifecycle
 
@@ -115,7 +116,7 @@ Rules visible above: `testCases`/`tc` naming, fixture created inside each subtes
 | Expected error           | `wantErr error`                                  | `wantErr: ErrEmptyTitle`                                |
 | Expected result          | `want` / `wantX`                                 | `wantID`, `wantStatus`, `wantTitle`                     |
 | Mock expectation helpers | `expect<Operation>` / `expect<Operation>Failure` | `expectCreateSuccess()`, `expectGetByIDFailure()`       |
-| Test-data factories      | `new<TestData>(t, opts ...<option>)`             | `newTestTodo(t)`, `newTestTodo(t, withTodoTitle("Buy milk"))` |
+| Test-data factories      | `new<TestData>()` — struct literal when used once | `newTestTodo()`, `&Todo{ID: "todo-1", Title: "Buy milk"}` |
 
 Test files sit alongside the code they test: `todo_service.go` → `todo_service_test.go`, `todo_handler.go` → `todo_handler_test.go`.
 
@@ -174,49 +175,65 @@ Cross-package test infrastructure that is genuinely reused — check there first
 
 Shared helpers must not know about a specific subject under test. Production code never imports test infrastructure.
 
-### Level 2 — Domain test factories
+### Level 2 — Domain test data: struct literals first, small factories when repeated
 
-Consistent default objects per domain, fresh on every call (no shared mutable globals). Customise variations with the **functional options pattern**: a variadic list of small option funcs applied to a default-constructed value. This is the idiomatic Go way to make construction extensible without long parameter lists or a proliferation of one-off factory variants.
+Build test data with struct literals. The literal is explicit: the reader sees the data a test uses immediately.
+
+For one-off test data, populate the model directly:
 
 ```go
-// todoOption is unexported and local to the test helpers.
-type todoOption func(*Todo)
-
-func withTodoID(id string) todoOption {
-	return func(todo *Todo) { todo.ID = id }
+todo := &Todo{
+	ID:    "todo-1",
+	Title: "Buy milk",
 }
+```
 
-func withTodoTitle(title string) todoOption {
-	return func(todo *Todo) { todo.Title = title }
-}
+#### Repeated defaults: a small factory
 
-func newTestTodo(t *testing.T, opts ...todoOption) *Todo {
-	t.Helper()
+When the same valid default recurs, extract a small factory that returns a fresh struct literal on every call (no shared mutable globals). If the factory only builds a value, it needs no `t *testing.T` parameter:
 
-	todo := &Todo{ID: uuid.NewString(), Title: "Write tests"} // valid defaults
-
-	for _, opt := range opts {
-		opt(todo)
+```go
+func newTestTodo() *Todo {
+	return &Todo{
+		ID:    uuid.NewString(),
+		Title: "Write tests",
 	}
-
-	return todo
 }
 ```
 
-Usage — zero options gives a valid default; compose only the variations the test needs:
+Vary the result by assigning fields directly after construction:
 
 ```go
-todo := newTestTodo(t)
-custom := newTestTodo(t, withTodoID("todo-1"), withTodoTitle("Buy milk"))
+todo := newTestTodo()
+todo.Title = "Buy milk"
 ```
 
-Option rules:
+If one or two values are the meaningful variation at most call sites, a factory may take those as plain parameters:
 
-- One named option constructor per variation (`withTodoTitle`, not `WithTitle` setters on a separate type), each returning a plain `func(*T)`.
-- Options are simple field assignments applied **after** defaults, in order — a later option wins if two set the same field.
-- Keep option types and constructors unexported and next to the factory/fixture they configure.
-- Use the same pattern for fixture constructors that need optional variation (e.g. `newTodoServiceFixture(t, withTodoClock(fakeClock))`) instead of lengthening their parameter list.
-- A one-off tweak in a test body may still assign a field directly (`todo.Title = "Buy milk"`); options are for variation that belongs to construction.
+```go
+func newTestTodo(title string) *Todo {
+	return &Todo{
+		ID:    uuid.NewString(),
+		Title: title,
+	}
+}
+```
+
+Keep any such parameter list short and meaningful. Beyond that, prefer the literal or direct field assignment.
+
+#### Choosing the approach
+
+| Scenario                                         | Approach                             |
+| ------------------------------------------------ | ------------------------------------ |
+| One-off test data                                | Struct literal                       |
+| Repeated default model                           | Small factory function               |
+| Slightly different test data                     | Factory + direct field modifications |
+| Complex domain setup                             | Dedicated fixture/helper             |
+| Optional constructor configuration in production | Functional options where justified   |
+
+Test factories and fixtures exist to make tests easier to understand and keep the data under test visible. Introduce a factory when it genuinely removes duplication.
+
+In production, use functional options for constructor configuration with many optional settings, or where evolution without breaking callers matters. In tests, pass a meaningful dependency to a fixture constructor as an explicit parameter, or set the field directly in GIVEN.
 
 Pointer fields: where a `*T` value is needed, use Go's `new(expr)` (`new("Buy milk")`, `new(10)`, `new(true)`) — never hand-written `ptrString`/`Ptr[T]` helpers.
 
@@ -385,7 +402,7 @@ project/
 | One mega-helper encoding the whole call sequence                                 | Brittle to refactors; tests implementation, not behaviour | Individual `expectXxx` helpers composed into scenarios                         |
 | Repeating `AssertExpectations(t)` in every test body                             | Forgettable boilerplate                                   | Fixture `t.Cleanup`                                                            |
 | Shared mutable fixtures/mocks/globals                                            | Parallel interference, order dependence                   | Fresh fixture per test                                                         |
-| Giant fixture constructors / long positional parameter lists                     | Setup nobody can read; every variation needs a new parameter or factory variant | Layered fixtures; factory/fixture constructors taking functional options (`opts ...todoOption`) |
+| Giant fixture constructors / long positional parameter lists                     | Setup nobody can read; every variation needs a new parameter or factory variant | Layered fixtures; explicit parameters for meaningful dependencies, direct field assignment for the rest |
 | Mocking the repository in repository tests                                       | Proves nothing about queries/DB behaviour                 | Real test database                                                             |
 | Assertions hidden in mock callbacks                                              | Confusing failures                                        | Capture on fixture; assert in THEN                                             |
 | Testing only the happy path                                                      | Weak failure handling                                     | Success, validation, dependency-failure, permission, not-found, boundary cases |
@@ -409,7 +426,7 @@ go test ./...
 
 Candidate linters to enable **incrementally** in golangci-lint — configure them around these conventions and fix violations as you touch files; don't enable everything blindly: `paralleltest` (missing `t.Parallel`), `thelper` (`t.Helper()` in helpers), `testifylint` (consistent testify usage), `tparallel` (parallel misuse), `gocritic`.
 
-Code-review checklist for any test change: GIVEN/WHEN/THEN present? Declarative `testCases`/`tc`? `wantErr error`? Fresh fixture + cleanup-verified mocks? `require`/`assert` used per the table? Returned + persisted + side effects asserted? Parallel-safe? Right layer (real database for repositories)?
+Code-review checklist for any test change: GIVEN/WHEN/THEN present? Declarative `testCases`/`tc`? `wantErr error`? Fresh fixture + cleanup-verified mocks? Test data explicit (struct literal by default, small factory when a default repeats)? `require`/`assert` used per the table? Returned + persisted + side effects asserted? Parallel-safe? Right layer (real database for repositories)?
 
 ## Migration: adopt incrementally
 
@@ -424,7 +441,7 @@ Do **not** rewrite every existing test up front. Phases:
 
 Self-contained, illustrative patterns:
 
-- `test_helpers.go` — `MockTodoService`/`MockTodoRepository`, sentinel errors (`ErrEmptyTitle`, `ErrTodoNotFound`), `newTestTodo` factory with functional options (`withTodoID`, `withTodoTitle`)
+- `test_helpers.go` — `MockTodoService`/`MockTodoRepository`, sentinel errors (`ErrEmptyTitle`, `ErrTodoNotFound`), plain `newTestTodo` struct-literal factory
 - `todo_service_test.go` — service tests: fixture + cleanup, declarative table, `require.ErrorIs`, focused single-behaviour test
 - `handler_test.go` — handler fixture, `httptest` request/recorder, status/body assertions
 - `repository_test.go` — real-database CRUD shape with an isolated in-memory database

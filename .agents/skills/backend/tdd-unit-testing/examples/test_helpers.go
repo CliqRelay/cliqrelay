@@ -7,7 +7,6 @@ package todos_test
 import (
 	"context"
 	"errors"
-	"testing"
 
 	"uuid"
 
@@ -21,43 +20,21 @@ var (
 	ErrTodoNotFound = errors.New("todo not found")
 )
 
-// todoOption customises a Todo inside newTestTodo (functional options
-// pattern). Each option is a small func that sets one field; options are
-// unexported and local to these test helpers.
-type todoOption func(*Todo)
-
-func withTodoID(id string) todoOption {
-	return func(todo *Todo) {
-		todo.ID = id
-	}
-}
-
-func withTodoTitle(title string) todoOption {
-	return func(todo *Todo) {
-		todo.Title = title
-	}
-}
-
-// newTestTodo is a domain factory (Level 2): consistent defaults, fresh
-// value on every call. With no options it returns a valid default todo;
-// variations are expressed as functional options, e.g.
+// newTestTodo is a domain factory (Level 2): a valid default Todo, fresh
+// on every call. Use it only because the same default recurs; for one-off
+// data, write the struct literal directly:
 //
-//	newTestTodo(t)
-//	newTestTodo(t, withTodoTitle("Buy milk"))
-//	newTestTodo(t, withTodoID("todo-1"), withTodoTitle("Buy milk"))
-func newTestTodo(t *testing.T, opts ...todoOption) *Todo {
-	t.Helper()
-
-	todo := &Todo{
+//	&Todo{ID: "todo-1", Title: "Buy milk"}
+//
+// Vary the default by assigning fields after construction:
+//
+//	todo := newTestTodo()
+//	todo.Title = "Buy milk"
+func newTestTodo() *Todo {
+	return &Todo{
 		ID:    uuid.NewString(),
 		Title: "Write tests",
 	}
-
-	for _, opt := range opts {
-		opt(todo)
-	}
-
-	return todo
 }
 
 // MockTodoService demonstrates mocking a service interface in tests.

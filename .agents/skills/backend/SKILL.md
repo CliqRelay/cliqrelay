@@ -41,4 +41,4 @@ Self-contained pluggable features (OAuth2, JWT, email-password) with metadata, `
 Thread-safe registry for runtime service discovery between plugins. Register in `Init`, retrieve with type assertions, using `models.ServiceXxx` constants.
 
 ### [TDD & Unit Testing](./tdd-unit-testing/SKILL.md)
-One consistent testing standard — Red-Green-Refactor, GIVEN/WHEN/THEN, declarative table-driven tests, layered fixtures with cleanup-verified testify mocks, `require`/`assert` rules, real Postgres (testcontainers) for repositories, httptest for handlers.
+One consistent testing standard — Red-Green-Refactor, GIVEN/WHEN/THEN, declarative table-driven tests, explicit struct-literal test data (small factories when a default repeats), layered fixtures with cleanup-verified testify mocks, `require`/`assert` rules, real Postgres (testcontainers) for repositories, httptest for handlers.
