@@ -263,6 +263,33 @@ export const IndicatorCanBeShown: Story = {
   },
 };
 
+export const IndicatorCanBeRecreatedAfterScreenshotReplacement: Story = {
+  args: {
+    step: makeInteractionStep({
+      mediaAssets: [makeMediaAsset({ width: 1000, height: 1000 })],
+      targetElement: { viewportWidth: 2000, viewportHeight: 1000 },
+    }),
+    onUpdate: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvasElement.querySelector("[data-slot='step-indicator']"),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Create indicator" }));
+
+    await expect(args.onUpdate).toHaveBeenCalledWith("step-1", {
+      targetElement: {
+        clickX: 500,
+        clickY: 500,
+        viewportWidth: 1000,
+        viewportHeight: 1000,
+      },
+    });
+  },
+};
+
 export const MaskDialogCanBeOpened: Story = {
   args: {
     step: makeInteractionStep({ mediaAssets: [makeMediaAsset({ mimeType: "image/webp" })] }),

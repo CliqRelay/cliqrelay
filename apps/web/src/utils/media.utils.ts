@@ -55,31 +55,26 @@ export const withoutIndicator = (
   return next;
 };
 
+const positiveViewport = (width: unknown, height: unknown): IndicatorViewport | null =>
+  isPositive(width) && isPositive(height) ? { width, height } : null;
+
 export const resolveIndicatorViewport = (
   targetElement?: IndicatorTargetElement | null,
   media?: MediaLayoutAsset | null,
   image?: Pick<HTMLImageElement, "naturalWidth" | "naturalHeight"> | null,
-): IndicatorViewport | null => {
-  const vpw = targetElement?.viewportWidth;
-  const vph = targetElement?.viewportHeight;
-  if (isPositive(vpw) && isPositive(vph)) {
-    return { width: vpw, height: vph };
-  }
+): IndicatorViewport | null =>
+  positiveViewport(targetElement?.viewportWidth, targetElement?.viewportHeight) ??
+  positiveViewport(media?.width, media?.height) ??
+  positiveViewport(image?.naturalWidth, image?.naturalHeight);
 
-  const assetW = media?.width;
-  const assetH = media?.height;
-  if (isPositive(assetW) && isPositive(assetH)) {
-    return { width: assetW, height: assetH };
-  }
-
-  const imageW = image?.naturalWidth;
-  const imageH = image?.naturalHeight;
-  if (isPositive(imageW) && isPositive(imageH)) {
-    return { width: imageW, height: imageH };
-  }
-
-  return null;
-};
+export const resolveCreateIndicatorViewport = (
+  targetElement?: IndicatorTargetElement | null,
+  media?: MediaLayoutAsset | null,
+  image?: Pick<HTMLImageElement, "naturalWidth" | "naturalHeight"> | null,
+): IndicatorViewport | null =>
+  positiveViewport(media?.width, media?.height) ??
+  positiveViewport(image?.naturalWidth, image?.naturalHeight) ??
+  positiveViewport(targetElement?.viewportWidth, targetElement?.viewportHeight);
 
 export const resolveMediaLayout = (
   targetElement?: MediaLayoutTarget | null,

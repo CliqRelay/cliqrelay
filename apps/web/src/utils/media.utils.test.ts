@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   readIndicatorPosition,
+  resolveCreateIndicatorViewport,
   resolveIndicatorViewport,
   resolveMediaLayout,
   withIndicatorPosition,
@@ -216,5 +217,43 @@ describe("resolveIndicatorViewport", () => {
 
   test("returns null when no dimensions are available", () => {
     expect(resolveIndicatorViewport(undefined, { width: null, height: null }, null)).toBeNull();
+  });
+});
+
+describe("resolveCreateIndicatorViewport", () => {
+  test("prefers the media dimensions over a stale stored viewport", () => {
+    expect(
+      resolveCreateIndicatorViewport(
+        { viewportWidth: 2000, viewportHeight: 1000 },
+        { width: 1000, height: 1000 },
+        { naturalWidth: 640, naturalHeight: 400 },
+      ),
+    ).toEqual({ width: 1000, height: 1000 });
+  });
+
+  test("falls back to the loaded image dimensions", () => {
+    expect(
+      resolveCreateIndicatorViewport(
+        { viewportWidth: 2000, viewportHeight: 1000 },
+        { width: null, height: null },
+        { naturalWidth: 640, naturalHeight: 400 },
+      ),
+    ).toEqual({ width: 640, height: 400 });
+  });
+
+  test("falls back to the stored viewport", () => {
+    expect(
+      resolveCreateIndicatorViewport(
+        { viewportWidth: 1280, viewportHeight: 800 },
+        { width: null, height: null },
+        null,
+      ),
+    ).toEqual({ width: 1280, height: 800 });
+  });
+
+  test("returns null when no dimensions are available", () => {
+    expect(
+      resolveCreateIndicatorViewport(undefined, { width: null, height: null }, null),
+    ).toBeNull();
   });
 });
