@@ -97,12 +97,19 @@ export const sidePanelCommands = {
       command: "discard_user_data",
     }),
   getSettings,
-  updateSettings: (payload: Partial<ExtensionSettings>) =>
-    sendCommand({
+  updateSettings: async (payload: Partial<ExtensionSettings>) => {
+    const command: SidePanelCommand = {
       type: sidePanelCommandType,
       command: "update_settings",
       payload,
-    }),
+    };
+    try {
+      return await browser.runtime.sendMessage(sidePanelCommandSchema.parse(command));
+    } catch (error) {
+      console.error("[sidepanel] Failed to send command:", error);
+      throw error instanceof Error ? error : new Error("Failed to update settings.");
+    }
+  },
 } as const;
 
 export const useSidePanelCommands = () => sidePanelCommands;

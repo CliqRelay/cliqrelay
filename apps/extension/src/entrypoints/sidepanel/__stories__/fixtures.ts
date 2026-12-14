@@ -152,6 +152,14 @@ export const settings: ExtensionSettings = {
     captureClicks: true,
     captureInput: true,
   },
+  smartBlur: {
+    enabled: false,
+    presets: {
+      emailAddresses: true,
+      phoneNumbers: true,
+      apiKeys: true,
+    },
+  },
 };
 
 export const activePinnedTab: PinnedTab = {

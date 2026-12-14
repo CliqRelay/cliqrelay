@@ -4,6 +4,10 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, Check, Loader2, Pause, Play, RefreshCw, Trash2, X } from "lucide-react";
 
 import { RecordingIndicator } from "./RecordingIndicator";
+import {
+  SmartBlurSettingsPopover,
+  type SmartBlurSettingsPopoverProps,
+} from "./SmartBlurSettingsPopover";
 import { StepList } from "./StepList";
 import { UploadStatusBadges } from "./UploadStatusBadges";
 import { Button } from "@/components/ui/button";
@@ -29,6 +33,7 @@ type CaptureSessionPanelProps = {
   onDismiss: (stepId: string) => void;
   onRetryFailed: () => void;
   onDeleteGuide: () => void;
+  smartBlur?: SmartBlurSettingsPopoverProps;
 };
 
 export function CaptureSessionPanel({
@@ -49,6 +54,7 @@ export function CaptureSessionPanel({
   onDismiss,
   onRetryFailed,
   onDeleteGuide,
+  smartBlur,
 }: CaptureSessionPanelProps) {
   const isPaused = status === "paused";
   const isStopped = status === "stopped";
@@ -138,6 +144,8 @@ export function CaptureSessionPanel({
           </AnimatePresence>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
+            {smartBlur && <SmartBlurSettingsPopover {...smartBlur} />}
+
             {!isStopped && (
               <>
                 <CircleAction

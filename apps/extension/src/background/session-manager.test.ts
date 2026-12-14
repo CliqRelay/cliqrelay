@@ -14,11 +14,20 @@ import type { GetSettings, UpdateSettings } from "@/services/settings";
 
 const NOW = new Date().toISOString();
 
+const smartBlur = {
+  enabled: false,
+  presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
+};
 const settings = {
   capturePreferences: { captureClicks: true, captureInput: true },
+  smartBlur,
 };
 const updatedSettings = {
   capturePreferences: { captureClicks: false, captureInput: true },
+  smartBlur: {
+    enabled: true,
+    presets: { emailAddresses: true, phoneNumbers: false, apiKeys: true },
+  },
 };
 
 const { apiMock, authulaMock } = vi.hoisted(() => ({
@@ -563,13 +572,17 @@ describe("session manager commands", () => {
         manager.handleSidePanelCommand(
           command({
             command: "update_settings",
-            payload: { capturePreferences: { captureClicks: false, captureInput: true } },
+            payload: {
+              capturePreferences: { captureClicks: false, captureInput: true },
+              smartBlur: updatedSettings.smartBlur,
+            },
           }),
         ),
       ).resolves.toEqual(updatedSettings);
 
       expect(updateSettings).toHaveBeenCalledWith({
         capturePreferences: { captureClicks: false, captureInput: true },
+        smartBlur: updatedSettings.smartBlur,
       });
       expect(getSettings).toHaveBeenCalledTimes(2);
     });

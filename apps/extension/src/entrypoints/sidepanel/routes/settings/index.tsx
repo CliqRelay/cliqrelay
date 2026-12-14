@@ -15,7 +15,13 @@ export const Route = createFileRoute("/settings/")({
 
 function Settings() {
   const { user } = useAuthSession();
-  const { settings, updateSettings } = useSidePanelSettings();
+  const {
+    settings,
+    updateSettings,
+    isLoading: isSettingsLoading,
+    loadError: settingsLoadError,
+    retryLoad: retrySettingsLoad,
+  } = useSidePanelSettings();
   const { overview, isLoading } = useLocalSyncOverview(user?.id);
   const commands = useSidePanelCommands();
 
@@ -32,6 +38,9 @@ function Settings() {
       <SettingsView
         settings={settings}
         onUpdate={updateSettings}
+        isSettingsLoading={isSettingsLoading}
+        settingsLoadError={settingsLoadError}
+        onRetrySettingsLoad={retrySettingsLoad}
         localSync={{
           counts: overview.counts,
           sessions: overview.sessions,

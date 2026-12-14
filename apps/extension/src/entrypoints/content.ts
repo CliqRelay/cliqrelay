@@ -7,6 +7,7 @@ import type { RecordingStatus } from "@/models";
 import { createCaptureService } from "@/services/capture";
 import { createHighlightOverlay } from "@/services/highlight";
 import { recordingStatusStore } from "@/services/recording";
+import { createContentSmartBlurState } from "@/services/smart-blur";
 import { isAllowedOrigin } from "@/utils/http";
 import { isMessageOfType } from "@/utils/message";
 
@@ -29,6 +30,8 @@ export default defineContentScript({
     });
     const stopCapture = captureService.start();
 
+    const smartBlurState = createContentSmartBlurState();
+
     const highlightOverlay = createHighlightOverlay();
     let hasObservedStatus = false;
     const applyRecordingStatus = (status: RecordingStatus) => {
@@ -48,6 +51,7 @@ export default defineContentScript({
     });
 
     ctx.onInvalidated(() => {
+      smartBlurState.dispose();
       unwatchRecordingStatus();
       highlightOverlay.disable();
       stopCapture();

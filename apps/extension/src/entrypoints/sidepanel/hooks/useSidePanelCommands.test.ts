@@ -97,6 +97,10 @@ describe("sidePanelCommands", () => {
   test("fetches and validates settings", async () => {
     const settings = {
       capturePreferences: { captureClicks: false, captureInput: true },
+      smartBlur: {
+        enabled: false,
+        presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
+      },
     };
     mocks.sendMessage.mockResolvedValue(settings);
 

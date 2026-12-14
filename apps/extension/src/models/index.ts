@@ -6,6 +6,7 @@ export * from "./recording";
 export * from "./screenshot";
 export * from "./settings";
 export * from "./sidepanel";
+export * from "./smart-blur";
 export * from "./storage";
 export * from "./url";
 export * from "./validation";

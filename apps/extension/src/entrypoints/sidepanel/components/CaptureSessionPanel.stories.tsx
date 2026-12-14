@@ -14,7 +14,7 @@ import {
   uploadingStep,
 } from "../__stories__/fixtures";
 import { CaptureSessionPanel } from "./CaptureSessionPanel";
-import { toUploadQueueInfo } from "@/models";
+import { defaultSmartBlurSettings, toUploadQueueInfo } from "@/models";
 
 const noop = () => {};
 const asyncNoop = async () => {};
@@ -47,6 +47,10 @@ const meta = {
     onDismiss: noop,
     onRetryFailed: noop,
     onDeleteGuide: noop,
+    smartBlur: {
+      settings: defaultSmartBlurSettings,
+      onUpdate: fn(async () => {}),
+    },
   },
 } satisfies Meta<typeof CaptureSessionPanel>;
 
@@ -150,6 +154,16 @@ export const FailedWithRetry: Story = {
     await expect(canvas.getByText("Failed")).toBeVisible();
     await userEvent.click(retry);
     await expect(args.onRetryFailed).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const SmartBlurPopoverReachable: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Smart Blur settings" }));
+    await expect(body.getByRole("switch", { name: "Smart Blur" })).toBeInTheDocument();
+    await expect(body.getByRole("switch", { name: "Email addresses" })).toBeInTheDocument();
   },
 };
 

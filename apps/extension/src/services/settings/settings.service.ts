@@ -4,17 +4,37 @@ import type {
   StorageChangeEvent,
   StorageChangeListener,
 } from "@/models";
-import { defaultExtensionSettings } from "@/models";
+import { defaultExtensionSettings, extensionSettingsSchema } from "@/models";
 import { STORAGE_KEY_SETTINGS } from "@/utils/constants";
 
 const settingsStorageKey = STORAGE_KEY_SETTINGS;
 
-const mergeSettings = (stored?: Partial<ExtensionSettings>): ExtensionSettings => ({
-  capturePreferences: {
-    ...defaultExtensionSettings.capturePreferences,
-    ...stored?.capturePreferences,
+const freshDefaults = (): ExtensionSettings => ({
+  capturePreferences: { ...defaultExtensionSettings.capturePreferences },
+  smartBlur: {
+    enabled: defaultExtensionSettings.smartBlur.enabled,
+    presets: { ...defaultExtensionSettings.smartBlur.presets },
   },
 });
+
+const mergeSettings = (stored?: Partial<ExtensionSettings>): ExtensionSettings => {
+  const merged: ExtensionSettings = {
+    capturePreferences: {
+      ...defaultExtensionSettings.capturePreferences,
+      ...stored?.capturePreferences,
+    },
+    smartBlur: {
+      enabled: stored?.smartBlur?.enabled ?? defaultExtensionSettings.smartBlur.enabled,
+      presets: {
+        ...defaultExtensionSettings.smartBlur.presets,
+        ...stored?.smartBlur?.presets,
+      },
+    },
+  };
+
+  const parsed = extensionSettingsSchema.safeParse(merged);
+  return parsed.success ? parsed.data : freshDefaults();
+};
 
 export const getSettingsFactory = (storage: BrowserStorage) => {
   return async (): Promise<ExtensionSettings> => {
@@ -54,9 +74,18 @@ export const updateSettingsFactory = (storage: BrowserStorage, getSettings: GetS
         ...current.capturePreferences,
         ...updates.capturePreferences,
       },
+      smartBlur: {
+        enabled: updates.smartBlur?.enabled ?? current.smartBlur.enabled,
+        presets: {
+          ...current.smartBlur.presets,
+          ...updates.smartBlur?.presets,
+        },
+      },
     };
-    await storage.set({ [settingsStorageKey]: merged });
-    return merged;
+    const parsed = extensionSettingsSchema.safeParse(merged);
+    const toPersist = parsed.success ? parsed.data : current;
+    await storage.set({ [settingsStorageKey]: toPersist });
+    return toPersist;
   };
 };
 
