@@ -1,8 +1,4 @@
 import { AnimatedRecordingButton } from "./AnimatedRecordingButton";
-import {
-  SmartBlurSettingsPopover,
-  type SmartBlurSettingsPopoverProps,
-} from "./SmartBlurSettingsPopover";
 import type { RecordingStatus } from "@/models";
 
 type RecordingControlsProps = {
@@ -11,7 +7,6 @@ type RecordingControlsProps = {
   onStop: () => Promise<void>;
   isPending: boolean;
   error: string | null;
-  smartBlur?: SmartBlurSettingsPopoverProps;
 };
 
 export function RecordingControls({
@@ -20,7 +15,6 @@ export function RecordingControls({
   onStop,
   isPending,
   error,
-  smartBlur,
 }: RecordingControlsProps) {
   if (status === "recording" || status === "paused") {
     return null;
@@ -41,8 +35,6 @@ export function RecordingControls({
       />
 
       <span className="text-[11px] font-medium tracking-wide text-muted-foreground">{label}</span>
-
-      {smartBlur && <SmartBlurSettingsPopover {...smartBlur} />}
 
       {isIdle && !isPending && !error && (
         <p className="max-w-40 text-center text-[10px] leading-relaxed text-muted-foreground/50">

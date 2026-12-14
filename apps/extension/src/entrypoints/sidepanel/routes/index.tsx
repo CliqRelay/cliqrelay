@@ -223,7 +223,6 @@ function Home() {
           onStop={handleStop}
           isPending={isPending}
           error={error}
-          smartBlur={smartBlurProps}
         />
       </div>
       {progress.length === 0 && <RecentGuidesList onSelectGuide={setViewingGuideId} />}
