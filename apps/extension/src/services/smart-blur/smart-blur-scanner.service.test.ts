@@ -44,7 +44,7 @@ describe("smart blur scanner", () => {
   });
 
   test("masks the smallest element that directly owns a matching text node", async () => {
-    document.body.innerHTML = `<p><span id="nested">ada@example.com</span> plain</p>`;
+    document.body.innerHTML = `<p><span id="nested">john.doe@example.com</span> plain</p>`;
     createScanner(["emailAddresses"]).start();
     await flushIdle();
 
@@ -55,10 +55,10 @@ describe("smart blur scanner", () => {
 
   test("does not mask script, style or extension host subtrees", async () => {
     document.body.innerHTML = `
-      <script>ada@example.com</script>
-      <style>ada@example.com</style>
-      <div id="cliqrelay-highlight-host"><span>ada@example.com</span></div>
-      <span id="ok">grace@example.com</span>`;
+      <script>john.doe@example.com</script>
+      <style>john.doe@example.com</style>
+      <div id="cliqrelay-highlight-host"><span>john.doe@example.com</span></div>
+      <span id="ok">john.doe@example.com</span>`;
     createScanner(["emailAddresses"]).start();
     await flushIdle();
 
@@ -68,9 +68,9 @@ describe("smart blur scanner", () => {
 
   test("scans live values of non-password inputs and textareas", async () => {
     document.body.innerHTML = `
-      <input id="email" type="text" value="ada@example.com" />
-      <input id="password" type="password" value="ada@example.com" />
-      <textarea id="notes">grace@example.com</textarea>`;
+      <input id="email" type="text" value="john.doe@example.com" />
+      <input id="password" type="password" value="john.doe@example.com" />
+      <textarea id="notes">john.doe@example.com</textarea>`;
     createScanner(["emailAddresses"]).start();
     await flushIdle();
 
@@ -87,7 +87,7 @@ describe("smart blur scanner", () => {
     const slot = document.getElementById("slot") as Element;
     expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
 
-    slot.textContent = "ada@example.com";
+    slot.textContent = "john.doe@example.com";
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
 
@@ -103,7 +103,7 @@ describe("smart blur scanner", () => {
     await flushIdle();
 
     const slot = document.getElementById("slot") as Element;
-    slot.textContent = "ada@example.com";
+    slot.textContent = "john.doe@example.com";
     await new Promise((resolve) => setTimeout(resolve, 20));
     instance.flushMutations();
 
@@ -111,7 +111,7 @@ describe("smart blur scanner", () => {
   });
 
   test("scanElement recomputes a single element as a unit", () => {
-    document.body.innerHTML = `<span id="slot">ada@example.com</span>`;
+    document.body.innerHTML = `<span id="slot">john.doe@example.com</span>`;
     const instance = createScanner(["emailAddresses"]);
     const slot = document.getElementById("slot") as Element;
 
@@ -130,7 +130,7 @@ describe("smart blur scanner", () => {
     registry.register(parent, { kind: "manual" }, { forceVisible: true });
     registry.dismiss(parent);
 
-    child.textContent = "grace@example.com";
+    child.textContent = "john.doe@example.com";
     await new Promise((resolve) => setTimeout(resolve, 250));
 
     expect(registry.getByElement(child)).toBeNull();

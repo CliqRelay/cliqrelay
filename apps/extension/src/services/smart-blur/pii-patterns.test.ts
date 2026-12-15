@@ -10,18 +10,18 @@ const textsFor = (text: string, ...keys: SmartBlurPresetKey[]) =>
 
 describe("findPiiMatches email addresses", () => {
   test("finds literal email addresses with a range", () => {
-    const text = "Contact ada.lovelace+dev@example.co.uk now";
+    const text = "Contact john.doe+dev@example.co.uk now";
     const matches = findPiiMatches(text, ["emailAddresses"]);
 
     expect(matches).toHaveLength(1);
-    expect(matches[0]?.text).toBe("ada.lovelace+dev@example.co.uk");
+    expect(matches[0]?.text).toBe("john.doe+dev@example.co.uk");
     expect(text.slice(matches[0]?.start, matches[0]?.end)).toBe(matches[0]?.text);
   });
 
   test("rejects obfuscated and incomplete addresses", () => {
-    expect(textsFor("ada [at] example dot com", "emailAddresses")).toEqual([]);
-    expect(textsFor("ada@example", "emailAddresses")).toEqual([]);
-    expect(textsFor("ada@example.c", "emailAddresses")).toEqual([]);
+    expect(textsFor("john.doe [at] example dot com", "emailAddresses")).toEqual([]);
+    expect(textsFor("john.doe@example", "emailAddresses")).toEqual([]);
+    expect(textsFor("john.doe@example.c", "emailAddresses")).toEqual([]);
     expect(textsFor("@example.com", "emailAddresses")).toEqual([]);
   });
 });
@@ -90,7 +90,7 @@ describe("findPiiMatches API keys", () => {
 
 describe("findPiiMatches preset filtering", () => {
   test("only returns enabled presets", () => {
-    const text = "ada@example.com +1 415 555 0132";
+    const text = "john.doe@example.com +1 415 555 0132";
     expect(findPiiMatches(text, ["emailAddresses"]).map((m) => m.presetKey)).toEqual([
       "emailAddresses",
     ]);

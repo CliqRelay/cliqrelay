@@ -76,7 +76,7 @@ describe("smart blur content controller", () => {
   let controller: SmartBlurContentController | undefined;
 
   const setup = (initialStatus: RecordingStatus = "recording") => {
-    document.body.innerHTML = `<span id="contact">ada@example.com</span>`;
+    document.body.innerHTML = `<span id="contact">john.doe@example.com</span>`;
     const fakeState = createFakeState(settingsWith());
     const fakeRecording = createFakeRecordingStore(initialStatus);
     controller = createSmartBlurContentController({
@@ -131,7 +131,7 @@ describe("smart blur content controller", () => {
     await flush();
     expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
 
-    document.body.insertAdjacentHTML("beforeend", `<span id="late">grace@example.com</span>`);
+    document.body.insertAdjacentHTML("beforeend", `<span id="late">john.doe@example.com</span>`);
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(document.getElementById("late")?.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
   });
@@ -176,7 +176,7 @@ describe("smart blur content controller", () => {
 
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<span id="hidden-late">grace@example.com</span>`,
+      `<span id="hidden-late">john.doe@example.com</span>`,
     );
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(
@@ -198,7 +198,7 @@ describe("smart blur content controller", () => {
   test("suppressOutlines flushes a bounded viewport scan before hiding outlines", async () => {
     setup("recording");
     await flush();
-    document.body.insertAdjacentHTML("beforeend", `<span id="late">grace@example.com</span>`);
+    document.body.insertAdjacentHTML("beforeend", `<span id="late">john.doe@example.com</span>`);
 
     await controller?.suppressOutlines();
 

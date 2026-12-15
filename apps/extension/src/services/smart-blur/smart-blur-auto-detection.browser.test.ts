@@ -15,8 +15,8 @@ describe("smart blur automatic detection in a real browser", () => {
   beforeEach(() => {
     attachShadowSpy = vi.spyOn(HTMLElement.prototype, "attachShadow");
     document.body.innerHTML = `
-      <p id="visible" style="height: 40px">ada@example.com</p>
-      <p id="offscreen" style="margin-top: 3000px; height: 40px">grace@example.com</p>`;
+      <p id="visible" style="height: 40px">john.doe@example.com</p>
+      <p id="offscreen" style="margin-top: 3000px; height: 40px">john.doe@example.com</p>`;
     mask = createSmartBlurMask(document);
     registry = createSmartBlurRedactionRegistry({ mask, root: document });
     scanner = createSmartBlurScanner({
