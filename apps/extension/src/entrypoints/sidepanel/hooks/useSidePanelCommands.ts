@@ -97,6 +97,20 @@ export const sidePanelCommands = {
       command: "discard_user_data",
     }),
   getSettings,
+  setPickMode: async (enabled: boolean): Promise<boolean | undefined> => {
+    const command: SidePanelCommand = {
+      type: sidePanelCommandType,
+      command: "set_pick_mode",
+      pickMode: enabled,
+    };
+    try {
+      const response = await browser.runtime.sendMessage(sidePanelCommandSchema.parse(command));
+      return typeof response === "boolean" ? response : undefined;
+    } catch (error) {
+      console.error("[sidepanel] Failed to send command:", error);
+      return undefined;
+    }
+  },
   updateSettings: async (payload: Partial<ExtensionSettings>) => {
     const command: SidePanelCommand = {
       type: sidePanelCommandType,

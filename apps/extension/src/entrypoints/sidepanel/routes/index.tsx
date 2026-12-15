@@ -22,6 +22,7 @@ import { useSessionSteps } from "../hooks/useSessionSteps";
 import { useSidePanelCommands } from "../hooks/useSidePanelCommands";
 import { useSidePanelSettings } from "../hooks/useSidePanelSettings";
 import { useSignedOutRedirect } from "../hooks/useSignedOutRedirect";
+import { useSmartBlurPickMode } from "../hooks/useSmartBlurPickMode";
 import { useSyncCounts } from "../hooks/useSyncCounts";
 import { deriveIsDraining, toUploadQueueInfo } from "@/models";
 
@@ -48,6 +49,7 @@ function Home() {
     loadError: settingsLoadError,
     retryLoad: retrySettingsLoad,
   } = useSidePanelSettings();
+  const smartBlurPickMode = useSmartBlurPickMode({ status: lifecycle.status, settings });
   const pinnedTab = usePinnedTab(lifecycle.lifecycle);
   const session = useLiveSession(lifecycle.sessionId);
   const { progress } = useSessionSteps(lifecycle.sessionId);
@@ -195,6 +197,15 @@ function Home() {
           onRetryFailed={handleRetryFailed}
           onDeleteGuide={handleDeleteGuide}
           smartBlur={smartBlurProps}
+          smartBlurPickMode={{
+            armed: smartBlurPickMode.pickMode,
+            canToggle: smartBlurPickMode.canToggle,
+            isPending: smartBlurPickMode.isPending,
+            hint: smartBlurPickMode.hint,
+            error: smartBlurPickMode.error,
+            statusMessage: smartBlurPickMode.statusMessage,
+            onToggle: (next) => smartBlurPickMode.togglePickMode(next),
+          }}
         />
         <DeleteStepDialog
           open={deleteDialogOpen}

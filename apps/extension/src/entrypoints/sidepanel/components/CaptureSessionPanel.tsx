@@ -1,9 +1,23 @@
 import type { ReactNode } from "react";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, Check, Loader2, Pause, Play, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Crosshair,
+  Loader2,
+  Pause,
+  Play,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { RecordingIndicator } from "./RecordingIndicator";
+import {
+  SmartBlurPickModeToggle,
+  type SmartBlurPickModeToggleProps,
+} from "./SmartBlurPickModeToggle";
 import {
   SmartBlurSettingsPopover,
   type SmartBlurSettingsPopoverProps,
@@ -34,7 +48,15 @@ type CaptureSessionPanelProps = {
   onRetryFailed: () => void;
   onDeleteGuide: () => void;
   smartBlur?: SmartBlurSettingsPopoverProps;
+  smartBlurPickMode?: SmartBlurPickModeToggleProps & {
+    error?: string | null;
+    statusMessage?: string | null;
+  };
 };
+
+export type CaptureSessionSmartBlurPickModeProps = NonNullable<
+  CaptureSessionPanelProps["smartBlurPickMode"]
+>;
 
 export function CaptureSessionPanel({
   status,
@@ -55,9 +77,19 @@ export function CaptureSessionPanel({
   onRetryFailed,
   onDeleteGuide,
   smartBlur,
+  smartBlurPickMode,
 }: CaptureSessionPanelProps) {
   const isPaused = status === "paused";
   const isStopped = status === "stopped";
+  const showPickModeToggle = !isStopped && !isDraining && Boolean(smartBlurPickMode);
+  const pickModeStatusMessage = smartBlurPickMode?.armed
+    ? (smartBlurPickMode.statusMessage ??
+      (isPaused
+        ? "Pick mode is armed and resumes when recording resumes."
+        : "Pick mode on — click elements to blur or unblur them."))
+    : null;
+  const pickModeHint =
+    !smartBlurPickMode?.armed && !pickModeStatusMessage ? (smartBlurPickMode?.hint ?? null) : null;
   const handlePauseResume = isPaused ? onResume : onPause;
 
   return (
@@ -120,6 +152,42 @@ export function CaptureSessionPanel({
               </Collapsible>
             )}
 
+            {showPickModeToggle && smartBlurPickMode?.error && (
+              <Collapsible key="pick-mode-error">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg bg-destructive/10 px-2.5 py-2 ring-1 ring-destructive/20 ring-inset"
+                >
+                  <AlertCircle className="mt-px size-3.5 shrink-0 text-destructive" />
+                  <p className="text-[11px] leading-relaxed text-destructive">
+                    {smartBlurPickMode.error}
+                  </p>
+                </div>
+              </Collapsible>
+            )}
+
+            {showPickModeToggle && pickModeStatusMessage && (
+              <Collapsible key="pick-mode-armed">
+                <StatusStrip>
+                  <Crosshair className="size-3.5 shrink-0 text-muted-foreground/70" />
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {pickModeStatusMessage}
+                  </span>
+                </StatusStrip>
+              </Collapsible>
+            )}
+
+            {showPickModeToggle && !pickModeStatusMessage && pickModeHint && (
+              <Collapsible key="pick-mode-hint">
+                <StatusStrip>
+                  <Crosshair className="size-3.5 shrink-0 text-muted-foreground/70" />
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {pickModeHint}
+                  </span>
+                </StatusStrip>
+              </Collapsible>
+            )}
+
             {pinnedTab?.isBlocked && (
               <Collapsible key="blocked">
                 <StatusStrip>
@@ -145,6 +213,21 @@ export function CaptureSessionPanel({
 
           <div className="flex flex-wrap items-center justify-center gap-2">
             {smartBlur && <SmartBlurSettingsPopover {...smartBlur} />}
+
+            {showPickModeToggle && smartBlurPickMode && (
+              <SmartBlurPickModeToggle
+                armed={smartBlurPickMode.armed}
+                isPending={smartBlurPickMode.isPending}
+                disabled={
+                  smartBlurPickMode.disabled ??
+                  (smartBlurPickMode.canToggle !== undefined
+                    ? !smartBlurPickMode.canToggle
+                    : undefined)
+                }
+                hint={smartBlurPickMode.hint}
+                onToggle={smartBlurPickMode.onToggle}
+              />
+            )}
 
             {!isStopped && (
               <>

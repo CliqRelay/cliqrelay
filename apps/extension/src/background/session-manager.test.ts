@@ -100,6 +100,7 @@ type SetupOptions = {
   userId?: string | null;
   failedRetried?: number;
   activeTab?: { tabId: number; title: string; url: string; windowId: number };
+  pickMode?: boolean;
   getActiveTab?: () => Promise<
     { tabId: number; title: string; url: string; windowId: number } | undefined
   >;
@@ -118,8 +119,17 @@ const setup = ({
   userId = "user-1",
   failedRetried = 2,
   activeTab = defaultActiveTab,
+  pickMode = false,
   getActiveTab = async () => activeTab,
 }: SetupOptions = {}) => {
+  let pickModeValue = pickMode;
+  const smartBlurPickModeStore: NonNullable<SessionManagerDeps["smartBlurPickModeStore"]> = {
+    get: vi.fn().mockImplementation(async () => pickModeValue),
+    set: vi.fn().mockImplementation(async (enabled: boolean) => {
+      pickModeValue = enabled;
+    }),
+    watch: vi.fn(() => () => {}),
+  };
   const { store: lifecycleStore, read: readLifecycle } = createLifecycleStore(lifecycle);
 
   const recording: SessionManagerDeps["recording"] = {
@@ -230,6 +240,7 @@ const setup = ({
     getActiveTab,
     pendingFrame,
     stream,
+    smartBlurPickModeStore,
   });
   manager.setFlushPendingNavigation(flushPendingNavigation);
   manager.setClearDedupe(clearDedupe);
@@ -253,6 +264,8 @@ const setup = ({
     flushPendingNavigation,
     clearDedupe,
     readLifecycle,
+    smartBlurPickModeStore,
+    readPickMode: () => pickModeValue,
   };
 };
 
@@ -1150,6 +1163,115 @@ describe("session manager commands", () => {
       await manager.handleGuideGone("session-1");
 
       expect(recording.stop).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("smart blur pick mode", () => {
+    test("arms while recording and returns the stored value", async () => {
+      const { manager, readPickMode } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
+      });
+
+      await expect(
+        manager.handleSidePanelCommand(command({ command: "set_pick_mode", pickMode: true })),
+      ).resolves.toBe(true);
+      expect(readPickMode()).toBe(true);
+    });
+
+    test("arms while paused", async () => {
+      const { manager, readPickMode } = setup({
+        lifecycle: { status: "paused", sessionId: "session-1", isSignedOut: false },
+      });
+
+      await expect(
+        manager.handleSidePanelCommand(command({ command: "set_pick_mode", pickMode: true })),
+      ).resolves.toBe(true);
+      expect(readPickMode()).toBe(true);
+    });
+
+    test("rejects arming while stopped and forces false", async () => {
+      const { manager, readPickMode } = setup({
+        lifecycle: { status: "stopped", sessionId: "session-1", isSignedOut: false },
+        pickMode: true,
+      });
+
+      await expect(
+        manager.handleSidePanelCommand(command({ command: "set_pick_mode", pickMode: true })),
+      ).resolves.toBe(false);
+      expect(readPickMode()).toBe(false);
+    });
+
+    test("disarms when pickMode is false", async () => {
+      const { manager, readPickMode } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
+        pickMode: true,
+      });
+
+      await expect(
+        manager.handleSidePanelCommand(command({ command: "set_pick_mode", pickMode: false })),
+      ).resolves.toBe(false);
+      expect(readPickMode()).toBe(false);
+    });
+
+    test("clears stale armed state when recording starts", async () => {
+      const { manager, readPickMode } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+        pickMode: true,
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "start_recording" }));
+
+      expect(readPickMode()).toBe(false);
+    });
+
+    test("clears armed state when recording stops", async () => {
+      const { manager, readPickMode } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
+        pickMode: true,
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "stop_recording" }));
+
+      expect(readPickMode()).toBe(false);
+    });
+
+    test("keeps armed state when recording pauses", async () => {
+      const { manager, readPickMode } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", tabId: 7, isSignedOut: false },
+        pickMode: true,
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "pause_recording" }));
+
+      expect(readPickMode()).toBe(true);
+    });
+
+    test("clears armed state when Smart Blur becomes inactive on update", async () => {
+      const { manager, getSettings, readPickMode } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
+        pickMode: true,
+      });
+      getSettings.mockResolvedValue(settings);
+
+      await manager.handleSidePanelCommand(
+        command({ command: "update_settings", payload: { smartBlur: settings.smartBlur } }),
+      );
+
+      expect(readPickMode()).toBe(false);
+    });
+
+    test("keeps armed state when Smart Blur remains active on update", async () => {
+      const { manager, getSettings, readPickMode } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
+        pickMode: true,
+      });
+      getSettings.mockResolvedValue(updatedSettings);
+
+      await manager.handleSidePanelCommand(
+        command({ command: "update_settings", payload: { smartBlur: updatedSettings.smartBlur } }),
+      );
+
+      expect(readPickMode()).toBe(true);
     });
   });
 });

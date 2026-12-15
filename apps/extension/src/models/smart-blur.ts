@@ -35,3 +35,20 @@ export const defaultSmartBlurSettings: SmartBlurSettings = {
 
 export const isSmartBlurActive = (settings: SmartBlurSettings): boolean =>
   settings.enabled && smartBlurPresetKeys.some((key) => settings.presets[key]);
+
+export const smartBlurPickModeSchema = z.boolean();
+export type SmartBlurPickMode = z.infer<typeof smartBlurPickModeSchema>;
+
+export type SmartBlurPickModeStore = {
+  get: () => Promise<boolean>;
+  set: (enabled: boolean) => Promise<void>;
+  watch: (listener: (enabled: boolean) => void) => () => void;
+};
+
+export type SmartBlurPicker = {
+  enable: () => void;
+  disable: () => void;
+  isEnabled: () => boolean;
+  clear: () => void;
+  dispose: () => void;
+};

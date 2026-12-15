@@ -10,6 +10,8 @@ export { RecentGuidesList } from "./RecentGuidesList";
 export { RecordingControls } from "./RecordingControls";
 export { RecordingIndicator } from "./RecordingIndicator";
 export { SettingsView } from "./SettingsView";
+export { SmartBlurPickModeToggle } from "./SmartBlurPickModeToggle";
+export type { SmartBlurPickModeToggleProps } from "./SmartBlurPickModeToggle";
 export { SmartBlurSettingsForm } from "./SmartBlurSettingsForm";
 export type { SmartBlurSettingsFormProps } from "./SmartBlurSettingsForm";
 export { SmartBlurSettingsPopover } from "./SmartBlurSettingsPopover";

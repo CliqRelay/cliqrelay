@@ -7,7 +7,11 @@ import type { RecordingStatus } from "@/models";
 import { createCaptureService } from "@/services/capture";
 import { createHighlightOverlay } from "@/services/highlight";
 import { recordingStatusStore } from "@/services/recording";
-import { createContentSmartBlurState } from "@/services/smart-blur";
+import {
+  createContentSmartBlurState,
+  createSmartBlurPicker,
+  smartBlurPickModeStore,
+} from "@/services/smart-blur";
 import { isAllowedOrigin } from "@/utils/http";
 import { isMessageOfType } from "@/utils/message";
 
@@ -32,6 +36,40 @@ export default defineContentScript({
 
     const smartBlurState = createContentSmartBlurState();
 
+    const smartBlurPicker = createSmartBlurPicker();
+    let armed = false;
+    let hasObservedArmed = false;
+    let isVisible = document.visibilityState === "visible";
+
+    const syncPicker = () => {
+      if (armed && isRecording && isVisible) {
+        smartBlurPicker.enable();
+      } else {
+        smartBlurPicker.disable();
+      }
+    };
+
+    const applyArmed = (next: boolean) => {
+      hasObservedArmed = true;
+      armed = next;
+      syncPicker();
+    };
+    const unwatchPickMode = smartBlurPickModeStore.watch(applyArmed);
+    void smartBlurPickModeStore
+      .get()
+      .then((next) => {
+        if (!hasObservedArmed) {
+          applyArmed(next);
+        }
+      })
+      .catch(() => {});
+
+    const handleVisibilityChange = () => {
+      isVisible = document.visibilityState === "visible";
+      syncPicker();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     const highlightOverlay = createHighlightOverlay();
     let hasObservedStatus = false;
     const applyRecordingStatus = (status: RecordingStatus) => {
@@ -42,6 +80,10 @@ export default defineContentScript({
       } else {
         highlightOverlay.disable();
       }
+      if (status === "stopped" || status === "idle") {
+        smartBlurPicker.clear();
+      }
+      syncPicker();
     };
     const unwatchRecordingStatus = recordingStatusStore.watch(applyRecordingStatus);
     void recordingStatusStore.get().then((status) => {
@@ -52,6 +94,9 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       smartBlurState.dispose();
+      unwatchPickMode();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      smartBlurPicker.dispose();
       unwatchRecordingStatus();
       highlightOverlay.disable();
       stopCapture();

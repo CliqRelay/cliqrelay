@@ -25,6 +25,20 @@ const createContentSmartBlurStateMock = vi.fn(() => ({
   isActive: vi.fn(() => false),
   dispose: smartBlurDisposeMock,
 }));
+const pickUnwatchMock = vi.fn();
+const pickerMock = {
+  enable: vi.fn(),
+  disable: vi.fn(),
+  isEnabled: vi.fn(() => false),
+  clear: vi.fn(),
+  dispose: vi.fn(),
+};
+const createSmartBlurPickerMock = vi.fn(() => pickerMock);
+const pickModeStoreMock = {
+  get: vi.fn<() => Promise<boolean>>(),
+  set: vi.fn(),
+  watch: vi.fn(() => pickUnwatchMock),
+};
 
 vi.mock("wxt/browser", () => ({
   browser: {
@@ -56,6 +70,8 @@ vi.mock("@/services/recording", () => ({
 
 vi.mock("@/services/smart-blur", () => ({
   createContentSmartBlurState: createContentSmartBlurStateMock,
+  createSmartBlurPicker: createSmartBlurPickerMock,
+  smartBlurPickModeStore: pickModeStoreMock,
 }));
 
 const ctx = { onInvalidated: vi.fn() };
@@ -74,6 +90,12 @@ describe("content script", () => {
     vi.clearAllMocks();
     startMock.mockReturnValue(stopCaptureMock);
     statusStoreMock.get.mockResolvedValue("idle");
+    pickModeStoreMock.get.mockResolvedValue(false);
+    pickModeStoreMock.watch.mockReturnValue(pickUnwatchMock);
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
     vi.stubGlobal(
       "defineContentScript",
       vi.fn((config: { main: (context: typeof ctx) => void }) => {
@@ -128,6 +150,87 @@ describe("content script", () => {
     expect(createContentSmartBlurStateMock).toHaveBeenCalledTimes(1);
   }, 60_000);
 
+  test("enables the picker when armed, recording and visible", async () => {
+    statusStoreMock.get.mockResolvedValue("recording");
+    pickModeStoreMock.get.mockResolvedValue(true);
+
+    await loadContentScript();
+
+    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
+  }, 60_000);
+
+  test("disables the picker when the document becomes hidden", async () => {
+    statusStoreMock.get.mockResolvedValue("recording");
+    pickModeStoreMock.get.mockResolvedValue(true);
+
+    await loadContentScript();
+    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
+    pickerMock.disable.mockClear();
+
+    Object.defineProperty(document, "visibilityState", {
+      value: "hidden",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(pickerMock.disable).toHaveBeenCalled();
+  }, 60_000);
+
+  test("disables the picker on pause without clearing blurs", async () => {
+    statusStoreMock.get.mockResolvedValue("recording");
+    pickModeStoreMock.get.mockResolvedValue(true);
+
+    await loadContentScript();
+    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
+    pickerMock.disable.mockClear();
+    pickerMock.clear.mockClear();
+
+    const [[onStatusChange]] = statusStoreMock.watch.mock.calls as unknown as [
+      [(status: RecordingStatus) => void],
+    ];
+    onStatusChange("paused");
+
+    expect(pickerMock.disable).toHaveBeenCalled();
+    expect(pickerMock.clear).not.toHaveBeenCalled();
+  }, 60_000);
+
+  test("clears then disables the picker when recording stops", async () => {
+    statusStoreMock.get.mockResolvedValue("recording");
+    pickModeStoreMock.get.mockResolvedValue(true);
+
+    await loadContentScript();
+    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
+    pickerMock.clear.mockClear();
+    pickerMock.disable.mockClear();
+
+    const [[onStatusChange]] = statusStoreMock.watch.mock.calls as unknown as [
+      [(status: RecordingStatus) => void],
+    ];
+    onStatusChange("stopped");
+
+    expect(pickerMock.clear).toHaveBeenCalledTimes(1);
+    expect(pickerMock.disable).toHaveBeenCalled();
+    expect(pickerMock.clear.mock.invocationCallOrder[0]).toBeLessThan(
+      pickerMock.disable.mock.invocationCallOrder[0] ?? 0,
+    );
+  }, 60_000);
+
+  test("disables the picker when pick mode is disarmed", async () => {
+    statusStoreMock.get.mockResolvedValue("recording");
+    pickModeStoreMock.get.mockResolvedValue(true);
+
+    await loadContentScript();
+    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
+    pickerMock.disable.mockClear();
+
+    const [[onArmedChange]] = pickModeStoreMock.watch.mock.calls as unknown as [
+      [(enabled: boolean) => void],
+    ];
+    onArmedChange(false);
+
+    expect(pickerMock.disable).toHaveBeenCalled();
+  }, 60_000);
+
   test("cleans up when the content script is invalidated", async () => {
     await loadContentScript();
     const [[onInvalidated]] = ctx.onInvalidated.mock.calls as unknown as [[() => void]];
@@ -136,6 +239,8 @@ describe("content script", () => {
 
     expect(smartBlurDisposeMock).toHaveBeenCalledTimes(1);
     expect(unwatchMock).toHaveBeenCalled();
+    expect(pickUnwatchMock).toHaveBeenCalled();
+    expect(pickerMock.dispose).toHaveBeenCalledTimes(1);
     expect(overlayMock.disable).toHaveBeenCalled();
     expect(stopCaptureMock).toHaveBeenCalled();
   }, 60_000);

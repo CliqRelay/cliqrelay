@@ -40,6 +40,7 @@ import { captureVisibleTab, createScreenshotFrameSource, getTab } from "@/servic
 import { createOffscreenStream } from "@/services/screenshot/offscreen-stream.service";
 import { createStreamFrameSource } from "@/services/screenshot/stream-frame-source";
 import { getSettings, updateSettings } from "@/services/settings";
+import { smartBlurPickModeStore } from "@/services/smart-blur";
 import { isDeveloperBuild } from "@/utils/diagnostics";
 import { isMessageOfType, isSidePanelCommand } from "@/utils/message";
 
@@ -136,6 +137,7 @@ export default defineBackground(() => {
     getActiveTab,
     pendingFrame,
     stream: offscreenStream,
+    smartBlurPickModeStore,
   });
 
   const diagnostics = createOutboxDiagnostics({ repository: outboxRepository, drainer });

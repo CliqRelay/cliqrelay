@@ -19,6 +19,7 @@ export const sidePanelCommandTypes = [
   "discard_session",
   "discard_user_data",
   "dismiss_step",
+  "set_pick_mode",
   "delete_step",
   "delete_guide",
 ] as const;
@@ -30,6 +31,7 @@ export const sidePanelCommandSchema = z.object({
   type: z.literal(sidePanelCommandType),
   command: sidePanelCommandTypeSchema,
   payload: extensionSettingsSchema.partial().optional(),
+  pickMode: z.boolean().optional(),
   stepId: z.string().optional(),
   sessionId: z.string().optional(),
   guideId: z.string().optional(),
