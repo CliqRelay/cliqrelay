@@ -148,10 +148,6 @@ export const otherAccountSession: LocalSession = {
 };
 
 export const settings: ExtensionSettings = {
-  capturePreferences: {
-    captureClicks: true,
-    captureInput: true,
-  },
   smartBlur: {
     enabled: false,
     presets: {

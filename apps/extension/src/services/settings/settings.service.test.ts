@@ -31,9 +31,9 @@ describe("settings service", () => {
     const storage = {
       get: vi.fn().mockResolvedValue({
         [key]: {
-          capturePreferences: {
-            captureClicks: true,
-            captureInput: false,
+          smartBlur: {
+            enabled: true,
+            presets: { emailAddresses: false, phoneNumbers: true, apiKeys: true },
           },
         },
       }),
@@ -43,8 +43,8 @@ describe("settings service", () => {
     const getSettings = getSettingsFactory(storage);
     const settings = await getSettings();
 
-    expect(settings.capturePreferences.captureClicks).toBe(true);
-    expect(settings.capturePreferences.captureInput).toBe(false);
+    expect(settings.smartBlur.enabled).toBe(true);
+    expect(settings.smartBlur.presets.emailAddresses).toBe(false);
   });
 
   test("merges partial stored smartBlur with defaults", async () => {
@@ -66,14 +66,12 @@ describe("settings service", () => {
       enabled: true,
       presets: { emailAddresses: false, phoneNumbers: true, apiKeys: true },
     });
-    expect(settings.capturePreferences).toEqual(defaultExtensionSettings.capturePreferences);
   });
 
   test("falls back to complete defaults for malformed stored settings", async () => {
     const storage = {
       get: vi.fn().mockResolvedValue({
         [key]: {
-          capturePreferences: { captureClicks: "yes", captureInput: true },
           smartBlur: { enabled: "yes", presets: { emailAddresses: true } },
         },
       }),
@@ -89,9 +87,9 @@ describe("settings service", () => {
     const storage = {
       get: vi.fn().mockResolvedValue({
         [key]: {
-          capturePreferences: {
-            captureClicks: false,
-            captureInput: false,
+          smartBlur: {
+            enabled: false,
+            presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
           },
         },
       }),
@@ -101,14 +99,14 @@ describe("settings service", () => {
     const getSettings = getSettingsFactory(storage);
     const updateSettings = updateSettingsFactory(storage, getSettings);
     const updated = await updateSettings({
-      capturePreferences: {
-        captureClicks: true,
-        captureInput: false,
+      smartBlur: {
+        enabled: true,
+        presets: { emailAddresses: true, phoneNumbers: true, apiKeys: false },
       },
     });
 
-    expect(updated.capturePreferences.captureClicks).toBe(true);
-    expect(updated.capturePreferences.captureInput).toBe(false);
+    expect(updated.smartBlur.enabled).toBe(true);
+    expect(updated.smartBlur.presets.apiKeys).toBe(false);
     expect(storage.set).toHaveBeenCalledWith({
       [key]: updated,
     });

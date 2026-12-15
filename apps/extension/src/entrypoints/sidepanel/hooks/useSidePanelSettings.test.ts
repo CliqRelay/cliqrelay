@@ -114,7 +114,10 @@ describe("useSidePanelSettings", () => {
     await waitFor(() => expect(result.current.settings).toBeDefined());
 
     const payload = {
-      capturePreferences: { captureClicks: false, captureInput: true },
+      smartBlur: {
+        enabled: true,
+        presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
+      },
     };
     await result.current.updateSettings(payload);
 

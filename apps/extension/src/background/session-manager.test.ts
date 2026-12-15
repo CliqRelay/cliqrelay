@@ -19,11 +19,9 @@ const smartBlur = {
   presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
 };
 const settings = {
-  capturePreferences: { captureClicks: true, captureInput: true },
   smartBlur,
 };
 const updatedSettings = {
-  capturePreferences: { captureClicks: false, captureInput: true },
   smartBlur: {
     enabled: true,
     presets: { emailAddresses: true, phoneNumbers: false, apiKeys: true },
@@ -573,7 +571,6 @@ describe("session manager commands", () => {
           command({
             command: "update_settings",
             payload: {
-              capturePreferences: { captureClicks: false, captureInput: true },
               smartBlur: updatedSettings.smartBlur,
             },
           }),
@@ -581,7 +578,6 @@ describe("session manager commands", () => {
       ).resolves.toEqual(updatedSettings);
 
       expect(updateSettings).toHaveBeenCalledWith({
-        capturePreferences: { captureClicks: false, captureInput: true },
         smartBlur: updatedSettings.smartBlur,
       });
       expect(getSettings).toHaveBeenCalledTimes(2);

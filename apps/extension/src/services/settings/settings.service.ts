@@ -10,7 +10,6 @@ import { STORAGE_KEY_SETTINGS } from "@/utils/constants";
 const settingsStorageKey = STORAGE_KEY_SETTINGS;
 
 const freshDefaults = (): ExtensionSettings => ({
-  capturePreferences: { ...defaultExtensionSettings.capturePreferences },
   smartBlur: {
     enabled: defaultExtensionSettings.smartBlur.enabled,
     presets: { ...defaultExtensionSettings.smartBlur.presets },
@@ -19,10 +18,6 @@ const freshDefaults = (): ExtensionSettings => ({
 
 const mergeSettings = (stored?: Partial<ExtensionSettings>): ExtensionSettings => {
   const merged: ExtensionSettings = {
-    capturePreferences: {
-      ...defaultExtensionSettings.capturePreferences,
-      ...stored?.capturePreferences,
-    },
     smartBlur: {
       enabled: stored?.smartBlur?.enabled ?? defaultExtensionSettings.smartBlur.enabled,
       presets: {
@@ -70,10 +65,6 @@ export const updateSettingsFactory = (storage: BrowserStorage, getSettings: GetS
   return async (updates: Partial<ExtensionSettings>): Promise<ExtensionSettings> => {
     const current = await getSettings();
     const merged: ExtensionSettings = {
-      capturePreferences: {
-        ...current.capturePreferences,
-        ...updates.capturePreferences,
-      },
       smartBlur: {
         enabled: updates.smartBlur?.enabled ?? current.smartBlur.enabled,
         presets: {
