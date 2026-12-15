@@ -13,8 +13,9 @@ import type {
   RecordingLifecycleStore,
   RecordingStateMachine,
   SidePanelCommand,
+  SmartBlurPickModeStore,
 } from "@/models";
-import { isCapturableUrl } from "@/models";
+import { isCapturableUrl, isSmartBlurActive } from "@/models";
 import type { ActiveTab } from "@/services/background/tab-activity.service";
 import type { OutboxAuth } from "@/services/outbox/outbox-auth.service";
 import type { OutboxBadge } from "@/services/outbox/outbox-badge.service";
@@ -55,6 +56,7 @@ type SessionManagerDeps = {
   getActiveTab: () => Promise<ActiveTab | undefined>;
   pendingFrame: Pick<PendingFrameService, "clearAll">;
   stream: Pick<OffscreenStream, "start" | "stop">;
+  smartBlurPickModeStore?: SmartBlurPickModeStore;
 };
 
 const toPinnedTab = (tab: ActiveTab): PinnedTab => ({
@@ -78,7 +80,17 @@ export const createSessionManager = ({
   getActiveTab,
   pendingFrame,
   stream,
+  smartBlurPickModeStore,
 }: SessionManagerDeps) => {
+  const clearPickMode = async (): Promise<void> => {
+    await smartBlurPickModeStore?.set(false);
+  };
+
+  const stopRecording = async (): Promise<void> => {
+    recording.stop();
+    await clearPickMode();
+  };
+
   const teardownCapture = async (): Promise<void> => {
     await Promise.all([pendingFrame.clearAll(), stream.stop()]);
   };
@@ -141,7 +153,7 @@ export const createSessionManager = ({
       return;
     }
 
-    recording.stop();
+    await stopRecording();
     await teardownCapture();
     await lifecycleStore.patch({
       status: "stopped",
@@ -213,7 +225,7 @@ export const createSessionManager = ({
     }
 
     await teardownCapture();
-    recording.stop();
+    await stopRecording();
     try {
       await recordingSession.stop();
     } finally {
@@ -234,7 +246,7 @@ export const createSessionManager = ({
     await teardownCapture();
 
     if (lifecycle.status === "recording" || lifecycle.status === "paused") {
-      recording.stop();
+      await stopRecording();
       await recordingSession.expire();
       await finalizeActiveTyping();
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
@@ -308,7 +320,7 @@ export const createSessionManager = ({
       return;
     }
 
-    recording.stop();
+    await stopRecording();
     await teardownCapture();
     await lifecycleStore.patch({
       status: "stopped",
@@ -349,7 +361,7 @@ export const createSessionManager = ({
       return;
     }
 
-    recording.stop();
+    await stopRecording();
     await recordingSession.stop();
     await clearSession(session.id);
   };
@@ -389,7 +401,7 @@ export const createSessionManager = ({
 
   const handleSidePanelCommand = async (
     message: SidePanelCommand,
-  ): Promise<ExtensionSettings | undefined> => {
+  ): Promise<ExtensionSettings | boolean | undefined> => {
     switch (message.command) {
       case "start_recording": {
         clearPendingActivations?.();
@@ -423,6 +435,7 @@ export const createSessionManager = ({
         }
 
         recording.start();
+        await clearPickMode();
         await lifecycleStore.patch({
           tabId: activeTab.tabId,
           pinnedTab: toPinnedTab(activeTab),
@@ -457,7 +470,7 @@ export const createSessionManager = ({
         return undefined;
       }
       case "stop_recording": {
-        recording.stop();
+        await stopRecording();
         await flushNavigation();
         await teardownCapture();
         await recordingSession.stop();
@@ -482,7 +495,24 @@ export const createSessionManager = ({
         if (message.payload) {
           await updateSettings(message.payload);
         }
-        return getSettings();
+        const saved = await getSettings();
+        if (!isSmartBlurActive(saved.smartBlur)) {
+          await clearPickMode();
+        }
+        return saved;
+      }
+      case "set_pick_mode": {
+        if (!smartBlurPickModeStore) {
+          return false;
+        }
+        const requested = message.pickMode ?? false;
+        let enabled = false;
+        if (requested) {
+          const { status } = await lifecycleStore.get();
+          enabled = status === "recording" || status === "paused";
+        }
+        await smartBlurPickModeStore.set(enabled);
+        return smartBlurPickModeStore.get();
       }
       case "dismiss_step": {
         await handleDeleteStep(message.stepId);

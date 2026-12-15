@@ -51,6 +51,15 @@ const meta = {
       settings: defaultSmartBlurSettings,
       onUpdate: fn(async () => {}),
     },
+    smartBlurPickMode: {
+      armed: false,
+      canToggle: true,
+      isPending: false,
+      hint: null,
+      error: null,
+      statusMessage: null,
+      onToggle: fn(async () => {}),
+    },
   },
 } satisfies Meta<typeof CaptureSessionPanel>;
 
@@ -164,6 +173,116 @@ export const SmartBlurPopoverReachable: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Smart Blur settings" }));
     await expect(body.getByRole("switch", { name: "Smart Blur" })).toBeInTheDocument();
     await expect(body.getByRole("switch", { name: "Email addresses" })).toBeInTheDocument();
+  },
+};
+
+export const PickModeActive: Story = {
+  args: {
+    smartBlurPickMode: {
+      armed: true,
+      canToggle: true,
+      isPending: false,
+      hint: null,
+      error: null,
+      statusMessage: "Pick mode on — click elements to blur or unblur them.",
+      onToggle: fn(async () => {}),
+    },
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggle = canvas.getByRole("button", { name: "Smart Blur pick mode" });
+
+    await expect(
+      canvas.getByText("Pick mode on — click elements to blur or unblur them."),
+    ).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(toggle);
+    await expect(args.smartBlurPickMode?.onToggle).toHaveBeenCalledWith(false);
+  },
+};
+
+export const PickModeArmedWhilePaused: Story = {
+  args: {
+    status: "paused",
+    smartBlurPickMode: {
+      armed: true,
+      canToggle: true,
+      isPending: false,
+      hint: "Picking resumes when recording resumes.",
+      error: null,
+      statusMessage: "Pick mode is armed and resumes when recording resumes.",
+      onToggle: fn(async () => {}),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("Pick mode is armed and resumes when recording resumes."),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByText("Pick mode on — click elements to blur or unblur them."),
+    ).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Smart Blur pick mode" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+};
+
+export const PickModeDisabledWithHint: Story = {
+  args: {
+    smartBlurPickMode: {
+      armed: false,
+      canToggle: false,
+      isPending: false,
+      hint: "Enable Smart Blur in settings first.",
+      error: null,
+      statusMessage: null,
+      onToggle: fn(async () => {}),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Smart Blur pick mode" })).toBeDisabled();
+    await expect(canvas.getByText("Enable Smart Blur in settings first.")).toBeVisible();
+  },
+};
+
+export const PickModePending: Story = {
+  args: {
+    smartBlurPickMode: {
+      armed: false,
+      canToggle: true,
+      isPending: true,
+      hint: null,
+      error: null,
+      statusMessage: null,
+      onToggle: fn(async () => {}),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Smart Blur pick mode" })).toBeDisabled();
+  },
+};
+
+export const PickModeErrorStrip: Story = {
+  args: {
+    smartBlurPickMode: {
+      armed: false,
+      canToggle: true,
+      isPending: false,
+      hint: null,
+      error: "Failed to update pick mode.",
+      statusMessage: null,
+      onToggle: fn(async () => {}),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Failed to update pick mode.")).toBeVisible();
+    await expect(canvas.getByRole("alert")).toBeVisible();
   },
 };
 

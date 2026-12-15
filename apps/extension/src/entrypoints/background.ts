@@ -40,6 +40,7 @@ import { captureVisibleTab, createScreenshotFrameSource, getTab } from "@/servic
 import { createOffscreenStream } from "@/services/screenshot/offscreen-stream.service";
 import { createStreamFrameSource } from "@/services/screenshot/stream-frame-source";
 import { getSettings, updateSettings } from "@/services/settings";
+import { smartBlurPickModeStore } from "@/services/smart-blur";
 import { isDeveloperBuild } from "@/utils/diagnostics";
 import { isMessageOfType, isSidePanelCommand } from "@/utils/message";
 
@@ -136,6 +137,29 @@ export default defineBackground(() => {
     getActiveTab,
     pendingFrame,
     stream: offscreenStream,
+    smartBlurPickModeStore,
+  });
+
+  smartBlurPickModeStore.watch((pickMode) => {
+    void (async () => {
+      try {
+        const tabs = await browser.tabs.query({});
+        await Promise.allSettled(
+          tabs.flatMap((tab) =>
+            tab.id === undefined
+              ? []
+              : [
+                  browser.tabs.sendMessage(tab.id, {
+                    type: RUNTIME_MESSAGE_TYPES.SMART_BLUR_PICK_MODE_CHANGED,
+                    pickMode,
+                  }),
+                ],
+          ),
+        );
+      } catch (error) {
+        console.warn("[background] Failed to broadcast Smart Blur pick mode:", error);
+      }
+    })();
   });
 
   const diagnostics = createOutboxDiagnostics({ repository: outboxRepository, drainer });
@@ -204,6 +228,10 @@ export default defineBackground(() => {
       } catch {
         return undefined;
       }
+    }
+
+    if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.GET_SMART_BLUR_PICK_MODE)) {
+      return smartBlurPickModeStore.get();
     }
 
     if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.GET_ACTIVE_TEAM_ID)) {

@@ -133,6 +133,25 @@ describe("sidePanelCommands", () => {
     });
   });
 
+  test("sends set_pick_mode and returns the armed boolean", async () => {
+    mocks.sendMessage.mockResolvedValue(true);
+
+    await expect(sidePanelCommands.setPickMode(true)).resolves.toBe(true);
+    expect(mocks.sendMessage).toHaveBeenCalledWith({
+      type: sidePanelCommandType,
+      command: "set_pick_mode",
+      pickMode: true,
+    });
+
+    mocks.sendMessage.mockResolvedValue(false);
+    await expect(sidePanelCommands.setPickMode(false)).resolves.toBe(false);
+    expect(mocks.sendMessage).toHaveBeenLastCalledWith({
+      type: sidePanelCommandType,
+      command: "set_pick_mode",
+      pickMode: false,
+    });
+  });
+
   test("swallows a missing background receiver", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.sendMessage.mockRejectedValue(new Error("Could not establish connection"));
