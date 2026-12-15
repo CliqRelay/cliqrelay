@@ -3,13 +3,101 @@ import { describe, expect, test } from "vitest";
 import { findPiiMatches } from "./pii-patterns";
 import type { SmartBlurPresetKey } from "@/models";
 
-const presetsFor = (...keys: SmartBlurPresetKey[]) => keys;
-
 const textsFor = (text: string, ...keys: SmartBlurPresetKey[]) =>
-  findPiiMatches(text, presetsFor(...keys)).map((match) => match.text);
+  findPiiMatches(text, keys).map((match) => match.text);
+
+type PatternCase = {
+  name: string;
+  text: string;
+  expected: string[];
+};
+
+const awsKey = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+const githubClassicKey = ["ghp_", "1234567890abcdefghijklmnopqrstuvwxyz"].join("");
+const githubFineGrainedKey = ["github_pat_", "11ABCDEFG0aBcDeFgHiJkLmNoPqRsTuVwXyZ"].join("");
+const slackKey = ["xoxb", "123456789012-AbCdEfGhIjKlMnOp"].join("-");
+const stripeKey = ["sk", "live", "51H7exampleKEYvalue0123456789"].join("_");
+const googleKey = ["AIza", "SyD1234567890abcdefghijklmnopqrstuv"].join("");
+const openAiKey = ["sk", "proj", "1234567890abcdefghijklmnopqrstuv"].join("-");
+const jwt = [
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+  "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+  "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+].join(".");
+
+const emailCases: PatternCase[] = [
+  {
+    name: "finds a literal email address",
+    text: "Contact john.doe+dev@example.co.uk now",
+    expected: ["john.doe+dev@example.co.uk"],
+  },
+  { name: "rejects an obfuscated address", text: "john.doe [at] example dot com", expected: [] },
+  { name: "rejects an address without a TLD", text: "john.doe@example", expected: [] },
+  { name: "rejects a one-character TLD", text: "john.doe@example.c", expected: [] },
+  { name: "rejects a missing local part", text: "@example.com", expected: [] },
+];
+
+const phoneCases: PatternCase[] = [
+  {
+    name: "finds an international number with a country code",
+    text: "Call +1 415 555 0132 today",
+    expected: ["+1 415 555 0132"],
+  },
+  {
+    name: "finds a UK international number",
+    text: "Call +44 20 7946 0958 today",
+    expected: ["+44 20 7946 0958"],
+  },
+  {
+    name: "finds a parenthesised area code",
+    text: "Call (415) 555-0132 today",
+    expected: ["(415) 555-0132"],
+  },
+  {
+    name: "finds a hyphen-separated number",
+    text: "Call 415-555-0132 today",
+    expected: ["415-555-0132"],
+  },
+  {
+    name: "finds a dot-separated number",
+    text: "Call 415.555.0132 today",
+    expected: ["415.555.0132"],
+  },
+  {
+    name: "finds a seven-digit separated number",
+    text: "Call 555-0132 today",
+    expected: ["555-0132"],
+  },
+  { name: "rejects a plain digit run", text: "Order 1234567 shipped", expected: [] },
+  { name: "rejects a date", text: "On 2026-12-15 we shipped", expected: [] },
+  { name: "rejects a version number", text: "Version 1.2.3 released", expected: [] },
+  { name: "rejects an IP address", text: "Host 192.168.1.1 down", expected: [] },
+  { name: "rejects too few digits", text: "Code 12-34 entered", expected: [] },
+  { name: "rejects a bare year", text: "Year 2026 ended", expected: [] },
+];
+
+const apiKeyCases: PatternCase[] = [
+  { name: "finds an AWS access key id", text: awsKey, expected: [awsKey] },
+  { name: "finds a GitHub classic token", text: githubClassicKey, expected: [githubClassicKey] },
+  {
+    name: "finds a GitHub fine-grained token",
+    text: githubFineGrainedKey,
+    expected: [githubFineGrainedKey],
+  },
+  { name: "finds a Slack token", text: slackKey, expected: [slackKey] },
+  { name: "finds a Stripe secret key", text: stripeKey, expected: [stripeKey] },
+  { name: "finds a Google API key", text: googleKey, expected: [googleKey] },
+  { name: "finds an OpenAI API key", text: openAiKey, expected: [openAiKey] },
+  { name: "finds a JWT", text: `Bearer ${jwt}`, expected: [jwt] },
+  { name: "rejects a short AWS-like token", text: "AKIA123", expected: [] },
+  { name: "rejects a short GitHub-like token", text: "ghp_short", expected: [] },
+  { name: "rejects a short OpenAI-like token", text: "sk-live-short", expected: [] },
+  { name: "rejects a short JWT-like token", text: "eyJh.eyJb.c", expected: [] },
+  { name: "rejects plain words", text: "hello world this is plain text", expected: [] },
+];
 
 describe("findPiiMatches email addresses", () => {
-  test("finds literal email addresses with a range", () => {
+  test("returns the match range for a literal email address", () => {
     const text = "Contact john.doe+dev@example.co.uk now";
     const matches = findPiiMatches(text, ["emailAddresses"]);
 
@@ -18,73 +106,20 @@ describe("findPiiMatches email addresses", () => {
     expect(text.slice(matches[0]?.start, matches[0]?.end)).toBe(matches[0]?.text);
   });
 
-  test("rejects obfuscated and incomplete addresses", () => {
-    expect(textsFor("john.doe [at] example dot com", "emailAddresses")).toEqual([]);
-    expect(textsFor("john.doe@example", "emailAddresses")).toEqual([]);
-    expect(textsFor("john.doe@example.c", "emailAddresses")).toEqual([]);
-    expect(textsFor("@example.com", "emailAddresses")).toEqual([]);
+  test.each(emailCases)("$name", ({ text, expected }) => {
+    expect(textsFor(text, "emailAddresses")).toEqual(expected);
   });
 });
 
 describe("findPiiMatches phone numbers", () => {
-  test("finds international, parenthesised and separated numbers", () => {
-    expect(textsFor("Call +1 415 555 0132 today", "phoneNumbers")).toContain("+1 415 555 0132");
-    expect(textsFor("Call +44 20 7946 0958 today", "phoneNumbers")).toContain("+44 20 7946 0958");
-    expect(textsFor("Call (415) 555-0132 today", "phoneNumbers")).toContain("(415) 555-0132");
-    expect(textsFor("Call 415-555-0132 today", "phoneNumbers")).toContain("415-555-0132");
-    expect(textsFor("Call 415.555.0132 today", "phoneNumbers")).toContain("415.555.0132");
-    expect(textsFor("Call 555-0132 today", "phoneNumbers")).toContain("555-0132");
-  });
-
-  test("rejects plain digit runs, dates, versions and IP addresses", () => {
-    expect(textsFor("Order 1234567 shipped", "phoneNumbers")).toEqual([]);
-    expect(textsFor("On 2026-12-15 we shipped", "phoneNumbers")).toEqual([]);
-    expect(textsFor("Version 1.2.3 released", "phoneNumbers")).toEqual([]);
-    expect(textsFor("Host 192.168.1.1 down", "phoneNumbers")).toEqual([]);
-    expect(textsFor("Code 12-34 entered", "phoneNumbers")).toEqual([]);
-    expect(textsFor("Year 2026 ended", "phoneNumbers")).toEqual([]);
+  test.each(phoneCases)("$name", ({ text, expected }) => {
+    expect(textsFor(text, "phoneNumbers")).toEqual(expected);
   });
 });
 
 describe("findPiiMatches API keys", () => {
-  test("finds keys anchored to known prefixes and shapes", () => {
-    const awsKey = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
-    expect(textsFor(awsKey, "apiKeys")).toEqual([awsKey]);
-
-    const githubClassicKey = ["ghp_", "1234567890abcdefghijklmnopqrstuvwxyz"].join("");
-    expect(textsFor(githubClassicKey, "apiKeys")).toEqual([githubClassicKey]);
-
-    const githubFineGrainedKey = ["github_pat_", "11ABCDEFG0aBcDeFgHiJkLmNoPqRsTuVwXyZ"].join("");
-    expect(textsFor(githubFineGrainedKey, "apiKeys").length).toBe(1);
-
-    const slackKey = ["xoxb", "123456789012-AbCdEfGhIjKlMnOp"].join("-");
-    expect(textsFor(slackKey, "apiKeys")).toEqual([slackKey]);
-
-    const stripeKey = ["sk", "live", "51H7exampleKEYvalue0123456789"].join("_");
-    expect(textsFor(stripeKey, "apiKeys")).toEqual([stripeKey]);
-
-    const googleKey = ["AIza", "SyD1234567890abcdefghijklmnopqrstuv"].join("");
-    expect(textsFor(googleKey, "apiKeys").length).toBe(1);
-
-    const openAiKey = ["sk", "proj", "1234567890abcdefghijklmnopqrstuv"].join("-");
-    expect(textsFor(openAiKey, "apiKeys")).toEqual([openAiKey]);
-  });
-
-  test("finds JWTs", () => {
-    const jwt = [
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
-      "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
-      "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
-    ].join(".");
-    expect(textsFor(`Bearer ${jwt}`, "apiKeys")).toEqual([jwt]);
-  });
-
-  test("rejects short tokens and plain words", () => {
-    expect(textsFor("AKIA123", "apiKeys")).toEqual([]);
-    expect(textsFor("ghp_short", "apiKeys")).toEqual([]);
-    expect(textsFor("sk-live-short", "apiKeys")).toEqual([]);
-    expect(textsFor("eyJh.eyJb.c", "apiKeys")).toEqual([]);
-    expect(textsFor("hello world this is plain text", "apiKeys")).toEqual([]);
+  test.each(apiKeyCases)("$name", ({ text, expected }) => {
+    expect(textsFor(text, "apiKeys")).toEqual(expected);
   });
 });
 
