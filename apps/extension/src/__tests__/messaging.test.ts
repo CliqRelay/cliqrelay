@@ -19,6 +19,12 @@ const statusStoreMock = {
   set: vi.fn(),
   watch: vi.fn(() => unwatchMock),
 };
+const smartBlurDisposeMock = vi.fn();
+const createContentSmartBlurStateMock = vi.fn(() => ({
+  getSnapshot: vi.fn(),
+  isActive: vi.fn(() => false),
+  dispose: smartBlurDisposeMock,
+}));
 
 vi.mock("wxt/browser", () => ({
   browser: {
@@ -46,6 +52,10 @@ vi.mock("@/services/highlight", () => ({
 
 vi.mock("@/services/recording", () => ({
   recordingStatusStore: statusStoreMock,
+}));
+
+vi.mock("@/services/smart-blur", () => ({
+  createContentSmartBlurState: createContentSmartBlurStateMock,
 }));
 
 const ctx = { onInvalidated: vi.fn() };
@@ -112,12 +122,19 @@ describe("content script", () => {
     expect(overlayMock.restore).toHaveBeenCalledTimes(1);
   }, 60_000);
 
+  test("creates the smart blur state subscription on load", async () => {
+    await loadContentScript();
+
+    expect(createContentSmartBlurStateMock).toHaveBeenCalledTimes(1);
+  }, 60_000);
+
   test("cleans up when the content script is invalidated", async () => {
     await loadContentScript();
     const [[onInvalidated]] = ctx.onInvalidated.mock.calls as unknown as [[() => void]];
 
     onInvalidated();
 
+    expect(smartBlurDisposeMock).toHaveBeenCalledTimes(1);
     expect(unwatchMock).toHaveBeenCalled();
     expect(overlayMock.disable).toHaveBeenCalled();
     expect(stopCaptureMock).toHaveBeenCalled();

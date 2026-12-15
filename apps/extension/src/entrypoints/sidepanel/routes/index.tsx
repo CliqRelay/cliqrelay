@@ -20,6 +20,7 @@ import { usePinnedTab } from "../hooks/usePinnedTab";
 import { useRecordingLifecycle } from "../hooks/useRecordingLifecycle";
 import { useSessionSteps } from "../hooks/useSessionSteps";
 import { useSidePanelCommands } from "../hooks/useSidePanelCommands";
+import { useSidePanelSettings } from "../hooks/useSidePanelSettings";
 import { useSignedOutRedirect } from "../hooks/useSignedOutRedirect";
 import { useSyncCounts } from "../hooks/useSyncCounts";
 import { deriveIsDraining, toUploadQueueInfo } from "@/models";
@@ -40,6 +41,13 @@ function Home() {
   useSignedOutRedirect(lifecycle.isSignedOut);
 
   const commands = useSidePanelCommands();
+  const {
+    settings,
+    updateSettings,
+    isLoading: isSettingsLoading,
+    loadError: settingsLoadError,
+    retryLoad: retrySettingsLoad,
+  } = useSidePanelSettings();
   const pinnedTab = usePinnedTab(lifecycle.lifecycle);
   const session = useLiveSession(lifecycle.sessionId);
   const { progress } = useSessionSteps(lifecycle.sessionId);
@@ -152,6 +160,15 @@ function Home() {
     void commands.retryFailed(lifecycle.sessionId);
   };
 
+  const smartBlurProps = {
+    settings: settings?.smartBlur,
+    isLoading: isSettingsLoading,
+    loadError: settingsLoadError,
+    onRetryLoad: retrySettingsLoad,
+    onUpdate: (smartBlur: NonNullable<typeof settings>["smartBlur"]) =>
+      updateSettings({ smartBlur }),
+  };
+
   if (viewingGuideId) {
     return <PersistedGuideView guideId={viewingGuideId} onBack={() => setViewingGuideId(null)} />;
   }
@@ -177,6 +194,7 @@ function Home() {
           onDismiss={handleDismiss}
           onRetryFailed={handleRetryFailed}
           onDeleteGuide={handleDeleteGuide}
+          smartBlur={smartBlurProps}
         />
         <DeleteStepDialog
           open={deleteDialogOpen}

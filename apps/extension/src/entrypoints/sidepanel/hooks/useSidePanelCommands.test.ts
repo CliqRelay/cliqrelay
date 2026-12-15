@@ -96,7 +96,10 @@ describe("sidePanelCommands", () => {
 
   test("fetches and validates settings", async () => {
     const settings = {
-      capturePreferences: { captureClicks: false, captureInput: true },
+      smartBlur: {
+        enabled: false,
+        presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
+      },
     };
     mocks.sendMessage.mockResolvedValue(settings);
 
@@ -115,7 +118,10 @@ describe("sidePanelCommands", () => {
 
   test("sends settings updates", async () => {
     const payload = {
-      capturePreferences: { captureClicks: true, captureInput: false },
+      smartBlur: {
+        enabled: true,
+        presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
+      },
     };
 
     await sidePanelCommands.updateSettings(payload);

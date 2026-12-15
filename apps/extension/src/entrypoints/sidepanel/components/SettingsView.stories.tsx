@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 
 import {
   emptyCounts,
@@ -37,6 +37,21 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Local sync")).toBeVisible();
     await expect(canvas.getByText("Synced")).toBeVisible();
+    await expect(canvas.getAllByText("Smart Blur").length).toBeGreaterThan(0);
+    await expect(canvas.getByText("Configure Smart Blur presets")).toBeVisible();
+  },
+};
+
+export const SmartBlurToggle: Story = {
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("switch", { name: "Smart Blur" }));
+    await expect(args.onUpdate).toHaveBeenCalledWith({
+      smartBlur: {
+        enabled: true,
+        presets: { emailAddresses: true, phoneNumbers: true, apiKeys: true },
+      },
+    });
   },
 };
 
