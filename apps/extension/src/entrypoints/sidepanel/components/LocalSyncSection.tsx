@@ -22,7 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { LocalSession, LocalSyncSessionSummary, OutboxCounts } from "@/models";
 
 export type LocalSyncSectionProps = {
@@ -70,24 +70,33 @@ export function LocalSyncSection({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between px-1">
-        <span className="text-[13px] font-semibold text-foreground/80">Local sync</span>
-        {counts.failed > 0 && (
-          <Button
-            variant="outline"
-            size="xs"
-            className="gap-1"
-            disabled={isPending}
-            onClick={() => onRetryFailed()}
-          >
-            <RefreshCw className="size-3" />
-            Retry all failed
-          </Button>
-        )}
-      </div>
-
+    <section aria-label="Local sync">
       <Card size="sm" className="overflow-hidden border-border/60 shadow-sm">
+        <CardHeader className="border-b border-border/50">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Upload className="size-4" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <CardTitle>Local sync</CardTitle>
+              <CardDescription className="text-[11px] leading-relaxed">
+                Captures stored in this browser before they sync.
+              </CardDescription>
+            </div>
+            {counts.failed > 0 && (
+              <Button
+                variant="outline"
+                size="xs"
+                className="gap-1"
+                disabled={isPending}
+                onClick={() => onRetryFailed()}
+              >
+                <RefreshCw className="size-3" />
+                Retry all failed
+              </Button>
+            )}
+          </div>
+        </CardHeader>
         <CardContent className="flex flex-col gap-0 p-0">
           {isEmpty ? (
             <EmptyLocalSync />
@@ -213,7 +222,7 @@ export function LocalSyncSection({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </section>
   );
 }
 

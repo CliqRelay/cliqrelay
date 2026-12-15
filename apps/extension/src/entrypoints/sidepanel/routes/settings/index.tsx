@@ -27,13 +27,18 @@ function Settings() {
 
   return (
     <div className="flex flex-col gap-4 p-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 px-1 pt-1">
         <Button variant="ghost" size="icon-xs" asChild>
           <Link to="/" className="text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeft className="size-4" />
           </Link>
         </Button>
-        <span className="text-[13px] font-semibold">Settings</span>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm font-semibold">Settings</span>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Privacy and local storage for this browser.
+          </p>
+        </div>
       </div>
       <SettingsView
         settings={settings}

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createSmartBlurPicker } from "./smart-blur-picker.service";
 import type { SmartBlurPicker } from "@/models";
+import { SMART_BLUR_MASK_HOST_ID } from "@/models";
 import { SMART_BLUR_RADIUS_PX } from "@/utils/constants";
 
 const dispatch = (target: Element, type: string, detail = 1): MouseEvent => {
@@ -14,11 +15,32 @@ const dispatch = (target: Element, type: string, detail = 1): MouseEvent => {
 const click = (target: Element, detail = 1): MouseEvent => dispatch(target, "click", detail);
 
 describe("smart blur picker", () => {
+  let attachShadowSpy: ReturnType<typeof vi.spyOn>;
   let picker: SmartBlurPicker;
   let panel: HTMLDivElement;
   let secret: HTMLSpanElement;
 
+  const getMaskShadowRoot = (): ShadowRoot =>
+    attachShadowSpy.mock.results.at(-1)?.value as ShadowRoot;
+
+  const getMaskBoxes = (): HTMLDivElement[] => [...getMaskShadowRoot().querySelectorAll("div")];
+
+  const stubSecretRect = () => {
+    vi.spyOn(secret, "getBoundingClientRect").mockReturnValue({
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 40,
+      top: 20,
+      left: 10,
+      right: 110,
+      bottom: 60,
+      toJSON: () => ({}),
+    } as DOMRect);
+  };
+
   beforeEach(() => {
+    attachShadowSpy = vi.spyOn(HTMLElement.prototype, "attachShadow");
     document.body.innerHTML = `
       <div id="panel"><span id="secret">secret</span></div>
       <button id="other" type="button">Other</button>
@@ -30,6 +52,8 @@ describe("smart blur picker", () => {
 
   afterEach(() => {
     picker.dispose();
+    attachShadowSpy.mockRestore();
+    vi.restoreAllMocks();
     document.documentElement.style.removeProperty("cursor");
     document.body.innerHTML = "";
   });
@@ -170,6 +194,61 @@ describe("smart blur picker", () => {
     expect(document.documentElement.style.getPropertyValue("cursor")).toBe("default");
   });
 
+  test("shows a dashed outline box over the blurred element", async () => {
+    stubSecretRect();
+    picker.enable();
+
+    click(secret);
+
+    expect(document.getElementById(SMART_BLUR_MASK_HOST_ID)).not.toBeNull();
+    expect(getMaskShadowRoot().querySelector("style")?.textContent).toContain(
+      "border: 1px dashed #f87171",
+    );
+    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
+    expect(getMaskBoxes()).toHaveLength(1);
+    expect(getMaskBoxes()[0]?.style.width).toBe("100px");
+    expect(getMaskBoxes()[0]?.style.height).toBe("40px");
+    expect(getMaskBoxes()[0]?.style.transform).toBe("translate3d(10px, 20px, 0px)");
+  });
+
+  test("removes the outline box and host when the element is unblurred", () => {
+    picker.enable();
+    click(secret);
+    expect(getMaskBoxes()).toHaveLength(1);
+
+    click(secret);
+
+    expect(document.getElementById(SMART_BLUR_MASK_HOST_ID)).toBeNull();
+  });
+
+  test("hides outlines while disabled and shows them again on enable", async () => {
+    stubSecretRect();
+    picker.enable();
+    click(secret);
+    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
+
+    picker.disable();
+    expect(getMaskBoxes()[0]?.style.display).toBe("none");
+    expect(secret.getAttribute("data-cliqrelay-blurred")).toBe("true");
+
+    picker.enable();
+    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
+  });
+
+  test("suppressOutlines hides outlines for screenshots and restoreOutlines shows them again", async () => {
+    stubSecretRect();
+    picker.enable();
+    click(secret);
+    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
+
+    const suppressing = picker.suppressOutlines();
+    expect(getMaskBoxes()[0]?.style.display).toBe("none");
+    await suppressing;
+
+    picker.restoreOutlines();
+    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
+  });
+
   test("dispose disables interception and restores blurs", () => {
     picker.enable();
     click(secret);
@@ -179,6 +258,7 @@ describe("smart blur picker", () => {
     expect(picker.isEnabled()).toBe(false);
     expect(secret.getAttribute("data-cliqrelay-blurred")).toBeNull();
     expect(secret.style.getPropertyValue("filter")).toBe("");
+    expect(document.getElementById(SMART_BLUR_MASK_HOST_ID)).toBeNull();
 
     const onClick = vi.fn();
     secret.addEventListener("click", onClick);

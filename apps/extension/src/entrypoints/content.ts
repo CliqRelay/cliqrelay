@@ -7,11 +7,7 @@ import type { RecordingStatus } from "@/models";
 import { createCaptureService } from "@/services/capture";
 import { createHighlightOverlay } from "@/services/highlight";
 import { recordingStatusStore } from "@/services/recording";
-import {
-  createContentSmartBlurState,
-  createSmartBlurPicker,
-  smartBlurPickModeStore,
-} from "@/services/smart-blur";
+import { createContentSmartBlurState, createSmartBlurPicker } from "@/services/smart-blur";
 import { isAllowedOrigin } from "@/utils/http";
 import { isMessageOfType } from "@/utils/message";
 
@@ -54,11 +50,12 @@ export default defineContentScript({
       armed = next;
       syncPicker();
     };
-    const unwatchPickMode = smartBlurPickModeStore.watch(applyArmed);
-    void smartBlurPickModeStore
-      .get()
+    void Promise.resolve()
+      .then(() =>
+        browser.runtime.sendMessage({ type: RUNTIME_MESSAGE_TYPES.GET_SMART_BLUR_PICK_MODE }),
+      )
       .then((next) => {
-        if (!hasObservedArmed) {
+        if (typeof next === "boolean" && !hasObservedArmed) {
           applyArmed(next);
         }
       })
@@ -94,7 +91,6 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       smartBlurState.dispose();
-      unwatchPickMode();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       smartBlurPicker.dispose();
       unwatchRecordingStatus();
@@ -103,6 +99,14 @@ export default defineContentScript({
     });
 
     browser.runtime.onMessage.addListener((message) => {
+      if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.SMART_BLUR_PICK_MODE_CHANGED)) {
+        const pickMode = (message as { pickMode?: unknown }).pickMode;
+        if (typeof pickMode === "boolean") {
+          applyArmed(pickMode);
+        }
+        return Promise.resolve();
+      }
+
       if (isMessageOfType(message, "get_viewport")) {
         return Promise.resolve({
           viewportWidth: window.innerWidth,
@@ -111,11 +115,12 @@ export default defineContentScript({
       }
 
       if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.HIGHLIGHT_SUPPRESS)) {
-        return highlightOverlay.suppress();
+        return Promise.all([highlightOverlay.suppress(), smartBlurPicker.suppressOutlines()]);
       }
 
       if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.HIGHLIGHT_RESTORE)) {
         highlightOverlay.restore();
+        smartBlurPicker.restoreOutlines();
         return Promise.resolve();
       }
     });

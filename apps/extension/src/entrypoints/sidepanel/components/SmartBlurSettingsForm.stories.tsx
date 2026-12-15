@@ -49,6 +49,24 @@ export const Default: Story = {
   },
 };
 
+export const SettingsVariant: Story = {
+  args: {
+    variant: "settings",
+    settings: {
+      enabled: true,
+      presets: { emailAddresses: true, phoneNumbers: true, apiKeys: false },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Presets")).toBeVisible();
+    await expect(canvas.getByText("2 of 3 on")).toBeVisible();
+    await expect(canvas.getByText("Blur phone numbers in captures.")).toBeVisible();
+    await expect(canvas.getByText("Active")).toBeVisible();
+    await expect(canvas.queryByText("Configure Smart Blur presets")).toBeNull();
+  },
+};
+
 export const MasterToggleCallsOnUpdate: Story = {
   args: {
     onUpdate: fn(async () => {}),

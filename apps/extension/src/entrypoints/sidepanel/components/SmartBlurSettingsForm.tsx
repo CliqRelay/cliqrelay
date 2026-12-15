@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useForm, useSelector } from "@tanstack/react-form";
 
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, Loader2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ export type SmartBlurSettingsFormProps = {
   loadError?: string | null;
   onRetryLoad?: () => void;
   onUpdate: (smartBlur: SmartBlurSettings) => Promise<unknown>;
+  variant?: "compact" | "settings";
 };
 
 export function SmartBlurSettingsForm({
@@ -30,6 +31,7 @@ export function SmartBlurSettingsForm({
   loadError = null,
   onRetryLoad,
   onUpdate,
+  variant = "compact",
 }: SmartBlurSettingsFormProps) {
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [failedSnapshot, setFailedSnapshot] = useState<SmartBlurSettings | null>(null);
@@ -66,8 +68,10 @@ export function SmartBlurSettingsForm({
     }
   }, [settings, isSubmitting, form]);
 
+  const isSettingsVariant = variant === "settings";
   const active = isSmartBlurActive(values);
   const hasAnyPreset = smartBlurPresets.some(({ key }) => values.presets[key]);
+  const enabledPresetCount = smartBlurPresets.filter(({ key }) => values.presets[key]).length;
   const showWarning = values.enabled && !hasAnyPreset;
   const isLoadingState = isLoading || (settings === undefined && !loadError);
   const switchesDisabled =
@@ -80,6 +84,43 @@ export function SmartBlurSettingsForm({
     }
   };
 
+  const presetRows = smartBlurPresets.map(({ key, label, description }) => (
+    <form.Field key={key} name={`presets.${key}`}>
+      {(field) => (
+        <div
+          className={cn(
+            "flex items-center justify-between gap-3",
+            isSettingsVariant && "px-3 py-2.5",
+          )}
+        >
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span
+              className={cn(
+                "text-xs",
+                isSettingsVariant ? "font-medium text-foreground/80" : "text-foreground/70",
+              )}
+            >
+              {label}
+            </span>
+            {isSettingsVariant && (
+              <p className="text-[11px] leading-relaxed text-muted-foreground">{description}</p>
+            )}
+          </div>
+          <Switch
+            aria-label={label}
+            checked={field.state.value}
+            disabled={switchesDisabled}
+            onBlur={field.handleBlur}
+            onCheckedChange={(checked) => {
+              field.handleChange(checked);
+              void form.handleSubmit();
+            }}
+          />
+        </div>
+      )}
+    </form.Field>
+  ));
+
   return (
     <form
       className="flex flex-col gap-3"
@@ -89,21 +130,38 @@ export function SmartBlurSettingsForm({
         void form.handleSubmit();
       }}
     >
-      <div className="flex flex-col gap-0.5">
-        <span className="text-[13px] font-semibold text-foreground/80">Smart Blur</span>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Configure Smart Blur presets
-        </p>
-      </div>
+      {!isSettingsVariant && (
+        <>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[13px] font-semibold text-foreground/80">Smart Blur</span>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              Configure Smart Blur presets
+            </p>
+          </div>
 
-      <div aria-live="polite">{active && <Badge>Active</Badge>}</div>
-
-      {isLoadingState && (
-        <p className="text-[11px] leading-relaxed text-muted-foreground">Loading settings…</p>
+          <div aria-live="polite">{active && <Badge>Active</Badge>}</div>
+        </>
       )}
 
+      {isLoadingState &&
+        (isSettingsVariant ? (
+          <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2.5 ring-1 ring-border/60 ring-inset">
+            <Loader2 className="size-3.5 animate-spin text-muted-foreground/70" />
+            <p className="text-[11px] leading-relaxed text-muted-foreground">Loading settings…</p>
+          </div>
+        ) : (
+          <p className="text-[11px] leading-relaxed text-muted-foreground">Loading settings…</p>
+        ))}
+
       {loadError && settings === undefined && (
-        <div role="alert" className="flex flex-col gap-2">
+        <div
+          role="alert"
+          className={cn(
+            "flex flex-col gap-2",
+            isSettingsVariant &&
+              "rounded-lg bg-destructive/10 px-3 py-2.5 ring-1 ring-destructive/20 ring-inset",
+          )}
+        >
           <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-destructive">
             <AlertCircle className="mt-px size-3.5 shrink-0" />
             {loadError}
@@ -124,8 +182,20 @@ export function SmartBlurSettingsForm({
 
       <form.Field name="enabled">
         {(field) => (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-foreground/80">Smart Blur</span>
+          <div className="flex items-center justify-between gap-3">
+            {isSettingsVariant ? (
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-foreground">
+                  Smart Blur
+                  <span aria-live="polite">{active && <Badge>Active</Badge>}</span>
+                </span>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  Blur the content types you choose in captures and screenshots.
+                </p>
+              </div>
+            ) : (
+              <span className="text-xs font-medium text-foreground/80">Smart Blur</span>
+            )}
             <Switch
               aria-label="Smart Blur"
               checked={field.state.value}
@@ -140,36 +210,49 @@ export function SmartBlurSettingsForm({
         )}
       </form.Field>
 
-      <div className={cn("flex flex-col gap-2", !values.enabled && "opacity-60")}>
-        {smartBlurPresets.map(({ key, label }) => (
-          <form.Field key={key} name={`presets.${key}`}>
-            {(field) => (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-foreground/70">{label}</span>
-                <Switch
-                  aria-label={label}
-                  checked={field.state.value}
-                  disabled={switchesDisabled}
-                  onBlur={field.handleBlur}
-                  onCheckedChange={(checked) => {
-                    field.handleChange(checked);
-                    void form.handleSubmit();
-                  }}
-                />
-              </div>
-            )}
-          </form.Field>
-        ))}
-      </div>
-
-      {showWarning && (
-        <p className="text-[11px] leading-relaxed text-amber-600">
-          Enabled with no presets — Smart Blur won&apos;t be active.
-        </p>
+      {isSettingsVariant ? (
+        <div className={cn("flex flex-col gap-2", !values.enabled && "opacity-60")}>
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+              Presets
+            </span>
+            <span className="text-[10px] text-muted-foreground/70 tabular-nums">
+              {enabledPresetCount} of {smartBlurPresets.length} on
+            </span>
+          </div>
+          <div className="flex flex-col divide-y divide-border/60 overflow-hidden rounded-lg bg-muted/40 ring-1 ring-border/60 ring-inset">
+            {presetRows}
+          </div>
+        </div>
+      ) : (
+        <div className={cn("flex flex-col gap-2", !values.enabled && "opacity-60")}>
+          {presetRows}
+        </div>
       )}
 
+      {showWarning &&
+        (isSettingsVariant ? (
+          <div className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2.5 ring-1 ring-amber-500/25 ring-inset">
+            <AlertTriangle className="mt-px size-3.5 shrink-0 text-amber-600" />
+            <p className="text-[11px] leading-relaxed text-amber-700">
+              Enabled with no presets — Smart Blur won&apos;t be active.
+            </p>
+          </div>
+        ) : (
+          <p className="text-[11px] leading-relaxed text-amber-600">
+            Enabled with no presets — Smart Blur won&apos;t be active.
+          </p>
+        ))}
+
       {updateError && (
-        <div role="alert" className="flex flex-col gap-2">
+        <div
+          role="alert"
+          className={cn(
+            "flex flex-col gap-2",
+            isSettingsVariant &&
+              "rounded-lg bg-destructive/10 px-3 py-2.5 ring-1 ring-destructive/20 ring-inset",
+          )}
+        >
           <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-destructive">
             <AlertCircle className="mt-px size-3.5 shrink-0" />
             {updateError}

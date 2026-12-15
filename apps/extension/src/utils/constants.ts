@@ -16,4 +16,4 @@ export const STORAGE_KEY_PENDING_FRAME = "cliqrelay.pending-frame";
 export const HIGHLIGHT_SUPPRESS_TIMEOUT_MS = 100;
 export const HIGHLIGHT_RESTORE_FALLBACK_MS = 2000;
 export const STORAGE_KEY_SMART_BLUR_PICK_MODE = "cliqrelay.smart-blur-pick-mode";
-export const SMART_BLUR_RADIUS_PX = 8;
+export const SMART_BLUR_RADIUS_PX = 16;

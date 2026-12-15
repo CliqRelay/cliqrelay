@@ -25,25 +25,22 @@ const createContentSmartBlurStateMock = vi.fn(() => ({
   isActive: vi.fn(() => false),
   dispose: smartBlurDisposeMock,
 }));
-const pickUnwatchMock = vi.fn();
+const sendRuntimeMessageMock = vi.fn();
 const pickerMock = {
   enable: vi.fn(),
   disable: vi.fn(),
   isEnabled: vi.fn(() => false),
   clear: vi.fn(),
   dispose: vi.fn(),
+  suppressOutlines: vi.fn().mockResolvedValue(undefined),
+  restoreOutlines: vi.fn(),
 };
 const createSmartBlurPickerMock = vi.fn(() => pickerMock);
-const pickModeStoreMock = {
-  get: vi.fn<() => Promise<boolean>>(),
-  set: vi.fn(),
-  watch: vi.fn(() => pickUnwatchMock),
-};
 
 vi.mock("wxt/browser", () => ({
   browser: {
     runtime: {
-      sendMessage: vi.fn(),
+      sendMessage: sendRuntimeMessageMock,
       onMessage: {
         addListener: addMessageListenerMock,
       },
@@ -71,7 +68,6 @@ vi.mock("@/services/recording", () => ({
 vi.mock("@/services/smart-blur", () => ({
   createContentSmartBlurState: createContentSmartBlurStateMock,
   createSmartBlurPicker: createSmartBlurPickerMock,
-  smartBlurPickModeStore: pickModeStoreMock,
 }));
 
 const ctx = { onInvalidated: vi.fn() };
@@ -85,13 +81,26 @@ const loadContentScript = async () => {
 const getMessageListener = () =>
   addMessageListenerMock.mock.calls[0]?.[0] as (message: unknown) => unknown;
 
+const armPickModeOnLoad = () => {
+  sendRuntimeMessageMock.mockImplementation((message: unknown) =>
+    Promise.resolve(
+      typeof message === "object" &&
+        message !== null &&
+        "type" in message &&
+        message.type === RUNTIME_MESSAGE_TYPES.GET_SMART_BLUR_PICK_MODE
+        ? true
+        : undefined,
+    ),
+  );
+};
+
 describe("content script", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     startMock.mockReturnValue(stopCaptureMock);
     statusStoreMock.get.mockResolvedValue("idle");
-    pickModeStoreMock.get.mockResolvedValue(false);
-    pickModeStoreMock.watch.mockReturnValue(pickUnwatchMock);
+    sendRuntimeMessageMock.mockReset();
+    sendRuntimeMessageMock.mockResolvedValue(false);
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
       configurable: true,
@@ -142,6 +151,8 @@ describe("content script", () => {
 
     expect(overlayMock.suppress).toHaveBeenCalledTimes(1);
     expect(overlayMock.restore).toHaveBeenCalledTimes(1);
+    expect(pickerMock.suppressOutlines).toHaveBeenCalledTimes(1);
+    expect(pickerMock.restoreOutlines).toHaveBeenCalledTimes(1);
   }, 60_000);
 
   test("creates the smart blur state subscription on load", async () => {
@@ -152,16 +163,34 @@ describe("content script", () => {
 
   test("enables the picker when armed, recording and visible", async () => {
     statusStoreMock.get.mockResolvedValue("recording");
-    pickModeStoreMock.get.mockResolvedValue(true);
+    armPickModeOnLoad();
 
     await loadContentScript();
 
     await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
+    expect(sendRuntimeMessageMock).toHaveBeenCalledWith({
+      type: RUNTIME_MESSAGE_TYPES.GET_SMART_BLUR_PICK_MODE,
+    });
+  }, 60_000);
+
+  test("enables the picker when the background broadcasts armed", async () => {
+    statusStoreMock.get.mockResolvedValue("recording");
+
+    await loadContentScript();
+    await vi.waitFor(() => expect(pickerMock.enable).not.toHaveBeenCalled());
+    pickerMock.enable.mockClear();
+
+    await getMessageListener()({
+      type: RUNTIME_MESSAGE_TYPES.SMART_BLUR_PICK_MODE_CHANGED,
+      pickMode: true,
+    });
+
+    expect(pickerMock.enable).toHaveBeenCalled();
   }, 60_000);
 
   test("disables the picker when the document becomes hidden", async () => {
     statusStoreMock.get.mockResolvedValue("recording");
-    pickModeStoreMock.get.mockResolvedValue(true);
+    armPickModeOnLoad();
 
     await loadContentScript();
     await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
@@ -178,7 +207,7 @@ describe("content script", () => {
 
   test("disables the picker on pause without clearing blurs", async () => {
     statusStoreMock.get.mockResolvedValue("recording");
-    pickModeStoreMock.get.mockResolvedValue(true);
+    armPickModeOnLoad();
 
     await loadContentScript();
     await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
@@ -196,7 +225,7 @@ describe("content script", () => {
 
   test("clears then disables the picker when recording stops", async () => {
     statusStoreMock.get.mockResolvedValue("recording");
-    pickModeStoreMock.get.mockResolvedValue(true);
+    armPickModeOnLoad();
 
     await loadContentScript();
     await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
@@ -217,16 +246,16 @@ describe("content script", () => {
 
   test("disables the picker when pick mode is disarmed", async () => {
     statusStoreMock.get.mockResolvedValue("recording");
-    pickModeStoreMock.get.mockResolvedValue(true);
+    armPickModeOnLoad();
 
     await loadContentScript();
     await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
     pickerMock.disable.mockClear();
 
-    const [[onArmedChange]] = pickModeStoreMock.watch.mock.calls as unknown as [
-      [(enabled: boolean) => void],
-    ];
-    onArmedChange(false);
+    await getMessageListener()({
+      type: RUNTIME_MESSAGE_TYPES.SMART_BLUR_PICK_MODE_CHANGED,
+      pickMode: false,
+    });
 
     expect(pickerMock.disable).toHaveBeenCalled();
   }, 60_000);
@@ -239,7 +268,6 @@ describe("content script", () => {
 
     expect(smartBlurDisposeMock).toHaveBeenCalledTimes(1);
     expect(unwatchMock).toHaveBeenCalled();
-    expect(pickUnwatchMock).toHaveBeenCalled();
     expect(pickerMock.dispose).toHaveBeenCalledTimes(1);
     expect(overlayMock.disable).toHaveBeenCalled();
     expect(stopCaptureMock).toHaveBeenCalled();
