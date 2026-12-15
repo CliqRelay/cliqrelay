@@ -37,7 +37,7 @@ Skills live in `.agents/skills/` and contain the playbooks to follow for each do
 - `web` and `extension` projects → follow the **frontend** skills.
 - `api` project → follow the **backend** skills.
 - When in plan mode → follow the **productivity** skills.
-- Always invoke and use the **don't waffle** skill by default when planning, summarising or writing documents.
+- Always invoke and use the **don't waffle** skill by default when planning, summarising, writing documents, or writing pull request descriptions.
 
 ## Frontend (TypeScript)
 
@@ -58,6 +58,34 @@ Skills live in `.agents/skills/` and contain the playbooks to follow for each do
 ## Backend (Go)
 
 - Use the existing `Makefile` targets rather than writing commands by hand.
+
+## Pull Requests
+
+When you raise or update a pull request, write the description in plain language for a human reviewer. Use the **don't waffle** skill.
+
+Use this structure. Adapt the headings to the change:
+
+```markdown
+## What this does
+
+<One or two short paragraphs. Say what the user or developer can now do. Say why these changes were made e.g. a bug fix, a task or a new feature was implemented.>
+
+## Where to find it
+
+- <The screen, page, command, or endpoint where the change appears.>
+
+## Good to know
+
+- <Defaults, warnings, and behaviour the reviewer should know. One point per bullet.>
+
+## Not included yet
+
+<What this change does not do. Write this only if this is a sub-PR of a bigger feature. Otherwise, omit this.>
+
+## Checks
+
+- <Tests and checks you ran, with the result. For example: "All 674 extension tests pass.">
+```
 
 ## Engineering Workflow
 
