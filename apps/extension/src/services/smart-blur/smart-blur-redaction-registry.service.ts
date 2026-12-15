@@ -1,0 +1,567 @@
+import type {
+  SmartBlurMask,
+  SmartBlurPresetKey,
+  SmartBlurRedactionEntry,
+  SmartBlurRedactionRegistry,
+  SmartBlurRedactionSource,
+  SmartBlurRegisterOptions,
+} from "@/models";
+import { SMART_BLUR_MANUAL_SOURCE, smartBlurAutoSourceKey, smartBlurSourceKey } from "@/models";
+import {
+  SMART_BLUR_MAX_AUTO_ENTRIES,
+  SMART_BLUR_MAX_DEFERRED_CANDIDATES,
+  SMART_BLUR_OBSERVER_ROOT_MARGIN,
+  SMART_BLUR_VIEWPORT_MARGIN_PX,
+} from "@/utils/constants";
+import { createId } from "@/utils/id";
+
+type InternalEntry = {
+  id: string;
+  element: Element;
+  sources: Set<string>;
+  state: "masked" | "dismissed";
+  visible: boolean;
+  lastVisibleAt: number;
+};
+
+type IntersectionObserverCallbackLike = (
+  entries: Array<{ target: Element; isIntersecting: boolean }>,
+) => void;
+
+export type IntersectionObserverLike = {
+  observe: (target: Element) => void;
+  unobserve: (target: Element) => void;
+  disconnect: () => void;
+};
+
+export type CreateIntersectionObserver = (
+  callback: IntersectionObserverCallbackLike,
+  options?: { rootMargin?: string },
+) => IntersectionObserverLike;
+
+export type SmartBlurRedactionRegistryDependencies = {
+  mask: SmartBlurMask;
+  root?: Document;
+  createId?: () => string;
+  createIntersectionObserver?: CreateIntersectionObserver;
+  maxAutoEntries?: number;
+  maxDeferredCandidates?: number;
+  now?: () => number;
+};
+
+const isAutoSource = (source: string): boolean => source.startsWith("auto:");
+
+export const createSmartBlurRedactionRegistry = (
+  dependencies: SmartBlurRedactionRegistryDependencies,
+): SmartBlurRedactionRegistry => {
+  const root = dependencies.root ?? document;
+  const win = root.defaultView ?? window;
+  const mask = dependencies.mask;
+  const generateId = dependencies.createId ?? createId;
+  const now = dependencies.now ?? Date.now;
+  const maxAutoEntries = dependencies.maxAutoEntries ?? SMART_BLUR_MAX_AUTO_ENTRIES;
+  const maxDeferredCandidates =
+    dependencies.maxDeferredCandidates ?? SMART_BLUR_MAX_DEFERRED_CANDIDATES;
+
+  const entriesById = new Map<string, InternalEntry>();
+  const idByElement = new Map<Element, string>();
+  const elementById = new Map<string, Element>();
+  const pendingByElement = new Map<Element, Set<string>>();
+  const deferredByElement = new Map<Element, Set<string>>();
+  let observer: IntersectionObserverLike | null = null;
+  let disposed = false;
+
+  const toPublicEntry = (entry: InternalEntry): SmartBlurRedactionEntry => ({
+    id: entry.id,
+    element: entry.element,
+    sources: new Set(entry.sources),
+    state: entry.state,
+    visible: entry.visible,
+    lastVisibleAt: entry.lastVisibleAt,
+  });
+
+  const intersectsViewport = (element: Element): boolean => {
+    if (typeof element.getBoundingClientRect !== "function") {
+      return true;
+    }
+    const rect = element.getBoundingClientRect();
+    const viewportWidth = win.innerWidth || root.documentElement?.clientWidth || 0;
+    const viewportHeight = win.innerHeight || root.documentElement?.clientHeight || 0;
+    if (viewportWidth === 0 || viewportHeight === 0) {
+      return true;
+    }
+    if (
+      rect.bottom < -SMART_BLUR_VIEWPORT_MARGIN_PX ||
+      rect.top > viewportHeight + SMART_BLUR_VIEWPORT_MARGIN_PX ||
+      rect.right < 0 ||
+      rect.left > viewportWidth
+    ) {
+      return false;
+    }
+    if (observer && rect.width === 0 && rect.height === 0) {
+      return false;
+    }
+    return true;
+  };
+
+  const createObserver = (
+    callback: IntersectionObserverCallbackLike,
+  ): IntersectionObserverLike | null => {
+    if (dependencies.createIntersectionObserver) {
+      return dependencies.createIntersectionObserver(callback, {
+        rootMargin: SMART_BLUR_OBSERVER_ROOT_MARGIN,
+      });
+    }
+    const ObserverCtor = (win as unknown as { IntersectionObserver?: typeof IntersectionObserver })
+      .IntersectionObserver;
+    if (typeof ObserverCtor !== "function") {
+      return null;
+    }
+    return new ObserverCtor(callback as unknown as IntersectionObserverCallback, {
+      rootMargin: SMART_BLUR_OBSERVER_ROOT_MARGIN,
+    });
+  };
+
+  const ensureObserver = (): IntersectionObserverLike | null => {
+    if (!observer && !disposed) {
+      observer = createObserver(handleIntersection);
+    }
+    return observer;
+  };
+
+  const observeElement = (element: Element) => {
+    ensureObserver()?.observe(element);
+  };
+
+  const unobserveElement = (element: Element) => {
+    observer?.unobserve(element);
+  };
+
+  const retryDeferred = () => {
+    if (disposed || deferredByElement.size === 0) {
+      return;
+    }
+    for (const [element, sources] of Array.from(deferredByElement.entries())) {
+      if (!element.isConnected) {
+        deferredByElement.delete(element);
+        pendingByElement.delete(element);
+        continue;
+      }
+      if (findEntryForElementInternal(element, true)) {
+        deferredByElement.delete(element);
+        continue;
+      }
+      deferredByElement.delete(element);
+      const sourceList = [...sources].map(toSource);
+      for (const source of sourceList) {
+        registerInternal(element, source, { forceVisible: true }, true);
+      }
+    }
+  };
+
+  function handleIntersection(
+    intersectionEntries: Array<{ target: Element; isIntersecting: boolean }>,
+  ) {
+    for (const intersectionEntry of intersectionEntries) {
+      const element = intersectionEntry.target;
+      const intersecting = intersectionEntry.isIntersecting;
+      const entry = getEntryByElement(element);
+      if (entry && entry.state === "dismissed") {
+        continue;
+      }
+      if (entry) {
+        entry.visible = intersecting;
+        if (intersecting) {
+          entry.lastVisibleAt = now();
+        }
+        continue;
+      }
+      const pendingSources = pendingByElement.get(element);
+      if (!pendingSources || !intersecting) {
+        continue;
+      }
+      pendingByElement.delete(element);
+      const sourceList = [...pendingSources].map(toSource);
+      for (const source of sourceList) {
+        registerInternal(element, source, { forceVisible: true }, true);
+      }
+    }
+    retryDeferred();
+  }
+
+  const toSource = (key: string): SmartBlurRedactionSource =>
+    key === SMART_BLUR_MANUAL_SOURCE
+      ? { kind: "manual" }
+      : { kind: "auto", presetKey: key.slice("auto:".length) as SmartBlurPresetKey };
+
+  const getEntryByElement = (element: Element): InternalEntry | undefined => {
+    const id = idByElement.get(element);
+    return id ? entriesById.get(id) : undefined;
+  };
+
+  function findEntryForElementInternal(
+    element: Element,
+    strictAncestorOnly: boolean,
+  ): InternalEntry | undefined {
+    let current: Element | null = strictAncestorOnly ? element.parentElement : element;
+    while (current) {
+      const entry = getEntryByElement(current);
+      if (entry) {
+        return entry;
+      }
+      current = current.parentElement;
+    }
+    return undefined;
+  }
+
+  const removeEntry = (entry: InternalEntry) => {
+    entriesById.delete(entry.id);
+    idByElement.delete(entry.element);
+    elementById.delete(entry.id);
+    pendingByElement.delete(entry.element);
+    deferredByElement.delete(entry.element);
+    unobserveElement(entry.element);
+    mask.unmask(entry.element);
+  };
+
+  const autoEntryCount = (): number => {
+    let count = 0;
+    for (const entry of entriesById.values()) {
+      if (!entry.sources.has(SMART_BLUR_MANUAL_SOURCE)) {
+        count += 1;
+      }
+    }
+    return count;
+  };
+
+  const evictOne = (): boolean => {
+    const candidates = [...entriesById.values()].filter(
+      (entry) => !entry.sources.has(SMART_BLUR_MANUAL_SOURCE),
+    );
+    const dismissed = candidates.filter((entry) => entry.state === "dismissed");
+    if (dismissed.length > 0) {
+      removeEntry(dismissed[0] as InternalEntry);
+      return true;
+    }
+    const offscreen = candidates
+      .filter((entry) => !entry.visible)
+      .sort((a, b) => a.lastVisibleAt - b.lastVisibleAt);
+    if (offscreen.length > 0) {
+      removeEntry(offscreen[0] as InternalEntry);
+      return true;
+    }
+    return false;
+  };
+
+  const deferCandidate = (element: Element, sourceKey: string): boolean => {
+    const existing = deferredByElement.get(element);
+    if (existing) {
+      existing.add(sourceKey);
+      return true;
+    }
+    if (deferredByElement.size >= maxDeferredCandidates) {
+      return false;
+    }
+    deferredByElement.set(element, new Set([sourceKey]));
+    observeElement(element);
+    return true;
+  };
+
+  const registerInternal = (
+    element: Element,
+    source: SmartBlurRedactionSource,
+    options: SmartBlurRegisterOptions | undefined,
+    isDeferredRetry: boolean,
+  ): SmartBlurRedactionEntry | null => {
+    if (disposed || !element.isConnected) {
+      return null;
+    }
+    const sourceKey = smartBlurSourceKey(source);
+
+    const exactEntry = getEntryByElement(element);
+    if (exactEntry) {
+      exactEntry.sources.add(sourceKey);
+      if (exactEntry.state === "masked") {
+        mask.mask(element, exactEntry.id);
+      }
+      return toPublicEntry(exactEntry);
+    }
+
+    const ancestorEntry = findEntryForElementInternal(element, true);
+    if (ancestorEntry) {
+      ancestorEntry.sources.add(sourceKey);
+      return toPublicEntry(ancestorEntry);
+    }
+
+    const isManual = source.kind === "manual";
+    if (!isManual) {
+      while (autoEntryCount() >= maxAutoEntries) {
+        if (!evictOne()) {
+          break;
+        }
+      }
+      if (autoEntryCount() >= maxAutoEntries) {
+        if (deferCandidate(element, sourceKey)) {
+          observeElement(element);
+        }
+        return null;
+      }
+    }
+
+    const visible = options?.forceVisible ?? (isDeferredRetry ? true : intersectsViewport(element));
+
+    if (!visible) {
+      const pendingSources = pendingByElement.get(element) ?? new Set<string>();
+      pendingSources.add(sourceKey);
+      pendingByElement.set(element, pendingSources);
+      observeElement(element);
+      return null;
+    }
+
+    const entry: InternalEntry = {
+      id: generateId(),
+      element,
+      sources: new Set([sourceKey]),
+      state: "masked",
+      visible: true,
+      lastVisibleAt: now(),
+    };
+    entriesById.set(entry.id, entry);
+    idByElement.set(element, entry.id);
+    elementById.set(entry.id, element);
+    pendingByElement.delete(element);
+    deferredByElement.delete(element);
+    mask.mask(element, entry.id);
+    observeElement(element);
+    return toPublicEntry(entry);
+  };
+
+  const register: SmartBlurRedactionRegistry["register"] = (element, source, options) =>
+    registerInternal(element, source, options, false);
+
+  const registerAutoSources: SmartBlurRedactionRegistry["registerAutoSources"] = (
+    element,
+    presetKeys,
+    options,
+  ) => {
+    let result: SmartBlurRedactionEntry | null = null;
+    for (const presetKey of presetKeys) {
+      result = register(element, { kind: "auto", presetKey }, options) ?? result;
+    }
+    return result;
+  };
+
+  const dropEntryIfEmpty = (entry: InternalEntry) => {
+    if (entry.sources.size === 0 && entry.state !== "dismissed") {
+      removeEntry(entry);
+    }
+  };
+
+  const replaceAutoSources: SmartBlurRedactionRegistry["replaceAutoSources"] = (
+    element,
+    presetKeys,
+  ) => {
+    const nextAutoSources = new Set([...presetKeys].map(smartBlurAutoSourceKey));
+    const exactEntry = getEntryByElement(element);
+
+    if (!exactEntry) {
+      const ancestorEntry = findEntryForElementInternal(element, true);
+      if (ancestorEntry || nextAutoSources.size === 0) {
+        return ancestorEntry ? toPublicEntry(ancestorEntry) : null;
+      }
+      let result: SmartBlurRedactionEntry | null = null;
+      for (const sourceKey of nextAutoSources) {
+        result = register(element, toSource(sourceKey), undefined) ?? result;
+      }
+      return result;
+    }
+
+    for (const source of exactEntry.sources) {
+      if (isAutoSource(source)) {
+        exactEntry.sources.delete(source);
+      }
+    }
+    for (const sourceKey of nextAutoSources) {
+      exactEntry.sources.add(sourceKey);
+    }
+    if (exactEntry.sources.size === 0 && exactEntry.state !== "dismissed") {
+      removeEntry(exactEntry);
+      return null;
+    }
+    if (exactEntry.state === "masked") {
+      mask.mask(element, exactEntry.id);
+    }
+    return toPublicEntry(exactEntry);
+  };
+
+  const removeSource: SmartBlurRedactionRegistry["removeSource"] = (element, source) => {
+    const entry = getEntryByElement(element);
+    if (!entry) {
+      return;
+    }
+    entry.sources.delete(smartBlurSourceKey(source));
+    dropEntryIfEmpty(entry);
+  };
+
+  const removeAutoSource: SmartBlurRedactionRegistry["removeAutoSource"] = (element, presetKey) =>
+    removeSource(element, { kind: "auto", presetKey });
+
+  const removeAutoSourcesForPreset: SmartBlurRedactionRegistry["removeAutoSourcesForPreset"] = (
+    presetKey,
+  ) => {
+    const sourceKey = smartBlurAutoSourceKey(presetKey);
+    for (const entry of entriesById.values()) {
+      if (entry.sources.delete(sourceKey)) {
+        dropEntryIfEmpty(entry);
+      }
+    }
+    for (const [element, sources] of pendingByElement.entries()) {
+      sources.delete(sourceKey);
+      if (sources.size === 0) {
+        pendingByElement.delete(element);
+        unobserveElement(element);
+      }
+    }
+    for (const [element, sources] of deferredByElement.entries()) {
+      sources.delete(sourceKey);
+      if (sources.size === 0) {
+        deferredByElement.delete(element);
+      }
+    }
+  };
+
+  const removeAllAutoSources: SmartBlurRedactionRegistry["removeAllAutoSources"] = () => {
+    for (const entry of entriesById.values()) {
+      for (const source of entry.sources) {
+        if (isAutoSource(source)) {
+          entry.sources.delete(source);
+        }
+      }
+      dropEntryIfEmpty(entry);
+    }
+    for (const element of pendingByElement.keys()) {
+      unobserveElement(element);
+    }
+    pendingByElement.clear();
+    deferredByElement.clear();
+  };
+
+  const resolveEntry = (elementOrId: Element | string): InternalEntry | undefined =>
+    typeof elementOrId === "string" ? entriesById.get(elementOrId) : getEntryByElement(elementOrId);
+
+  const dismiss: SmartBlurRedactionRegistry["dismiss"] = (elementOrId) => {
+    const entry = resolveEntry(elementOrId);
+    if (!entry || entry.state === "dismissed") {
+      return;
+    }
+    entry.state = "dismissed";
+    mask.unmask(entry.element);
+    unobserveElement(entry.element);
+  };
+
+  const restore: SmartBlurRedactionRegistry["restore"] = (elementOrId) => {
+    const entry = resolveEntry(elementOrId);
+    if (!entry || entry.state === "masked") {
+      return;
+    }
+    entry.state = "masked";
+    entry.visible = intersectsViewport(entry.element);
+    if (entry.visible) {
+      entry.lastVisibleAt = now();
+    }
+    mask.mask(entry.element, entry.id);
+    observeElement(entry.element);
+  };
+
+  const toggle: SmartBlurRedactionRegistry["toggle"] = (element) => {
+    const entry = findEntryForElementInternal(element, false);
+    if (!entry) {
+      return register(element, { kind: "manual" }, { forceVisible: true });
+    }
+    if (entry.state === "masked") {
+      dismiss(entry.element);
+    } else {
+      restore(entry.element);
+    }
+    return toPublicEntry(entry);
+  };
+
+  const pruneDisconnected: SmartBlurRedactionRegistry["pruneDisconnected"] = () => {
+    for (const entry of entriesById.values()) {
+      if (!entry.element.isConnected) {
+        removeEntry(entry);
+      }
+    }
+    for (const element of pendingByElement.keys()) {
+      if (!element.isConnected) {
+        pendingByElement.delete(element);
+        unobserveElement(element);
+      }
+    }
+    for (const element of deferredByElement.keys()) {
+      if (!element.isConnected) {
+        deferredByElement.delete(element);
+        unobserveElement(element);
+      }
+    }
+  };
+
+  const clear: SmartBlurRedactionRegistry["clear"] = () => {
+    for (const entry of entriesById.values()) {
+      mask.unmask(entry.element);
+      unobserveElement(entry.element);
+    }
+    entriesById.clear();
+    idByElement.clear();
+    elementById.clear();
+    for (const element of pendingByElement.keys()) {
+      unobserveElement(element);
+    }
+    pendingByElement.clear();
+    deferredByElement.clear();
+  };
+
+  const dispose: SmartBlurRedactionRegistry["dispose"] = () => {
+    clear();
+    observer?.disconnect();
+    observer = null;
+    disposed = true;
+  };
+
+  return {
+    register,
+    registerAutoSources,
+    replaceAutoSources,
+    removeSource,
+    removeAutoSource,
+    removeAutoSourcesForPreset,
+    removeAllAutoSources,
+    dismiss,
+    restore,
+    toggle,
+    entries: () => [...entriesById.values()].map(toPublicEntry),
+    getByElement: (element) => {
+      const entry = getEntryByElement(element);
+      return entry ? toPublicEntry(entry) : null;
+    },
+    getById: (id) => {
+      const entry = entriesById.get(id);
+      return entry ? toPublicEntry(entry) : null;
+    },
+    findEntryForElement: (element) => {
+      const entry = findEntryForElementInternal(element, false);
+      return entry ? toPublicEntry(entry) : null;
+    },
+    findAncestorEntry: (element) => {
+      const entry = findEntryForElementInternal(element, true);
+      return entry ? toPublicEntry(entry) : null;
+    },
+    isDismissed: (element) => {
+      const entry = findEntryForElementInternal(element, false);
+      return entry?.state === "dismissed";
+    },
+    pruneDisconnected,
+    clear,
+    dispose,
+  };
+};

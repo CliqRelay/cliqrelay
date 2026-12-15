@@ -39,11 +39,13 @@ export const Default: Story = {
     await expect(canvas.getByText("Synced")).toBeVisible();
     await expect(canvas.getAllByText("Smart Blur").length).toBeGreaterThan(0);
     await expect(
-      canvas.getByText("Blur email addresses, phone numbers, and API keys in captures."),
+      canvas.getByText(
+        "Blur email addresses, phone numbers, and API keys on pages and in captures.",
+      ),
     ).toBeVisible();
     await expect(canvas.getByText("Presets")).toBeVisible();
     await expect(canvas.getByText("3 of 3 on")).toBeVisible();
-    await expect(canvas.getByText("Blur email addresses in captures.")).toBeVisible();
+    await expect(canvas.getByText("Blur email addresses on pages and in captures.")).toBeVisible();
   },
 };
 
@@ -60,7 +62,7 @@ export const SmartBlurActive: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Active")).toBeVisible();
     await expect(canvas.getByText("2 of 3 on")).toBeVisible();
-    await expect(canvas.getByText("Blur API keys in captures.")).toBeVisible();
+    await expect(canvas.getByText("Blur API keys on pages and in captures.")).toBeVisible();
   },
 };
 

@@ -7,7 +7,7 @@ import type { RecordingStatus } from "@/models";
 import { createCaptureService } from "@/services/capture";
 import { createHighlightOverlay } from "@/services/highlight";
 import { recordingStatusStore } from "@/services/recording";
-import { createContentSmartBlurState, createSmartBlurPicker } from "@/services/smart-blur";
+import { createContentSmartBlurController } from "@/services/smart-blur";
 import { isAllowedOrigin } from "@/utils/http";
 import { isMessageOfType } from "@/utils/message";
 
@@ -30,25 +30,12 @@ export default defineContentScript({
     });
     const stopCapture = captureService.start();
 
-    const smartBlurState = createContentSmartBlurState();
-
-    const smartBlurPicker = createSmartBlurPicker();
-    let armed = false;
+    const smartBlurController = createContentSmartBlurController();
     let hasObservedArmed = false;
-    let isVisible = document.visibilityState === "visible";
-
-    const syncPicker = () => {
-      if (armed && isRecording && isVisible) {
-        smartBlurPicker.enable();
-      } else {
-        smartBlurPicker.disable();
-      }
-    };
 
     const applyArmed = (next: boolean) => {
       hasObservedArmed = true;
-      armed = next;
-      syncPicker();
+      smartBlurController.setPickModeEnabled(next);
     };
     void Promise.resolve()
       .then(() =>
@@ -61,12 +48,6 @@ export default defineContentScript({
       })
       .catch(() => {});
 
-    const handleVisibilityChange = () => {
-      isVisible = document.visibilityState === "visible";
-      syncPicker();
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
     const highlightOverlay = createHighlightOverlay();
     let hasObservedStatus = false;
     const applyRecordingStatus = (status: RecordingStatus) => {
@@ -77,10 +58,6 @@ export default defineContentScript({
       } else {
         highlightOverlay.disable();
       }
-      if (status === "stopped" || status === "idle") {
-        smartBlurPicker.clear();
-      }
-      syncPicker();
     };
     const unwatchRecordingStatus = recordingStatusStore.watch(applyRecordingStatus);
     void recordingStatusStore.get().then((status) => {
@@ -90,9 +67,7 @@ export default defineContentScript({
     });
 
     ctx.onInvalidated(() => {
-      smartBlurState.dispose();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      smartBlurPicker.dispose();
+      smartBlurController.dispose();
       unwatchRecordingStatus();
       highlightOverlay.disable();
       stopCapture();
@@ -115,12 +90,12 @@ export default defineContentScript({
       }
 
       if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.HIGHLIGHT_SUPPRESS)) {
-        return Promise.all([highlightOverlay.suppress(), smartBlurPicker.suppressOutlines()]);
+        return Promise.all([highlightOverlay.suppress(), smartBlurController.suppressOutlines()]);
       }
 
       if (isMessageOfType(message, RUNTIME_MESSAGE_TYPES.HIGHLIGHT_RESTORE)) {
         highlightOverlay.restore();
-        smartBlurPicker.restoreOutlines();
+        smartBlurController.restoreOutlines();
         return Promise.resolve();
       }
     });

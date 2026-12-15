@@ -36,7 +36,7 @@ export function SettingsView({
               <div className="flex min-w-0 flex-col gap-0.5">
                 <CardTitle>Smart Blur</CardTitle>
                 <CardDescription className="text-[11px] leading-relaxed">
-                  Blur email addresses, phone numbers, and API keys in captures.
+                  Blur email addresses, phone numbers, and API keys on pages and in captures.
                 </CardDescription>
               </div>
             </div>

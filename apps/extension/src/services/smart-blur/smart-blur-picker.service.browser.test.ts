@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { createSmartBlurPicker } from "./smart-blur-picker.service";
 import type { SmartBlurPicker } from "@/models";
-import { SMART_BLUR_MASK_HOST_ID } from "@/models";
+import { SMART_BLUR_ID_ATTRIBUTE, SMART_BLUR_MASK_HOST_ID } from "@/models";
 import { SMART_BLUR_RADIUS_PX } from "@/utils/constants";
 
 const FIXTURE = `
@@ -55,7 +55,7 @@ describe("smart blur picker in a real browser", () => {
     await userEvent.click(save);
 
     expect(onClick).not.toHaveBeenCalled();
-    expect(save.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(save.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
     expect(save.style.getPropertyValue("filter")).toBe(`blur(${SMART_BLUR_RADIUS_PX}px)`);
   });
 
@@ -68,7 +68,7 @@ describe("smart blur picker in a real browser", () => {
     await userEvent.click(save);
 
     expect(onClick).not.toHaveBeenCalled();
-    expect(save.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(save.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(save.style.getPropertyValue("filter")).toBe("");
   });
 
@@ -82,7 +82,7 @@ describe("smart blur picker in a real browser", () => {
     await userEvent.click(save);
 
     expect(onClick).toHaveBeenCalledTimes(1);
-    expect(save.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(save.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
   });
 
   test("shows a dashed red outline box over the blurred element", async () => {

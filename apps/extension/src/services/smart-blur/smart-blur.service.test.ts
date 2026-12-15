@@ -86,6 +86,28 @@ describe("smart blur state service", () => {
     });
   });
 
+  test("watch notifies listeners of snapshot changes and unwatch stops them", async () => {
+    const getSettings = vi.fn().mockResolvedValue(settingsWith({ enabled: false }));
+    let listener: ((settings: ExtensionSettings) => void) | undefined;
+    const watchSettings = vi.fn((next: (settings: ExtensionSettings) => void) => {
+      listener = next;
+      return () => {};
+    });
+
+    const state = createSmartBlurState({ getSettings, watchSettings });
+    const seen: boolean[] = [];
+    const unwatch = state.watch((settings) => seen.push(settings.enabled));
+    await flush();
+
+    listener?.(settingsWith({ enabled: true }));
+    expect(seen).toEqual([false, true]);
+
+    unwatch();
+    listener?.(settingsWith({ enabled: false }));
+    expect(seen).toEqual([false, true]);
+    state.dispose();
+  });
+
   test("dispose removes the listener and ignores later changes", async () => {
     const getSettings = vi.fn().mockResolvedValue(settingsWith({ enabled: false }));
     const unwatch = vi.fn();

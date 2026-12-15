@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { createSmartBlurMask } from "./smart-blur-mask.service";
 import { createSmartBlurPicker } from "./smart-blur-picker.service";
+import { createSmartBlurRedactionRegistry } from "./smart-blur-redaction-registry.service";
 import type { SmartBlurPicker } from "@/models";
-import { SMART_BLUR_MASK_HOST_ID } from "@/models";
+import { SMART_BLUR_ID_ATTRIBUTE, SMART_BLUR_MASK_HOST_ID } from "@/models";
 import { SMART_BLUR_RADIUS_PX } from "@/utils/constants";
 
 const dispatch = (target: Element, type: string, detail = 1): MouseEvent => {
@@ -67,7 +69,7 @@ describe("smart blur picker", () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(onClick).not.toHaveBeenCalled();
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
     expect(secret.style.getPropertyValue("filter")).toBe(`blur(${SMART_BLUR_RADIUS_PX}px)`);
     expect(picker.isEnabled()).toBe(true);
   });
@@ -77,19 +79,19 @@ describe("smart blur picker", () => {
     click(secret);
     click(secret);
 
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(secret.style.getPropertyValue("filter")).toBe("");
   });
 
   test("clicking a child unblurs the blurred ancestor", () => {
     picker.enable();
     click(panel);
-    expect(panel.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(panel.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
 
     click(secret);
 
-    expect(panel.getAttribute("data-cliqrelay-blurred")).toBeNull();
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(panel.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
   });
 
   test("restores an existing inline filter and its priority", () => {
@@ -139,14 +141,14 @@ describe("smart blur picker", () => {
     picker.disable();
 
     expect(picker.isEnabled()).toBe(false);
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
 
     const onClick = vi.fn();
     secret.addEventListener("click", onClick);
     const event = click(secret);
     expect(event.defaultPrevented).toBe(false);
     expect(onClick).toHaveBeenCalledTimes(1);
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
   });
 
   test("clear restores every blurred element", () => {
@@ -156,7 +158,7 @@ describe("smart blur picker", () => {
 
     picker.clear();
 
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(secret.style.getPropertyValue("filter")).toBe("");
   });
 
@@ -164,13 +166,13 @@ describe("smart blur picker", () => {
     picker.enable();
 
     click(secret, 2);
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
 
     click(document.body);
-    expect(document.body.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(document.body.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
 
     click(document.documentElement);
-    expect(document.documentElement.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(document.documentElement.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
   });
 
   test("supports SVG elements", () => {
@@ -182,7 +184,7 @@ describe("smart blur picker", () => {
 
     click(rect as unknown as Element);
 
-    expect(rect.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(rect.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
   });
 
   test("sets and restores the document cursor", () => {
@@ -229,7 +231,7 @@ describe("smart blur picker", () => {
 
     picker.disable();
     expect(getMaskBoxes()[0]?.style.display).toBe("none");
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBe("true");
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
 
     picker.enable();
     await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
@@ -249,6 +251,33 @@ describe("smart blur picker", () => {
     await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
   });
 
+  test("automatic and manual entries share outlines, ids and toggle behaviour", async () => {
+    stubSecretRect();
+    const sharedMask = createSmartBlurMask(document);
+    const sharedRegistry = createSmartBlurRedactionRegistry({ mask: sharedMask, root: document });
+    const sharedPicker = createSmartBlurPicker(document, {
+      mask: sharedMask,
+      registry: sharedRegistry,
+    });
+    sharedRegistry.register(secret, { kind: "auto", presetKey: "emailAddresses" });
+    sharedPicker.enable();
+
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
+
+    click(secret);
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(sharedRegistry.getByElement(secret)?.state).toBe("dismissed");
+
+    click(secret);
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+    expect(sharedRegistry.getByElement(secret)?.sources.has("auto:emailAddresses")).toBe(true);
+
+    sharedPicker.dispose();
+    sharedRegistry.dispose();
+    sharedMask.dispose();
+  });
+
   test("dispose disables interception and restores blurs", () => {
     picker.enable();
     click(secret);
@@ -256,7 +285,7 @@ describe("smart blur picker", () => {
     picker.dispose();
 
     expect(picker.isEnabled()).toBe(false);
-    expect(secret.getAttribute("data-cliqrelay-blurred")).toBeNull();
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(secret.style.getPropertyValue("filter")).toBe("");
     expect(document.getElementById(SMART_BLUR_MASK_HOST_ID)).toBeNull();
 
