@@ -5,6 +5,7 @@ import type { GetSettings, WatchSettings } from "@/services/settings/settings.se
 export type SmartBlurState = {
   getSnapshot: () => SmartBlurSettings;
   isActive: () => boolean;
+  watch: (listener: (settings: SmartBlurSettings) => void) => () => void;
   dispose: () => void;
 };
 
@@ -23,6 +24,13 @@ export const createSmartBlurState = ({
   };
   let hasObserved = false;
   let isDisposed = false;
+  const listeners = new Set<(settings: SmartBlurSettings) => void>();
+
+  const notify = () => {
+    for (const listener of listeners) {
+      listener(snapshot);
+    }
+  };
 
   const unwatch = watchSettings((settings) => {
     if (isDisposed) {
@@ -30,12 +38,14 @@ export const createSmartBlurState = ({
     }
     hasObserved = true;
     snapshot = settings.smartBlur;
+    notify();
   });
 
   void getSettings()
     .then((settings) => {
       if (!isDisposed && !hasObserved) {
         snapshot = settings.smartBlur;
+        notify();
       }
     })
     .catch(() => {});
@@ -43,8 +53,15 @@ export const createSmartBlurState = ({
   return {
     getSnapshot: () => snapshot,
     isActive: () => isSmartBlurActive(snapshot),
+    watch: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     dispose: () => {
       isDisposed = true;
+      listeners.clear();
       unwatch();
     },
   };

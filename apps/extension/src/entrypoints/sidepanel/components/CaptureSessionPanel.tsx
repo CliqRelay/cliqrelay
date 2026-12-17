@@ -88,8 +88,6 @@ export function CaptureSessionPanel({
         ? "Pick mode is armed and resumes when recording resumes."
         : "Pick mode on — click elements to blur or unblur them."))
     : null;
-  const pickModeHint =
-    !smartBlurPickMode?.armed && !pickModeStatusMessage ? (smartBlurPickMode?.hint ?? null) : null;
   const handlePauseResume = isPaused ? onResume : onPause;
 
   return (
@@ -172,17 +170,6 @@ export function CaptureSessionPanel({
                   <Crosshair className="size-3.5 shrink-0 text-muted-foreground/70" />
                   <span className="text-[11px] font-medium text-muted-foreground">
                     {pickModeStatusMessage}
-                  </span>
-                </StatusStrip>
-              </Collapsible>
-            )}
-
-            {showPickModeToggle && !pickModeStatusMessage && pickModeHint && (
-              <Collapsible key="pick-mode-hint">
-                <StatusStrip>
-                  <Crosshair className="size-3.5 shrink-0 text-muted-foreground/70" />
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    {pickModeHint}
                   </span>
                 </StatusStrip>
               </Collapsible>

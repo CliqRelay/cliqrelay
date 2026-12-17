@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { createSmartBlurContentController } from "./smart-blur-content.controller";
+import type { SmartBlurState } from "./smart-blur.service";
+import type {
+  RecordingStatus,
+  RecordingStatusStore,
+  SmartBlurContentController,
+  SmartBlurSettings,
+} from "@/models";
+import { SMART_BLUR_ID_ATTRIBUTE } from "@/models";
+
+const settingsWith = (
+  overrides: { enabled?: boolean; presets?: Partial<SmartBlurSettings["presets"]> } = {},
+): SmartBlurSettings => ({
+  enabled: overrides.enabled ?? true,
+  presets: {
+    emailAddresses: true,
+    phoneNumbers: true,
+    apiKeys: true,
+    ...overrides.presets,
+  },
+});
+
+const createFakeState = (initial: SmartBlurSettings) => {
+  let snapshot = initial;
+  const listeners = new Set<(settings: SmartBlurSettings) => void>();
+  const state: SmartBlurState = {
+    getSnapshot: () => snapshot,
+    isActive: () => snapshot.enabled && Object.values(snapshot.presets).some(Boolean),
+    watch: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    dispose: vi.fn(),
+  };
+  const setSettings = (next: SmartBlurSettings) => {
+    snapshot = next;
+    for (const listener of listeners) {
+      listener(next);
+    }
+  };
+  return { state, setSettings };
+};
+
+const createFakeRecordingStore = (initial: RecordingStatus) => {
+  let status = initial;
+  const listeners = new Set<(status: RecordingStatus) => void>();
+  const store: RecordingStatusStore = {
+    get: async () => status,
+    set: async (next) => {
+      status = next;
+    },
+    watch: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const setStatus = (next: RecordingStatus) => {
+    status = next;
+    for (const listener of listeners) {
+      listener(next);
+    }
+  };
+  return { store, setStatus };
+};
+
+const flush = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+describe("smart blur content controller", () => {
+  let attachShadowSpy: ReturnType<typeof vi.spyOn>;
+  let controller: SmartBlurContentController | undefined;
+
+  const setup = (initialStatus: RecordingStatus = "recording") => {
+    document.body.innerHTML = `<span id="contact">john.doe@example.com</span>`;
+    const fakeState = createFakeState(settingsWith());
+    const fakeRecording = createFakeRecordingStore(initialStatus);
+    controller = createSmartBlurContentController({
+      smartBlurState: fakeState.state,
+      recordingStatusStore: fakeRecording.store,
+      root: document,
+    });
+    return { fakeState, fakeRecording };
+  };
+
+  beforeEach(() => {
+    attachShadowSpy = vi.spyOn(HTMLElement.prototype, "attachShadow");
+    document.body.innerHTML = "";
+  });
+
+  afterEach(() => {
+    controller?.dispose();
+    controller = undefined;
+    attachShadowSpy.mockRestore();
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  test("scans and masks visible PII only while recording", async () => {
+    setup("idle");
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+
+  test("starts scanning when recording begins and stops when it stops", async () => {
+    const { fakeRecording } = setup("idle");
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+
+    fakeRecording.setStatus("recording");
+    await flush();
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    fakeRecording.setStatus("stopped");
+    await flush();
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+
+  test("pausing keeps masks but stops scanning new content", async () => {
+    const { fakeRecording } = setup("recording");
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    fakeRecording.setStatus("paused");
+    await flush();
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    document.body.insertAdjacentHTML("beforeend", `<span id="late">john.doe@example.com</span>`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(document.getElementById("late")?.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+
+  test("turning a preset off unblurs its automatic entries", async () => {
+    const { fakeState } = setup("recording");
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    fakeState.setSettings(settingsWith({ presets: { emailAddresses: false } }));
+    await flush();
+
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+
+  test("disabling Smart Blur removes automatic sources and stops scanning", async () => {
+    const { fakeState } = setup("recording");
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    fakeState.setSettings(settingsWith({ enabled: false }));
+    await flush();
+
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+
+  test("becoming hidden stops scanning while keeping masks, becoming visible resumes", async () => {
+    setup("recording");
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    Object.defineProperty(document, "visibilityState", {
+      value: "hidden",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<span id="hidden-late">john.doe@example.com</span>`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(
+      document.getElementById("hidden-late")?.getAttribute(SMART_BLUR_ID_ATTRIBUTE),
+    ).toBeNull();
+
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(
+      document.getElementById("hidden-late")?.getAttribute(SMART_BLUR_ID_ATTRIBUTE),
+    ).toBeTruthy();
+  });
+
+  test("suppressOutlines flushes a bounded viewport scan before hiding outlines", async () => {
+    setup("recording");
+    await flush();
+    document.body.insertAdjacentHTML("beforeend", `<span id="late">john.doe@example.com</span>`);
+
+    await controller?.suppressOutlines();
+
+    expect(document.getElementById("late")?.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+  });
+
+  test("dispose clears masks and ignores later status changes", async () => {
+    const { fakeRecording } = setup("recording");
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    controller?.dispose();
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    fakeRecording.setStatus("stopped");
+    fakeRecording.setStatus("recording");
+    await flush();
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+});

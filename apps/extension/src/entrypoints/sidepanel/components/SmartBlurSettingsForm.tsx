@@ -190,7 +190,7 @@ export function SmartBlurSettingsForm({
                   <span aria-live="polite">{active && <Badge>Active</Badge>}</span>
                 </span>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  Blur the content types you choose in captures and screenshots.
+                  Blur the content types you choose on pages and in captures.
                 </p>
               </div>
             ) : (
