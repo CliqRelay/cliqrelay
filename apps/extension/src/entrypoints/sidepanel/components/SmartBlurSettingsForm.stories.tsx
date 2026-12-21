@@ -61,7 +61,7 @@ export const SettingsVariant: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Presets")).toBeVisible();
     await expect(canvas.getByText("2 of 3 on")).toBeVisible();
-    await expect(canvas.getByText("Blur phone numbers in captures.")).toBeVisible();
+    await expect(canvas.getByText("Blur phone numbers on pages and in captures.")).toBeVisible();
     await expect(canvas.getByText("Active")).toBeVisible();
     await expect(canvas.queryByText("Configure Smart Blur presets")).toBeNull();
   },

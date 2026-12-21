@@ -36,7 +36,12 @@ import {
   createRecordingStateMachine,
   recordingStatusStore,
 } from "@/services/recording";
-import { captureVisibleTab, createScreenshotFrameSource, getTab } from "@/services/screenshot";
+import {
+  captureVisibleTab,
+  createScreenshotFrameSource,
+  getTab,
+  setHighlightSuppressed,
+} from "@/services/screenshot";
 import { createOffscreenStream } from "@/services/screenshot/offscreen-stream.service";
 import { createStreamFrameSource } from "@/services/screenshot/stream-frame-source";
 import { getSettings, updateSettings } from "@/services/settings";
@@ -56,6 +61,7 @@ export default defineBackground(() => {
     captureVisibleTab,
     getTab,
     storage: browser.storage.session,
+    setHighlightSuppressed,
   });
 
   const offscreenDocumentUrl = "/offscreen.html";

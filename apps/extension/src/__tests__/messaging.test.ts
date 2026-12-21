@@ -19,23 +19,14 @@ const statusStoreMock = {
   set: vi.fn(),
   watch: vi.fn(() => unwatchMock),
 };
-const smartBlurDisposeMock = vi.fn();
-const createContentSmartBlurStateMock = vi.fn(() => ({
-  getSnapshot: vi.fn(),
-  isActive: vi.fn(() => false),
-  dispose: smartBlurDisposeMock,
-}));
 const sendRuntimeMessageMock = vi.fn();
-const pickerMock = {
-  enable: vi.fn(),
-  disable: vi.fn(),
-  isEnabled: vi.fn(() => false),
-  clear: vi.fn(),
-  dispose: vi.fn(),
+const controllerMock = {
+  setPickModeEnabled: vi.fn(),
   suppressOutlines: vi.fn().mockResolvedValue(undefined),
   restoreOutlines: vi.fn(),
+  dispose: vi.fn(),
 };
-const createSmartBlurPickerMock = vi.fn(() => pickerMock);
+const createContentSmartBlurControllerMock = vi.fn(() => controllerMock);
 
 vi.mock("wxt/browser", () => ({
   browser: {
@@ -66,8 +57,7 @@ vi.mock("@/services/recording", () => ({
 }));
 
 vi.mock("@/services/smart-blur", () => ({
-  createContentSmartBlurState: createContentSmartBlurStateMock,
-  createSmartBlurPicker: createSmartBlurPickerMock,
+  createContentSmartBlurController: createContentSmartBlurControllerMock,
 }));
 
 const ctx = { onInvalidated: vi.fn() };
@@ -151,113 +141,41 @@ describe("content script", () => {
 
     expect(overlayMock.suppress).toHaveBeenCalledTimes(1);
     expect(overlayMock.restore).toHaveBeenCalledTimes(1);
-    expect(pickerMock.suppressOutlines).toHaveBeenCalledTimes(1);
-    expect(pickerMock.restoreOutlines).toHaveBeenCalledTimes(1);
+    expect(controllerMock.suppressOutlines).toHaveBeenCalledTimes(1);
+    expect(controllerMock.restoreOutlines).toHaveBeenCalledTimes(1);
   }, 60_000);
 
-  test("creates the smart blur state subscription on load", async () => {
+  test("creates the smart blur content controller on load", async () => {
     await loadContentScript();
 
-    expect(createContentSmartBlurStateMock).toHaveBeenCalledTimes(1);
+    expect(createContentSmartBlurControllerMock).toHaveBeenCalledTimes(1);
   }, 60_000);
 
-  test("enables the picker when armed, recording and visible", async () => {
-    statusStoreMock.get.mockResolvedValue("recording");
+  test("forwards the initial pick mode to the controller", async () => {
     armPickModeOnLoad();
 
     await loadContentScript();
 
-    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
+    await vi.waitFor(() => expect(controllerMock.setPickModeEnabled).toHaveBeenCalledWith(true));
     expect(sendRuntimeMessageMock).toHaveBeenCalledWith({
       type: RUNTIME_MESSAGE_TYPES.GET_SMART_BLUR_PICK_MODE,
     });
   }, 60_000);
 
-  test("enables the picker when the background broadcasts armed", async () => {
-    statusStoreMock.get.mockResolvedValue("recording");
-
+  test("forwards pick mode broadcasts to the controller", async () => {
     await loadContentScript();
-    await vi.waitFor(() => expect(pickerMock.enable).not.toHaveBeenCalled());
-    pickerMock.enable.mockClear();
 
     await getMessageListener()({
       type: RUNTIME_MESSAGE_TYPES.SMART_BLUR_PICK_MODE_CHANGED,
       pickMode: true,
     });
-
-    expect(pickerMock.enable).toHaveBeenCalled();
-  }, 60_000);
-
-  test("disables the picker when the document becomes hidden", async () => {
-    statusStoreMock.get.mockResolvedValue("recording");
-    armPickModeOnLoad();
-
-    await loadContentScript();
-    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
-    pickerMock.disable.mockClear();
-
-    Object.defineProperty(document, "visibilityState", {
-      value: "hidden",
-      configurable: true,
-    });
-    document.dispatchEvent(new Event("visibilitychange"));
-
-    expect(pickerMock.disable).toHaveBeenCalled();
-  }, 60_000);
-
-  test("disables the picker on pause without clearing blurs", async () => {
-    statusStoreMock.get.mockResolvedValue("recording");
-    armPickModeOnLoad();
-
-    await loadContentScript();
-    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
-    pickerMock.disable.mockClear();
-    pickerMock.clear.mockClear();
-
-    const [[onStatusChange]] = statusStoreMock.watch.mock.calls as unknown as [
-      [(status: RecordingStatus) => void],
-    ];
-    onStatusChange("paused");
-
-    expect(pickerMock.disable).toHaveBeenCalled();
-    expect(pickerMock.clear).not.toHaveBeenCalled();
-  }, 60_000);
-
-  test("clears then disables the picker when recording stops", async () => {
-    statusStoreMock.get.mockResolvedValue("recording");
-    armPickModeOnLoad();
-
-    await loadContentScript();
-    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
-    pickerMock.clear.mockClear();
-    pickerMock.disable.mockClear();
-
-    const [[onStatusChange]] = statusStoreMock.watch.mock.calls as unknown as [
-      [(status: RecordingStatus) => void],
-    ];
-    onStatusChange("stopped");
-
-    expect(pickerMock.clear).toHaveBeenCalledTimes(1);
-    expect(pickerMock.disable).toHaveBeenCalled();
-    expect(pickerMock.clear.mock.invocationCallOrder[0]).toBeLessThan(
-      pickerMock.disable.mock.invocationCallOrder[0] ?? 0,
-    );
-  }, 60_000);
-
-  test("disables the picker when pick mode is disarmed", async () => {
-    statusStoreMock.get.mockResolvedValue("recording");
-    armPickModeOnLoad();
-
-    await loadContentScript();
-    await vi.waitFor(() => expect(pickerMock.enable).toHaveBeenCalled());
-    pickerMock.disable.mockClear();
+    expect(controllerMock.setPickModeEnabled).toHaveBeenCalledWith(true);
 
     await getMessageListener()({
       type: RUNTIME_MESSAGE_TYPES.SMART_BLUR_PICK_MODE_CHANGED,
       pickMode: false,
     });
-
-    expect(pickerMock.disable).toHaveBeenCalled();
+    expect(controllerMock.setPickModeEnabled).toHaveBeenCalledWith(false);
   }, 60_000);
 
   test("cleans up when the content script is invalidated", async () => {
@@ -266,9 +184,8 @@ describe("content script", () => {
 
     onInvalidated();
 
-    expect(smartBlurDisposeMock).toHaveBeenCalledTimes(1);
+    expect(controllerMock.dispose).toHaveBeenCalledTimes(1);
     expect(unwatchMock).toHaveBeenCalled();
-    expect(pickerMock.dispose).toHaveBeenCalledTimes(1);
     expect(overlayMock.disable).toHaveBeenCalled();
     expect(stopCaptureMock).toHaveBeenCalled();
   }, 60_000);

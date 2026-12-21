@@ -7,6 +7,7 @@ import type {
   PendingFrameConsumeOptions,
   PendingFrameService,
   PendingFrameStore,
+  SetHighlightSuppressed,
 } from "@/models";
 import { isSamePageUrl, pendingFrameSchema } from "@/models";
 import {
@@ -38,6 +39,7 @@ type PendingFrameServiceDeps = {
   captureVisibleTab: CaptureVisibleTab;
   getTab: GetTab;
   storage: PendingFrameStore;
+  setHighlightSuppressed?: SetHighlightSuppressed;
   now?: () => number;
   ttlMs?: number;
   maxEntries?: number;
@@ -48,6 +50,7 @@ export const createPendingFrameService = ({
   captureVisibleTab,
   getTab,
   storage,
+  setHighlightSuppressed,
   now = Date.now,
   ttlMs = PENDING_FRAME_TTL_MS,
   maxEntries = PENDING_FRAME_MAX_ENTRIES,
@@ -95,7 +98,20 @@ export const createPendingFrameService = ({
     let dataUrl: Promise<string>;
 
     try {
-      dataUrl = captureVisibleTab(input.windowId, { format: "jpeg" });
+      dataUrl = setHighlightSuppressed
+        ? (async () => {
+            await setHighlightSuppressed(input.tabId, true);
+            try {
+              const tabBeforeCapture = await getTab(input.tabId);
+              if (!tabBeforeCapture.active || tabBeforeCapture.windowId !== input.windowId) {
+                throw new Error("Active tab changed before pending frame capture");
+              }
+              return await captureVisibleTab(input.windowId, { format: "jpeg" });
+            } finally {
+              await setHighlightSuppressed(input.tabId, false);
+            }
+          })()
+        : captureVisibleTab(input.windowId, { format: "jpeg" });
     } catch (error) {
       logFailure(error);
       return Promise.resolve(null);

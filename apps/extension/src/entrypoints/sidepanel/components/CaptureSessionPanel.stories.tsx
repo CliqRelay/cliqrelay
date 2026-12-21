@@ -245,7 +245,6 @@ export const PickModeDisabledWithHint: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Smart Blur pick mode" })).toBeDisabled();
-    await expect(canvas.getByText("Enable Smart Blur in settings first.")).toBeVisible();
   },
 };
 

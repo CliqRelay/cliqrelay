@@ -50,7 +50,7 @@ const frame = (overrides: Partial<PendingFrame> = {}): PendingFrame => ({
   ...overrides,
 });
 
-const setup = () => {
+const setup = (options: { withSuppression?: boolean } = {}) => {
   let clock = 5000;
   const { store, read } = createStorage();
   const captureVisibleTab = vi.fn().mockResolvedValue("data:image/jpeg;base64,abc123");
@@ -60,11 +60,13 @@ const setup = () => {
     active: true,
   });
   const log = vi.fn();
+  const setHighlightSuppressed = vi.fn().mockResolvedValue(undefined);
 
   const service = createPendingFrameService({
     captureVisibleTab,
     getTab,
     storage: store,
+    ...(options.withSuppression ? { setHighlightSuppressed } : {}),
     now: () => clock,
     ttlMs: 30_000,
     maxEntries: 8,
@@ -75,6 +77,7 @@ const setup = () => {
     service,
     captureVisibleTab,
     getTab,
+    setHighlightSuppressed,
     store,
     read,
     log,
@@ -101,6 +104,36 @@ describe("pending frame service", () => {
 
     expect(order).toEqual(["capture", "after-call"]);
     expect(captureVisibleTab).toHaveBeenCalledWith(2, { format: "jpeg" });
+  });
+
+  test("suppresses highlights around the capture when a suppressor is provided", async () => {
+    const { service, captureVisibleTab, setHighlightSuppressed } = setup({
+      withSuppression: true,
+    });
+    const order: string[] = [];
+    setHighlightSuppressed.mockImplementation(async (_tabId: number, suppressed: boolean) => {
+      order.push(suppressed ? "suppress" : "restore");
+    });
+    captureVisibleTab.mockImplementation(() => {
+      order.push("capture");
+      return Promise.resolve("data:image/jpeg;base64,abc123");
+    });
+
+    await service.capture({ tabId: 1, windowId: 2, captureId: "capture-1" });
+
+    expect(order).toEqual(["suppress", "capture", "restore"]);
+    expect(setHighlightSuppressed).toHaveBeenCalledWith(1, true);
+    expect(setHighlightSuppressed).toHaveBeenCalledWith(1, false);
+  });
+
+  test("aborts before capturing when the sender tab is no longer active after suppression", async () => {
+    const { service, captureVisibleTab, getTab } = setup({ withSuppression: true });
+    getTab.mockResolvedValueOnce({ windowId: 2, url: "https://angular.dev", active: false });
+
+    const captured = await service.capture({ tabId: 1, windowId: 2, captureId: "capture-1" });
+
+    expect(captured).toBeNull();
+    expect(captureVisibleTab).not.toHaveBeenCalled();
   });
 
   test("stores the frame under the capture id and consumes it once", async () => {
