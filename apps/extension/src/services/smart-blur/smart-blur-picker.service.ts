@@ -6,6 +6,7 @@ import type { SmartBlurMask, SmartBlurPicker, SmartBlurRedactionRegistry } from 
 export type SmartBlurPickerDependencies = {
   mask?: SmartBlurMask;
   registry?: SmartBlurRedactionRegistry;
+  isTrustedEvent?: (event: Event) => boolean;
 };
 
 type StoredStyle = { value: string; priority: string };
@@ -84,7 +85,7 @@ export const createSmartBlurPicker = (
   const handleClick = (event: MouseEvent) => {
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.detail > 1) {
+    if (!(dependencies.isTrustedEvent?.(event) ?? event.isTrusted) || event.detail > 1) {
       return;
     }
     const target = resolveTarget(event);

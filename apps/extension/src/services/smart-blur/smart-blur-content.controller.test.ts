@@ -270,6 +270,10 @@ describe("smart blur content controller", () => {
     expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
 
     fakeState.setSettings(settingsWith({ presets: { emailAddresses: false } }));
+    expect(
+      child.getAttribute(SMART_BLUR_ID_ATTRIBUTE),
+      "descendant is re-masked synchronously by the preset-off viewport scan",
+    ).toBeTruthy();
     await flush();
     await new Promise((resolve) => setTimeout(resolve, 20));
 

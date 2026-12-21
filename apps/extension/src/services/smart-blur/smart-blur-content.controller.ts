@@ -101,6 +101,9 @@ export const createSmartBlurContentController = (
     );
 
     syncScanner();
+    if (presetTurnedOff && isScanningActive()) {
+      scanner.scanViewportSync();
+    }
     if ((becameActive || presetTurnedOff) && isScanningActive()) {
       scanner.scanDocument();
     }

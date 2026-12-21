@@ -422,6 +422,138 @@ describe("smart blur redaction registry", () => {
       expect(registry.getByElement(parent)?.state).toBe("dismissed");
     });
 
+    test("a manual descendant stays covered by an automatic ancestor and is restored when it is removed", () => {
+      const { registry, mask } = setup();
+      const { parent, child } = makeParentWithChild();
+      const childEntry = registry.register(child, { kind: "manual" }, { forceVisible: true });
+
+      registry.register(
+        parent,
+        { kind: "auto", presetKey: "emailAddresses" },
+        { forceVisible: true },
+      );
+
+      expect(
+        [...(registry.getByElement(child)?.sources ?? [])],
+        "manual intent is retained while covered",
+      ).toEqual(["manual"]);
+      expect(mask.unmask).toHaveBeenCalledWith(child);
+
+      vi.mocked(mask.mask).mockClear();
+      registry.replaceAutoSources(parent, []);
+
+      expect(registry.getByElement(parent)).toBeNull();
+      expect(mask.mask).toHaveBeenCalledWith(child, childEntry?.id);
+    });
+
+    test("dismissing an ancestor reveals a covered manual descendant without remasking it", () => {
+      const { registry, mask } = setup();
+      const { parent, child } = makeParentWithChild();
+      const childEntry = registry.register(child, { kind: "manual" }, { forceVisible: true });
+      const parentEntry = registry.register(
+        parent,
+        { kind: "auto", presetKey: "emailAddresses" },
+        { forceVisible: true },
+      );
+
+      vi.mocked(mask.mask).mockClear();
+      registry.toggle(parent);
+
+      expect(registry.getByElement(parent)?.state).toBe("dismissed");
+      expect(mask.mask).not.toHaveBeenCalledWith(child, childEntry?.id);
+
+      registry.toggle(parent);
+      expect(mask.mask).toHaveBeenCalledWith(parent, parentEntry?.id);
+      expect(mask.mask).not.toHaveBeenCalledWith(child, childEntry?.id);
+    });
+
+    test("a dismissed descendant stays dismissed when an ancestor mask is removed", () => {
+      const { registry, mask } = setup();
+      const { parent, child } = makeParentWithChild();
+      registry.register(child, { kind: "auto", presetKey: "emailAddresses" });
+      registry.toggle(child);
+      registry.register(
+        parent,
+        { kind: "auto", presetKey: "emailAddresses" },
+        { forceVisible: true },
+      );
+
+      expect(registry.getByElement(child)?.state).toBe("dismissed");
+
+      vi.mocked(mask.mask).mockClear();
+      registry.replaceAutoSources(parent, []);
+
+      expect(registry.getByElement(child)?.state).toBe("dismissed");
+      expect(mask.mask).not.toHaveBeenCalledWith(child, expect.anything());
+    });
+
+    test("dismissing an ancestor covers a child moved under it after registration", () => {
+      const { registry, mask } = setup();
+      const parent = document.createElement("div");
+      const child = document.createElement("span");
+      document.body.append(parent, child);
+      vi.spyOn(parent, "getBoundingClientRect").mockReturnValue(createRect({ top: 0, bottom: 20 }));
+      vi.spyOn(child, "getBoundingClientRect").mockReturnValue(
+        createRect({ width: 10, height: 10, top: 0, right: 10, bottom: 10 }),
+      );
+      const parentEntry = registry.register(
+        parent,
+        { kind: "auto", presetKey: "emailAddresses" },
+        { forceVisible: true },
+      );
+      const childEntry = registry.register(child, { kind: "auto", presetKey: "emailAddresses" });
+      parent.append(child);
+
+      vi.mocked(mask.mask).mockClear();
+      vi.mocked(mask.unmask).mockClear();
+      registry.toggle(parent);
+
+      expect(registry.getByElement(parent)?.state).toBe("dismissed");
+      expect(mask.unmask).toHaveBeenCalledWith(child);
+
+      registry.toggle(parent);
+      expect(mask.mask).toHaveBeenCalledWith(parent, parentEntry?.id);
+      expect(mask.mask).not.toHaveBeenCalledWith(child, childEntry?.id);
+
+      vi.mocked(mask.mask).mockClear();
+      registry.replaceAutoSources(parent, []);
+      expect(mask.mask).toHaveBeenCalledWith(child, childEntry?.id);
+    });
+
+    test("restoring an entry with no remaining sources gives it a manual source", () => {
+      const { registry } = setup();
+      const element = makeElement("a");
+      registry.register(element, { kind: "auto", presetKey: "emailAddresses" });
+      registry.toggle(element);
+      registry.replaceAutoSources(element, []);
+      expect(registry.getByElement(element)?.state).toBe("dismissed");
+
+      registry.toggle(element);
+
+      expect([...(registry.getByElement(element)?.sources ?? [])]).toEqual(["manual"]);
+
+      registry.replaceAutoSources(element, []);
+      expect(registry.getByElement(element)).not.toBeNull();
+    });
+
+    test("pending promotion merged into a dismissed ancestor unobserves the descendant", () => {
+      const { registry, observed, trigger } = setup();
+      const { parent, child } = makeParentWithChild();
+      vi.spyOn(child, "getBoundingClientRect").mockReturnValue(
+        createRect({ y: 5000, top: 5000, bottom: 5020 }),
+      );
+      registry.register(child, { kind: "auto", presetKey: "emailAddresses" });
+      expect(observed.has(child), "pending candidate is observed").toBe(true);
+
+      registry.register(parent, { kind: "manual" }, { forceVisible: true });
+      registry.toggle(parent);
+      trigger(child, true);
+
+      expect(observed.has(child), "merged pending candidate is unobserved").toBe(false);
+      expect(registry.getByElement(child)).toBeNull();
+      expect([...(registry.getByElement(parent)?.sources ?? [])]).toContain("auto:emailAddresses");
+    });
+
     test("an ancestor mask subsumes existing descendant entries", () => {
       const { registry, mask } = setup();
       const { parent, child } = makeParentWithChild();

@@ -12,18 +12,56 @@ import type {
 } from "@/models";
 import { HIGHLIGHT_SUPPRESS_TIMEOUT_MS } from "@/utils/constants";
 
-export const setHighlightSuppressed: SetHighlightSuppressed = (tabId, suppressed) =>
-  Promise.race([
+const suppressionCounts = new Map<number, number>();
+
+const isNoReceiverError = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes("Receiving end does not exist");
+
+const sendSuppressionMessage = (tabId: number, suppressed: boolean): Promise<void> => {
+  const sent = Promise.resolve(
     browser.tabs.sendMessage(tabId, {
       type: suppressed
         ? RUNTIME_MESSAGE_TYPES.HIGHLIGHT_SUPPRESS
         : RUNTIME_MESSAGE_TYPES.HIGHLIGHT_RESTORE,
     }),
-    new Promise((resolve) => setTimeout(resolve, HIGHLIGHT_SUPPRESS_TIMEOUT_MS)),
-  ]).then(
-    () => undefined,
-    () => undefined,
   );
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    setTimeout(
+      () => reject(new Error("Highlight suppression timed out")),
+      HIGHLIGHT_SUPPRESS_TIMEOUT_MS,
+    );
+  });
+  return Promise.race([sent, timedOut]).then(
+    () => undefined,
+    (error: unknown) => {
+      if (!suppressed || isNoReceiverError(error)) {
+        return undefined;
+      }
+      throw error;
+    },
+  );
+};
+
+export const setHighlightSuppressed: SetHighlightSuppressed = (tabId, suppressed) => {
+  const count = suppressionCounts.get(tabId) ?? 0;
+  if (suppressed) {
+    suppressionCounts.set(tabId, count + 1);
+    if (count > 0) {
+      return Promise.resolve();
+    }
+    return sendSuppressionMessage(tabId, true).catch((error: unknown) => {
+      suppressionCounts.delete(tabId);
+      throw error;
+    });
+  }
+
+  if (count > 1) {
+    suppressionCounts.set(tabId, count - 1);
+    return Promise.resolve();
+  }
+  suppressionCounts.delete(tabId);
+  return sendSuppressionMessage(tabId, false);
+};
 
 export const captureVisibleTab: CaptureVisibleTab = (windowId, options) =>
   browser.tabs.captureVisibleTab(windowId, options ?? {});

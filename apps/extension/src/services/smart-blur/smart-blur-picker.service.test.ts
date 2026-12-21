@@ -49,7 +49,7 @@ describe("smart blur picker", () => {
     `;
     panel = document.getElementById("panel") as HTMLDivElement;
     secret = document.getElementById("secret") as HTMLSpanElement;
-    picker = createSmartBlurPicker(document);
+    picker = createSmartBlurPicker(document, { isTrustedEvent: () => true });
   });
 
   afterEach(() => {
@@ -71,6 +71,22 @@ describe("smart blur picker", () => {
     expect(onClick).not.toHaveBeenCalled();
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
     expect(secret.style.getPropertyValue("filter")).toBe(`blur(${SMART_BLUR_RADIUS_PX}px)`);
+  });
+
+  test("synthetic clicks are intercepted but do not toggle", () => {
+    const onClick = vi.fn();
+    secret.addEventListener("click", onClick);
+    const defaultPicker = createSmartBlurPicker(document);
+    defaultPicker.enable();
+
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+    secret.dispatchEvent(event);
+
+    expect(event.isTrusted).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    defaultPicker.dispose();
   });
 
   test("second click unblurs the element", () => {
@@ -242,6 +258,7 @@ describe("smart blur picker", () => {
     const sharedPicker = createSmartBlurPicker(document, {
       mask: sharedMask,
       registry: sharedRegistry,
+      isTrustedEvent: () => true,
     });
     sharedRegistry.register(secret, { kind: "auto", presetKey: "emailAddresses" });
     sharedPicker.enable();

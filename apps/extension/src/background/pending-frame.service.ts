@@ -102,6 +102,10 @@ export const createPendingFrameService = ({
         ? (async () => {
             await setHighlightSuppressed(input.tabId, true);
             try {
+              const tabBeforeCapture = await getTab(input.tabId);
+              if (!tabBeforeCapture.active || tabBeforeCapture.windowId !== input.windowId) {
+                throw new Error("Active tab changed before pending frame capture");
+              }
               return await captureVisibleTab(input.windowId, { format: "jpeg" });
             } finally {
               await setHighlightSuppressed(input.tabId, false);

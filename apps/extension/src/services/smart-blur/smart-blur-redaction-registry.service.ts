@@ -22,6 +22,7 @@ type InternalEntry = {
   state: "masked" | "dismissed";
   visible: boolean;
   lastVisibleAt: number;
+  subsumedBy?: string;
 };
 
 type IntersectionObserverCallbackLike = (
@@ -175,6 +176,7 @@ export const createSmartBlurRedactionRegistry = (
       for (const source of sourceList) {
         registerInternal(element, source, { forceVisible: true }, true);
       }
+      unobserveIfUnused(element);
       dependencies.onVisible?.(element);
     }
   };
@@ -206,6 +208,7 @@ export const createSmartBlurRedactionRegistry = (
       for (const source of sourceList) {
         registerInternal(element, source, { forceVisible: true }, true);
       }
+      unobserveIfUnused(element);
       dependencies.onVisible?.(element);
     }
     retryDeferred();
@@ -255,6 +258,36 @@ export const createSmartBlurRedactionRegistry = (
     deferredByElement.delete(entry.element);
     unobserveElement(entry.element);
     mask.unmask(entry.element);
+    for (const covered of entriesById.values()) {
+      if (covered.subsumedBy === entry.id) {
+        covered.subsumedBy = undefined;
+        if (covered.state === "masked") {
+          mask.mask(covered.element, covered.id);
+        }
+      }
+    }
+  };
+
+  const coverDescendantEntries = (ancestor: InternalEntry, removeAutoEntries: boolean) => {
+    for (const descendant of Array.from(entriesById.values())) {
+      if (
+        descendant === ancestor ||
+        descendant.subsumedBy ||
+        !ancestor.element.contains(descendant.element)
+      ) {
+        continue;
+      }
+      const keepCovered =
+        descendant.state === "dismissed" ||
+        descendant.sources.has(SMART_BLUR_MANUAL_SOURCE) ||
+        !removeAutoEntries;
+      if (keepCovered) {
+        descendant.subsumedBy = ancestor.id;
+        mask.unmask(descendant.element);
+      } else {
+        removeEntry(descendant);
+      }
+    }
   };
 
   const autoEntryCount = (): number => {
@@ -314,7 +347,7 @@ export const createSmartBlurRedactionRegistry = (
     const exactEntry = getEntryByElement(element);
     if (exactEntry) {
       exactEntry.sources.add(sourceKey);
-      if (exactEntry.state === "masked") {
+      if (exactEntry.state === "masked" && !exactEntry.subsumedBy) {
         mask.mask(element, exactEntry.id);
       }
       return toPublicEntry(exactEntry);
@@ -370,11 +403,7 @@ export const createSmartBlurRedactionRegistry = (
     deferredByElement.delete(element);
     mask.mask(element, entry.id);
     observeElement(element);
-    for (const descendant of Array.from(entriesById.values())) {
-      if (descendant.element !== element && element.contains(descendant.element)) {
-        removeEntry(descendant);
-      }
-    }
+    coverDescendantEntries(entry, true);
     return toPublicEntry(entry);
   };
 
@@ -431,7 +460,7 @@ export const createSmartBlurRedactionRegistry = (
       retryDeferred();
       return null;
     }
-    if (exactEntry.state === "masked") {
+    if (exactEntry.state === "masked" && !exactEntry.subsumedBy) {
       mask.mask(element, exactEntry.id);
     }
     return toPublicEntry(exactEntry);
@@ -495,6 +524,7 @@ export const createSmartBlurRedactionRegistry = (
     dismissedElements.add(entry.element);
     mask.unmask(entry.element);
     unobserveElement(entry.element);
+    coverDescendantEntries(entry, false);
   };
 
   const restore = (elementOrId: Element | string) => {
@@ -504,6 +534,9 @@ export const createSmartBlurRedactionRegistry = (
     }
     entry.state = "masked";
     dismissedElements.delete(entry.element);
+    if (entry.sources.size === 0) {
+      entry.sources.add(SMART_BLUR_MANUAL_SOURCE);
+    }
     entry.visible = intersectsViewport(entry.element);
     if (entry.visible) {
       entry.lastVisibleAt = now();

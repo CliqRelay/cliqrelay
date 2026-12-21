@@ -1,6 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
+import { browser } from "wxt/browser";
 
-import { createScreenshotFrameSource } from "./index";
+import { createScreenshotFrameSource, setHighlightSuppressed } from "./index";
+import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
 import type { FrameSource, PendingFrameService, ScreenshotFrame } from "@/models";
 
 vi.mock("wxt/browser", () => ({
@@ -149,6 +151,52 @@ describe("screenshot frame source", () => {
 
     expect(source.isStreamActive()).toBe(true);
     expect(streamFrameSource.isStreamActive).toHaveBeenCalled();
+  });
+
+  test("refcounts suppression per tab so overlapping captures keep it held", async () => {
+    const sendMessage = vi.mocked(browser.tabs.sendMessage);
+    sendMessage.mockClear();
+    sendMessage.mockResolvedValue(undefined);
+
+    await setHighlightSuppressed(7, true);
+    await setHighlightSuppressed(7, true);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith(7, {
+      type: RUNTIME_MESSAGE_TYPES.HIGHLIGHT_SUPPRESS,
+    });
+
+    await setHighlightSuppressed(7, false);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    await setHighlightSuppressed(7, false);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenLastCalledWith(7, {
+      type: RUNTIME_MESSAGE_TYPES.HIGHLIGHT_RESTORE,
+    });
+  });
+
+  test("suppression resolves when there is no receiving content script", async () => {
+    const sendMessage = vi.mocked(browser.tabs.sendMessage);
+    sendMessage.mockClear();
+    sendMessage.mockRejectedValueOnce(
+      new Error("Could not establish connection. Receiving end does not exist."),
+    );
+
+    await expect(setHighlightSuppressed(8, true)).resolves.toBeUndefined();
+    await setHighlightSuppressed(8, false);
+  });
+
+  test("suppression rejects on timeout instead of treating it as complete", async () => {
+    const sendMessage = vi.mocked(browser.tabs.sendMessage);
+    sendMessage.mockClear();
+    sendMessage.mockImplementationOnce(() => new Promise(() => {}));
+
+    await expect(setHighlightSuppressed(9, true)).rejects.toThrow("timed out");
+
+    sendMessage.mockResolvedValue(undefined);
+    await setHighlightSuppressed(9, true);
+    await setHighlightSuppressed(9, false);
+    expect(sendMessage).toHaveBeenCalledTimes(3);
   });
 
   test("exposes the stream tab ownership to the capture handler", () => {

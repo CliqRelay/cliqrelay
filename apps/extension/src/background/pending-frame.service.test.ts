@@ -126,6 +126,16 @@ describe("pending frame service", () => {
     expect(setHighlightSuppressed).toHaveBeenCalledWith(1, false);
   });
 
+  test("aborts before capturing when the sender tab is no longer active after suppression", async () => {
+    const { service, captureVisibleTab, getTab } = setup({ withSuppression: true });
+    getTab.mockResolvedValueOnce({ windowId: 2, url: "https://angular.dev", active: false });
+
+    const captured = await service.capture({ tabId: 1, windowId: 2, captureId: "capture-1" });
+
+    expect(captured).toBeNull();
+    expect(captureVisibleTab).not.toHaveBeenCalled();
+  });
+
   test("stores the frame under the capture id and consumes it once", async () => {
     const { service, store, read } = setup();
 
