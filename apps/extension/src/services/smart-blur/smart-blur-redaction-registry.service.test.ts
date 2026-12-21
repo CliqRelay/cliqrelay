@@ -416,6 +416,61 @@ describe("smart blur redaction registry", () => {
     expect(registry.getByElement(element)).not.toBeNull();
   });
 
+  test("dismissal tombstone survives temporary detachment", () => {
+    const { registry } = setup();
+    const element = makeElement("a");
+    registry.register(element, { kind: "auto", presetKey: "emailAddresses" });
+    registry.toggle(element);
+
+    element.remove();
+    registry.pruneDisconnected();
+    document.body.append(element);
+
+    expect(registry.register(element, { kind: "auto", presetKey: "emailAddresses" })).toBeNull();
+    expect(registry.getByElement(element)).toBeNull();
+  });
+
+  test("clear unobserves deferred-only targets", () => {
+    const { registry, observed } = setup({ maxAutoEntries: 1 });
+    const filling = makeElement("filling");
+    const deferred = makeElement("deferred");
+    registry.register(filling, { kind: "auto", presetKey: "emailAddresses" });
+    registry.register(deferred, { kind: "auto", presetKey: "phoneNumbers" });
+    expect(observed.has(deferred)).toBe(true);
+
+    registry.clear();
+
+    expect(observed.has(deferred)).toBe(false);
+    expect(observed.has(filling)).toBe(false);
+  });
+
+  test("removing a deferred candidate's preset unobserves it but keeps entries observed", () => {
+    const { registry, observed } = setup({ maxAutoEntries: 1 });
+    const filling = makeElement("filling");
+    const deferred = makeElement("deferred");
+    registry.register(filling, { kind: "auto", presetKey: "emailAddresses" });
+    registry.register(deferred, { kind: "auto", presetKey: "phoneNumbers" });
+
+    registry.removeAutoSourcesForPreset("phoneNumbers");
+
+    expect(observed.has(deferred)).toBe(false);
+    expect(observed.has(filling)).toBe(true);
+  });
+
+  test("retry discards a disconnected deferred candidate and unobserves it", () => {
+    const { registry, observed, trigger } = setup({ maxAutoEntries: 1 });
+    const filling = makeElement("filling");
+    const deferred = makeElement("deferred");
+    registry.register(filling, { kind: "auto", presetKey: "emailAddresses" });
+    registry.register(deferred, { kind: "auto", presetKey: "phoneNumbers" });
+
+    deferred.remove();
+    trigger(filling, true);
+
+    expect(observed.has(deferred)).toBe(false);
+    expect(registry.getByElement(deferred)).toBeNull();
+  });
+
   test("clear unmasks everything and removes all entries and ids", () => {
     const { registry, mask } = setup();
     const element = makeElement("a");

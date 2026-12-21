@@ -301,4 +301,23 @@ describe("smart blur scanner", () => {
     expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
   });
+
+  test("re-entry recomputation hands coverage off to descendants when the ancestor entry is removed", async () => {
+    document.body.innerHTML = `<div id="parent">john.doe@example.com<span id="child">jane.doe@example.com</span></div>`;
+    const instance = createScanner(["emailAddresses"]);
+    instance.start();
+    await flushIdle();
+
+    const parent = document.getElementById("parent") as Element;
+    const child = document.getElementById("child") as Element;
+    expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+    expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    (parent.firstChild as Text).data = "public";
+    instance.enqueueReentry(parent);
+    instance.flushReentry();
+
+    expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+  });
 });

@@ -202,7 +202,7 @@ export const createSmartBlurScanner = (
         observedFormFields.delete(element);
         continue;
       }
-      recomputeElement(element, true);
+      recomputeRoot(element);
     }
     if (reentryQueue.size > 0) {
       scheduleReentryDrain();
@@ -240,7 +240,7 @@ export const createSmartBlurScanner = (
         observedFormFields.delete(element);
         continue;
       }
-      recomputeElement(element, true);
+      recomputeRoot(element);
     }
   };
 

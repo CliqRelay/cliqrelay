@@ -25,10 +25,25 @@ export const smartBlurPickModeStore = createSmartBlurPickModeStore(
   browser.storage.onChanged,
 );
 
-export const createContentSmartBlurController = () =>
-  createController({
-    smartBlurState: createContentSmartBlurState(),
+export const createContentSmartBlurController = () => {
+  const smartBlurState = createContentSmartBlurState();
+  const controller = createController({
+    smartBlurState,
     recordingStatusStore,
   });
+  let disposed = false;
+
+  return {
+    ...controller,
+    dispose: () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      controller.dispose();
+      smartBlurState.dispose();
+    },
+  };
+};
 
 export const createContentSmartBlurPicker = () => createSmartBlurPickerWithRoot(document);

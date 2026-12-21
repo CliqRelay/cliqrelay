@@ -140,6 +140,17 @@ export const createSmartBlurRedactionRegistry = (
     observer?.unobserve(element);
   };
 
+  const unobserveIfUnused = (element: Element) => {
+    const entryId = idByElement.get(element);
+    if (
+      !(entryId && entriesById.has(entryId)) &&
+      !pendingByElement.has(element) &&
+      !deferredByElement.has(element)
+    ) {
+      unobserveElement(element);
+    }
+  };
+
   const retryDeferred = () => {
     if (disposed || deferredByElement.size === 0 || dependencies.isActive?.() === false) {
       return;
@@ -148,6 +159,7 @@ export const createSmartBlurRedactionRegistry = (
       if (!element.isConnected) {
         deferredByElement.delete(element);
         pendingByElement.delete(element);
+        unobserveIfUnused(element);
         continue;
       }
       if (!intersectsViewport(element)) {
@@ -155,6 +167,7 @@ export const createSmartBlurRedactionRegistry = (
       }
       if (findEntryForElementInternal(element, true)) {
         deferredByElement.delete(element);
+        unobserveIfUnused(element);
         continue;
       }
       deferredByElement.delete(element);
@@ -437,13 +450,14 @@ export const createSmartBlurRedactionRegistry = (
       sources.delete(sourceKey);
       if (sources.size === 0) {
         pendingByElement.delete(element);
-        unobserveElement(element);
+        unobserveIfUnused(element);
       }
     }
     for (const [element, sources] of deferredByElement.entries()) {
       sources.delete(sourceKey);
       if (sources.size === 0) {
         deferredByElement.delete(element);
+        unobserveIfUnused(element);
       }
     }
     retryDeferred();
@@ -461,8 +475,12 @@ export const createSmartBlurRedactionRegistry = (
     for (const element of pendingByElement.keys()) {
       unobserveElement(element);
     }
+    const deferredElements = [...deferredByElement.keys()];
     pendingByElement.clear();
     deferredByElement.clear();
+    for (const element of deferredElements) {
+      unobserveIfUnused(element);
+    }
   };
 
   const resolveEntry = (elementOrId: Element | string): InternalEntry | undefined =>
@@ -526,7 +544,6 @@ export const createSmartBlurRedactionRegistry = (
         if (entry.sources.has(SMART_BLUR_MANUAL_SOURCE)) {
           continue;
         }
-        dismissedElements.delete(entry.element);
         removeEntry(entry);
       }
     }
@@ -542,11 +559,6 @@ export const createSmartBlurRedactionRegistry = (
         unobserveElement(element);
       }
     }
-    for (const element of dismissedElements) {
-      if (!element.isConnected) {
-        dismissedElements.delete(element);
-      }
-    }
     retryDeferred();
   };
 
@@ -559,6 +571,9 @@ export const createSmartBlurRedactionRegistry = (
     idByElement.clear();
     elementById.clear();
     for (const element of pendingByElement.keys()) {
+      unobserveElement(element);
+    }
+    for (const element of deferredByElement.keys()) {
       unobserveElement(element);
     }
     pendingByElement.clear();
