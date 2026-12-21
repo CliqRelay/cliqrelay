@@ -47,6 +47,7 @@ export type SmartBlurRedactionRegistryDependencies = {
   maxAutoEntries?: number;
   maxDeferredCandidates?: number;
   now?: () => number;
+  onVisible?: (element: Element) => void;
 };
 
 const isAutoSource = (source: string): boolean => source.startsWith("auto:");
@@ -156,6 +157,7 @@ export const createSmartBlurRedactionRegistry = (
       for (const source of sourceList) {
         registerInternal(element, source, { forceVisible: true }, true);
       }
+      dependencies.onVisible?.(element);
     }
   };
 
@@ -173,6 +175,7 @@ export const createSmartBlurRedactionRegistry = (
         entry.visible = intersecting;
         if (intersecting) {
           entry.lastVisibleAt = now();
+          dependencies.onVisible?.(element);
         }
         continue;
       }
@@ -185,6 +188,7 @@ export const createSmartBlurRedactionRegistry = (
       for (const source of sourceList) {
         registerInternal(element, source, { forceVisible: true }, true);
       }
+      dependencies.onVisible?.(element);
     }
     retryDeferred();
   }
@@ -486,6 +490,14 @@ export const createSmartBlurRedactionRegistry = (
     return toPublicEntry(entry);
   };
 
+  const clearPending: SmartBlurRedactionRegistry["clearPending"] = (element) => {
+    pendingByElement.delete(element);
+    deferredByElement.delete(element);
+    if (!getEntryByElement(element)) {
+      unobserveElement(element);
+    }
+  };
+
   const pruneDisconnected: SmartBlurRedactionRegistry["pruneDisconnected"] = () => {
     for (const entry of entriesById.values()) {
       if (!entry.element.isConnected) {
@@ -560,6 +572,7 @@ export const createSmartBlurRedactionRegistry = (
       const entry = findEntryForElementInternal(element, false);
       return entry?.state === "dismissed";
     },
+    clearPending,
     pruneDisconnected,
     clear,
     dispose,

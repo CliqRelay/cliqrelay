@@ -48,4 +48,33 @@ describe("smart blur automatic detection in a real browser", () => {
 
     await vi.waitFor(() => expect(offscreen.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy());
   });
+
+  test("a typed field blurs when the user exits it", async () => {
+    document.body.innerHTML = `<input id="email" type="text" value="" style="width: 240px" />`;
+    scanner.start();
+    const input = document.getElementById("email") as HTMLInputElement;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    input.focus();
+    input.value = "john.doe@example.com";
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    input.blur();
+    await vi.waitFor(() => expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy());
+  });
+
+  test("a field filled while offscreen blurs when it scrolls back into view", async () => {
+    document.body.innerHTML = `
+      <p style="height: 40px">top</p>
+      <input id="email" type="text" value="" style="margin-top: 3000px; width: 240px" />`;
+    scanner.start();
+    const input = document.getElementById("email") as HTMLInputElement;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    input.value = "john.doe@example.com";
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    input.scrollIntoView();
+    await vi.waitFor(() => expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy());
+  });
 });

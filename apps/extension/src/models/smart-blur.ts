@@ -130,6 +130,7 @@ export type SmartBlurRedactionRegistry = {
   findEntryForElement: (element: Element) => SmartBlurRedactionEntry | null;
   findAncestorEntry: (element: Element) => SmartBlurRedactionEntry | null;
   isDismissed: (element: Element) => boolean;
+  clearPending: (element: Element) => void;
   pruneDisconnected: () => void;
   clear: () => void;
   dispose: () => void;
@@ -143,6 +144,8 @@ export type SmartBlurScanner = {
   scanElement: (element: Element) => void;
   scanViewportSync: (budgetMs?: number) => number;
   flushMutations: () => void;
+  enqueueReentry: (element: Element) => void;
+  flushReentry: () => void;
 };
 
 export type SmartBlurPicker = {

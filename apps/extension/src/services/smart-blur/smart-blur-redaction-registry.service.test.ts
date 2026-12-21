@@ -19,7 +19,11 @@ const createFakeMask = (): SmartBlurMask => ({
   dispose: vi.fn(),
 });
 
-const setup = (options?: { maxAutoEntries?: number; maxDeferredCandidates?: number }) => {
+const setup = (options?: {
+  maxAutoEntries?: number;
+  maxDeferredCandidates?: number;
+  onVisible?: (element: Element) => void;
+}) => {
   const mask = createFakeMask();
   let idCounter = 0;
   let currentTime = 1000;
@@ -50,6 +54,7 @@ const setup = (options?: { maxAutoEntries?: number; maxDeferredCandidates?: numb
     now: () => currentTime,
     maxAutoEntries: options?.maxAutoEntries,
     maxDeferredCandidates: options?.maxDeferredCandidates,
+    onVisible: options?.onVisible,
   });
 
   const trigger = (target: Element, isIntersecting: boolean) => {
@@ -258,6 +263,36 @@ describe("smart blur redaction registry", () => {
     expect(registry.getByElement(removed)).toBeNull();
     expect(registry.getByElement(connected)).not.toBeNull();
     expect(mask.unmask).toHaveBeenCalledWith(removed);
+  });
+
+  test("notifies onVisible when a masked entry re-enters, but not when it leaves or is dismissed", () => {
+    const onVisible = vi.fn();
+    const { registry, trigger } = setup({ onVisible });
+    const element = makeElement("a");
+    registry.register(element, { kind: "auto", presetKey: "emailAddresses" });
+
+    trigger(element, false);
+    expect(onVisible).not.toHaveBeenCalled();
+
+    trigger(element, true);
+    expect(onVisible).toHaveBeenCalledWith(element);
+
+    onVisible.mockClear();
+    registry.dismiss(element);
+    trigger(element, true);
+    expect(onVisible).not.toHaveBeenCalled();
+  });
+
+  test("clearPending drops a pending offscreen candidate so it does not register later", () => {
+    const { registry, mask, trigger } = setup();
+    const element = makeElement("far", true);
+    registry.register(element, { kind: "auto", presetKey: "emailAddresses" });
+
+    registry.clearPending(element);
+    trigger(element, true);
+
+    expect(registry.entries()).toHaveLength(0);
+    expect(mask.mask).not.toHaveBeenCalled();
   });
 
   test("clear unmasks everything and removes all entries and ids", () => {

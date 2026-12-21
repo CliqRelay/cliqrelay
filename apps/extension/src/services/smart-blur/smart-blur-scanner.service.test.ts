@@ -2,7 +2,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createSmartBlurMask } from "./smart-blur-mask.service";
-import { createSmartBlurRedactionRegistry } from "./smart-blur-redaction-registry.service";
+import {
+  createSmartBlurRedactionRegistry,
+  type CreateIntersectionObserver,
+  type IntersectionObserverLike,
+} from "./smart-blur-redaction-registry.service";
 import { createSmartBlurScanner } from "./smart-blur-scanner.service";
 import type { SmartBlurMask, SmartBlurRedactionRegistry, SmartBlurScanner } from "@/models";
 import { SMART_BLUR_ID_ATTRIBUTE } from "@/models";
@@ -18,13 +22,37 @@ describe("smart blur scanner", () => {
   let scanner: SmartBlurScanner;
   let attachShadowSpy: ReturnType<typeof vi.spyOn>;
 
-  const createScanner = (presets: Array<"emailAddresses" | "phoneNumbers" | "apiKeys">) => {
+  const createScanner = (
+    presets: Array<"emailAddresses" | "phoneNumbers" | "apiKeys">,
+    createIntersectionObserver?: CreateIntersectionObserver,
+  ) => {
     scanner = createSmartBlurScanner({
       registry,
       root: document,
       getEnabledPresets: () => presets,
+      createIntersectionObserver,
     });
     return scanner;
+  };
+
+  const createFakeFormObserver = () => {
+    const observed = new Set<Element>();
+    let callback:
+      | ((entries: Array<{ target: Element; isIntersecting: boolean }>) => void)
+      | undefined;
+    const createIntersectionObserver: CreateIntersectionObserver = (nextCallback) => {
+      callback = nextCallback;
+      const instance: IntersectionObserverLike = {
+        observe: (target) => observed.add(target),
+        unobserve: (target) => observed.delete(target),
+        disconnect: () => observed.clear(),
+      };
+      return instance;
+    };
+    const trigger = (target: Element, isIntersecting: boolean) => {
+      callback?.([{ target, isIntersecting }]);
+    };
+    return { createIntersectionObserver, observed, trigger };
   };
 
   beforeEach(() => {
@@ -136,5 +164,90 @@ describe("smart blur scanner", () => {
     expect(registry.getByElement(child)).toBeNull();
     expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(registry.getByElement(parent)?.state).toBe("dismissed");
+  });
+
+  test("focusout blurs a typed field, but typing alone does not", async () => {
+    document.body.innerHTML = `<input id="email" type="text" value="" />`;
+    const instance = createScanner(["emailAddresses"]);
+    instance.start();
+    await flushIdle();
+
+    const input = document.getElementById("email") as HTMLInputElement;
+    input.value = "john.doe@example.com";
+    instance.flushReentry();
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    instance.flushReentry();
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+  });
+
+  test("focusout on a dismissed field stays unblurred", async () => {
+    document.body.innerHTML = `<input id="email" type="text" value="john.doe@example.com" />`;
+    const instance = createScanner(["emailAddresses"]);
+    instance.start();
+    await flushIdle();
+
+    const input = document.getElementById("email") as HTMLInputElement;
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+    registry.dismiss(input);
+
+    input.value = "jane.doe@example.com";
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    instance.flushReentry();
+
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(registry.getByElement(input)?.state).toBe("dismissed");
+  });
+
+  test("focusout does nothing after the scanner stops", async () => {
+    document.body.innerHTML = `<input id="email" type="text" value="" />`;
+    const instance = createScanner(["emailAddresses"]);
+    instance.start();
+    await flushIdle();
+    instance.stop();
+
+    const input = document.getElementById("email") as HTMLInputElement;
+    input.value = "john.doe@example.com";
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    instance.flushReentry();
+
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+
+  test("re-entry recomputes a form field from its live value", async () => {
+    const fakeObserver = createFakeFormObserver();
+    document.body.innerHTML = `<input id="email" type="text" value="" />`;
+    const instance = createScanner(["emailAddresses"], fakeObserver.createIntersectionObserver);
+    instance.start();
+    await flushIdle();
+
+    const input = document.getElementById("email") as HTMLInputElement;
+    expect(fakeObserver.observed.has(input)).toBe(true);
+
+    input.value = "john.doe@example.com";
+    fakeObserver.trigger(input, true);
+    instance.flushReentry();
+
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+  });
+
+  test("re-entry recompute replaces sources when entry text changed", async () => {
+    document.body.innerHTML = `<span id="slot">john.doe@example.com</span>`;
+    const instance = createScanner(["emailAddresses"]);
+    instance.start();
+    await flushIdle();
+
+    const slot = document.getElementById("slot") as Element;
+    expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    slot.textContent = "nothing here";
+    instance.enqueueReentry(slot);
+    instance.flushReentry();
+
+    expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(registry.getByElement(slot)).toBeNull();
   });
 });

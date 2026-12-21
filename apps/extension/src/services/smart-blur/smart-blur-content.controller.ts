@@ -25,12 +25,18 @@ export const createSmartBlurContentController = (
   const recordingStatusStore = dependencies.recordingStatusStore;
 
   const mask = createSmartBlurMask(root);
-  const registry = createSmartBlurRedactionRegistry({ mask, root });
+  const reentryHandler: { current?: (element: Element) => void } = {};
+  const registry = createSmartBlurRedactionRegistry({
+    mask,
+    root,
+    onVisible: (element) => reentryHandler.current?.(element),
+  });
   const scanner = createSmartBlurScanner({
     registry,
     root,
     getEnabledPresets: () => enabledSmartBlurPresetKeys(smartBlurState.getSnapshot()),
   });
+  reentryHandler.current = (element) => scanner.enqueueReentry(element);
   const picker = createSmartBlurPicker(root, { mask, registry });
 
   let recordingStatus: RecordingStatus = "idle";
@@ -142,6 +148,7 @@ export const createSmartBlurContentController = (
         return;
       }
       scanner.flushMutations();
+      scanner.flushReentry();
       if (recordingStatus === "recording" && isDocumentVisible) {
         scanner.scanViewportSync();
       }

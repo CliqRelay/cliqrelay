@@ -1,9 +1,14 @@
 import { findPiiMatches } from "./pii-patterns";
+import type {
+  CreateIntersectionObserver,
+  IntersectionObserverLike,
+} from "./smart-blur-redaction-registry.service";
 import type { SmartBlurPresetKey, SmartBlurRedactionRegistry, SmartBlurScanner } from "@/models";
 import { HIGHLIGHT_HOST_ID, SMART_BLUR_MASK_HOST_ID } from "@/models";
 import {
   SMART_BLUR_MUTATION_DEBOUNCE_MS,
   SMART_BLUR_MUTATION_QUEUE_COLLAPSE_THRESHOLD,
+  SMART_BLUR_OBSERVER_ROOT_MARGIN,
   SMART_BLUR_PRE_CAPTURE_SCAN_BUDGET_MS,
   SMART_BLUR_SCAN_CHUNK_SIZE,
   SMART_BLUR_VIEWPORT_MARGIN_PX,
@@ -13,6 +18,7 @@ export type SmartBlurScannerDependencies = {
   registry: SmartBlurRedactionRegistry;
   getEnabledPresets: () => Iterable<SmartBlurPresetKey>;
   root?: Document;
+  createIntersectionObserver?: CreateIntersectionObserver;
 };
 
 const SKIPPED_TAG_NAMES = new Set(["SCRIPT", "STYLE", "NOSCRIPT"]);
@@ -93,6 +99,11 @@ export const createSmartBlurScanner = (
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let scanRunId = 0;
   const mutationQueue = new Set<Element>();
+  const reentryQueue = new Set<Element>();
+  let reentryIdleHandle: number | undefined;
+  let reentryTimer: ReturnType<typeof setTimeout> | undefined;
+  let formObserver: IntersectionObserverLike | null = null;
+  const observedFormFields = new Set<Element>();
 
   const isInViewport = (element: Element): boolean => {
     if (typeof element.getBoundingClientRect !== "function") {
@@ -150,6 +161,7 @@ export const createSmartBlurScanner = (
     }
 
     if (presetKeys.length === 0) {
+      registry.clearPending(element);
       return;
     }
 
@@ -158,6 +170,126 @@ export const createSmartBlurScanner = (
       registry.registerAutoSources(element, presetKeys, { forceVisible: true });
     } else {
       registry.registerAutoSources(element, presetKeys);
+    }
+  };
+
+  const cancelReentryScheduling = () => {
+    if (reentryIdleHandle !== undefined && typeof win.cancelIdleCallback === "function") {
+      win.cancelIdleCallback(reentryIdleHandle);
+    }
+    reentryIdleHandle = undefined;
+    if (reentryTimer) {
+      clearTimeout(reentryTimer);
+      reentryTimer = undefined;
+    }
+  };
+
+  const drainReentryChunk = () => {
+    reentryIdleHandle = undefined;
+    reentryTimer = undefined;
+    if (disposed || !running) {
+      reentryQueue.clear();
+      return;
+    }
+    let processed = 0;
+    for (const element of reentryQueue) {
+      if (processed >= SMART_BLUR_SCAN_CHUNK_SIZE) {
+        break;
+      }
+      reentryQueue.delete(element);
+      processed += 1;
+      if (!element.isConnected) {
+        observedFormFields.delete(element);
+        continue;
+      }
+      recomputeElement(element, true);
+    }
+    if (reentryQueue.size > 0) {
+      scheduleReentryDrain();
+    }
+  };
+
+  const scheduleReentryDrain = () => {
+    if (reentryIdleHandle !== undefined || reentryTimer) {
+      return;
+    }
+    if (typeof win.requestIdleCallback === "function") {
+      reentryIdleHandle = win.requestIdleCallback(drainReentryChunk, { timeout: 1000 });
+    } else {
+      reentryTimer = setTimeout(drainReentryChunk, 0);
+    }
+  };
+
+  const enqueueReentry = (element: Element) => {
+    if (disposed || !running) {
+      return;
+    }
+    reentryQueue.add(element);
+    scheduleReentryDrain();
+  };
+
+  const flushReentry = () => {
+    cancelReentryScheduling();
+    if (disposed || !running) {
+      reentryQueue.clear();
+      return;
+    }
+    for (const element of reentryQueue) {
+      reentryQueue.delete(element);
+      if (!element.isConnected) {
+        observedFormFields.delete(element);
+        continue;
+      }
+      recomputeElement(element, true);
+    }
+  };
+
+  const handleFormIntersection = (entries: Array<{ target: Element; isIntersecting: boolean }>) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        enqueueReentry(entry.target);
+      }
+    }
+  };
+
+  const ensureFormObserver = (): IntersectionObserverLike | null => {
+    if (formObserver || disposed) {
+      return formObserver;
+    }
+    if (dependencies.createIntersectionObserver) {
+      formObserver = dependencies.createIntersectionObserver(handleFormIntersection, {
+        rootMargin: SMART_BLUR_OBSERVER_ROOT_MARGIN,
+      });
+      return formObserver;
+    }
+    const ObserverCtor = (win as unknown as { IntersectionObserver?: typeof IntersectionObserver })
+      .IntersectionObserver;
+    if (typeof ObserverCtor !== "function") {
+      return null;
+    }
+    formObserver = new ObserverCtor(
+      handleFormIntersection as unknown as IntersectionObserverCallback,
+      { rootMargin: SMART_BLUR_OBSERVER_ROOT_MARGIN },
+    );
+    return formObserver;
+  };
+
+  const observeFormField = (element: Element) => {
+    if (disposed || observedFormFields.has(element)) {
+      return;
+    }
+    const observer = ensureFormObserver();
+    if (!observer) {
+      return;
+    }
+    observedFormFields.add(element);
+    observer.observe(element);
+  };
+
+  const handleFocusOut = (event: Event) => {
+    const target = (event as FocusEvent).target;
+    if (target instanceof Element && isFormTextElement(target)) {
+      enqueueReentry(target);
     }
   };
 
@@ -214,6 +346,9 @@ export const createSmartBlurScanner = (
       owners.add(rootElement);
     }
     for (const owner of owners) {
+      if (isFormTextElement(owner)) {
+        observeFormField(owner);
+      }
       recomputeElement(owner);
     }
   };
@@ -225,6 +360,12 @@ export const createSmartBlurScanner = (
       return;
     }
     registry.pruneDisconnected();
+    for (const field of observedFormFields) {
+      if (!field.isConnected) {
+        observedFormFields.delete(field);
+        formObserver?.unobserve(field);
+      }
+    }
     const queued = [...mutationQueue];
     mutationQueue.clear();
     if (queued.length === 0) {
@@ -354,6 +495,7 @@ export const createSmartBlurScanner = (
         scanRoot.querySelectorAll("input, textarea").forEach((field) => {
           if (isFormTextElement(field)) {
             owners.add(field);
+            observeFormField(field);
           }
         });
       }
@@ -452,6 +594,7 @@ export const createSmartBlurScanner = (
       return;
     }
     running = true;
+    win.addEventListener("focusout", handleFocusOut, true);
     if (!mutationObserver && root.documentElement) {
       mutationObserver = new MutationObserver(handleMutations);
       mutationObserver.observe(root.documentElement, {
@@ -467,11 +610,17 @@ export const createSmartBlurScanner = (
     running = false;
     scanRunId += 1;
     cancelIdle();
+    cancelReentryScheduling();
+    win.removeEventListener("focusout", handleFocusOut, true);
     if (mutationTimer) {
       clearTimeout(mutationTimer);
       mutationTimer = undefined;
     }
     mutationQueue.clear();
+    reentryQueue.clear();
+    formObserver?.disconnect();
+    formObserver = null;
+    observedFormFields.clear();
     mutationObserver?.disconnect();
     mutationObserver = null;
   };
@@ -489,5 +638,7 @@ export const createSmartBlurScanner = (
     scanElement,
     scanViewportSync,
     flushMutations,
+    enqueueReentry,
+    flushReentry,
   };
 };

@@ -195,6 +195,29 @@ describe("smart blur content controller", () => {
     ).toBeTruthy();
   });
 
+  test("exiting a typed field blurs it while recording, but not while paused", async () => {
+    const { fakeRecording } = setup("recording");
+    await flush();
+    document.body.insertAdjacentHTML("beforeend", `<input id="email" type="text" value="" />`);
+    await flush();
+
+    const input = document.getElementById("email") as HTMLInputElement;
+    input.value = "john.doe@example.com";
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    input.value = "";
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    fakeRecording.setStatus("paused");
+    input.value = "jane.doe@example.com";
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+  });
+
   test("suppressOutlines flushes a bounded viewport scan before hiding outlines", async () => {
     setup("recording");
     await flush();
