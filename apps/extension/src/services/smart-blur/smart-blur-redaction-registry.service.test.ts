@@ -20,6 +20,7 @@ const setup = (options?: {
   maxAutoEntries?: number;
   maxDeferredCandidates?: number;
   onVisible?: (element: Element) => void;
+  isActive?: () => boolean;
 }) => {
   const mask = createFakeMask();
   let idCounter = 0;
@@ -52,6 +53,7 @@ const setup = (options?: {
     maxAutoEntries: options?.maxAutoEntries,
     maxDeferredCandidates: options?.maxDeferredCandidates,
     onVisible: options?.onVisible,
+    isActive: options?.isActive,
   });
 
   const trigger = (target: Element, isIntersecting: boolean) => {
@@ -287,6 +289,131 @@ describe("smart blur redaction registry", () => {
 
     expect(registry.getByElement(element)).toBeNull();
     expect(mask.mask).not.toHaveBeenCalled();
+  });
+
+  test("retries a deferred candidate after a preset removal frees capacity", () => {
+    const { registry } = setup({ maxAutoEntries: 1 });
+    const email = makeElement("email");
+    const phone = makeElement("phone");
+    registry.register(email, { kind: "auto", presetKey: "emailAddresses" });
+
+    const deferredResult = registry.register(phone, { kind: "auto", presetKey: "phoneNumbers" });
+    expect(deferredResult).toBeNull();
+
+    registry.removeAutoSourcesForPreset("emailAddresses");
+
+    expect(registry.getByElement(email)).toBeNull();
+    expect([...(registry.getByElement(phone)?.sources ?? [])]).toEqual(["auto:phoneNumbers"]);
+  });
+
+  test("does not promote an offscreen deferred candidate when capacity frees", () => {
+    const { registry, trigger } = setup({ maxAutoEntries: 1 });
+    const filling = makeElement("filling");
+    registry.register(filling, { kind: "auto", presetKey: "emailAddresses" });
+
+    let top = 5000;
+    const deferred = document.createElement("span");
+    deferred.textContent = "deferred";
+    document.body.append(deferred);
+    vi.spyOn(deferred, "getBoundingClientRect").mockImplementation(
+      () =>
+        ({
+          x: 0,
+          y: top,
+          width: 100,
+          height: 20,
+          top,
+          left: 0,
+          right: 100,
+          bottom: top + 20,
+          toJSON: () => ({}),
+        }) as DOMRect,
+    );
+    registry.register(deferred, { kind: "auto", presetKey: "phoneNumbers" });
+
+    registry.removeAutoSourcesForPreset("emailAddresses");
+    expect(registry.getByElement(deferred)).toBeNull();
+
+    top = 10;
+    trigger(deferred, true);
+    expect(registry.getByElement(deferred)).not.toBeNull();
+  });
+
+  test("dismissal survives eviction and toggle restores it as a manual entry", () => {
+    const { registry } = setup({ maxAutoEntries: 1 });
+    const dismissedElement = makeElement("dismissed");
+    const other = makeElement("other");
+    registry.register(dismissedElement, { kind: "auto", presetKey: "emailAddresses" });
+    registry.toggle(dismissedElement);
+
+    registry.register(other, { kind: "auto", presetKey: "emailAddresses" });
+    expect(registry.getByElement(dismissedElement)).toBeNull();
+
+    const reregistered = registry.register(dismissedElement, {
+      kind: "auto",
+      presetKey: "emailAddresses",
+    });
+    expect(reregistered).toBeNull();
+    expect(registry.getByElement(dismissedElement)).toBeNull();
+
+    registry.toggle(dismissedElement);
+    expect([...(registry.getByElement(dismissedElement)?.sources ?? [])]).toEqual(["manual"]);
+  });
+
+  test("an ancestor mask subsumes existing descendant entries", () => {
+    const { registry, mask } = setup();
+    const parent = document.createElement("div");
+    const child = document.createElement("span");
+    parent.append(child);
+    document.body.append(parent);
+    vi.spyOn(child, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 10,
+      height: 10,
+      top: 0,
+      left: 0,
+      right: 10,
+      bottom: 10,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    registry.register(child, { kind: "auto", presetKey: "emailAddresses" });
+    registry.register(parent, { kind: "manual" }, { forceVisible: true });
+
+    expect(registry.getByElement(child)).toBeNull();
+    expect(mask.unmask).toHaveBeenCalledWith(child);
+
+    registry.toggle(parent);
+    expect(registry.getByElement(parent)?.state).toBe("dismissed");
+    expect(registry.getByElement(child)).toBeNull();
+  });
+
+  test("manual entries survive temporary detachment", () => {
+    const { registry, mask } = setup();
+    const element = makeElement("manual");
+    registry.register(element, { kind: "manual" }, { forceVisible: true });
+
+    element.remove();
+    registry.pruneDisconnected();
+    document.body.append(element);
+
+    expect(registry.getByElement(element)).not.toBeNull();
+    expect(mask.unmask).not.toHaveBeenCalledWith(element);
+  });
+
+  test("pending candidates are not applied while inactive", () => {
+    let active = false;
+    const { registry, trigger } = setup({ isActive: () => active });
+    const element = makeElement("far", true);
+    registry.register(element, { kind: "auto", presetKey: "emailAddresses" });
+
+    trigger(element, true);
+    expect(registry.getByElement(element)).toBeNull();
+
+    active = true;
+    trigger(element, true);
+    expect(registry.getByElement(element)).not.toBeNull();
   });
 
   test("clear unmasks everything and removes all entries and ids", () => {

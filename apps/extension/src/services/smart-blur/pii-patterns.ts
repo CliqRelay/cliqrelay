@@ -6,10 +6,28 @@ type PatternDefinition = {
   validate?: (text: string) => boolean;
 };
 
-const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\b/g;
 
 const PHONE_CANDIDATE_REGEX =
-  /(?<![\d.,])(?:\+\d{1,3}(?:[\s.-]+\(?\d{2,4}\)?){1,4}|\(\d{2,4}\)(?:[\s.-]*\d{2,4}){1,3}|\d{2,4}(?:[\s.-]\d{2,4}){1,3}|\+?\d{7,15})(?![\d.,])/g;
+  /(?<![\d.,])(?:\+\d{1,3}(?:[\s.-]+\(?\d{2,4}\)?){1,4}|\(\d{2,4}\)(?:[\s.-]*\d{2,4}){1,3}|\d{2,4}(?:[\s.-]\d{2,4}){1,3}|\+?\d{7,15})(?!\d)(?![.,]\d)/g;
+
+const isValidEmailCandidate = (text: string): boolean => {
+  if (text.length > 254) {
+    return false;
+  }
+  const atIndex = text.indexOf("@");
+  const local = text.slice(0, atIndex);
+  const domain = text.slice(atIndex + 1);
+  if (local.startsWith(".") || local.endsWith(".") || local.includes("..")) {
+    return false;
+  }
+  const lastDotIndex = domain.lastIndexOf(".");
+  if (lastDotIndex <= 0) {
+    return false;
+  }
+  const tld = domain.slice(lastDotIndex + 1);
+  return /^[A-Za-z]{2,}$/.test(tld);
+};
 
 const isValidPhoneCandidate = (text: string): boolean => {
   const digits = text.replace(/\D/g, "");
@@ -42,7 +60,11 @@ const API_KEY_REGEXES: RegExp[] = [
 ];
 
 const createPatternDefinitions = (): PatternDefinition[] => [
-  { presetKey: "emailAddresses", regex: new RegExp(EMAIL_REGEX.source, "g") },
+  {
+    presetKey: "emailAddresses",
+    regex: new RegExp(EMAIL_REGEX.source, "g"),
+    validate: isValidEmailCandidate,
+  },
   {
     presetKey: "phoneNumbers",
     regex: new RegExp(PHONE_CANDIDATE_REGEX.source, "g"),

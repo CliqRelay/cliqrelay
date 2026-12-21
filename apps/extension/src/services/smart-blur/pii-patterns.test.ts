@@ -35,6 +35,7 @@ const emailCases: PatternCase[] = [
   { name: "rejects an address without a TLD", text: "john.doe@example", expected: [] },
   { name: "rejects a one-character TLD", text: "john.doe@example.c", expected: [] },
   { name: "rejects a missing local part", text: "@example.com", expected: [] },
+  { name: "rejects a long non-email token quickly", text: "a.".repeat(16000), expected: [] },
 ];
 
 const phoneCases: PatternCase[] = [
@@ -68,6 +69,17 @@ const phoneCases: PatternCase[] = [
     text: "Call 555-0132 today",
     expected: ["555-0132"],
   },
+  {
+    name: "finds a number ending a sentence with a period",
+    text: "Call 415-555-0132.",
+    expected: ["415-555-0132"],
+  },
+  {
+    name: "finds a number followed by a comma",
+    text: "Call 415-555-0132, then hang up",
+    expected: ["415-555-0132"],
+  },
+  { name: "rejects a decimal continuation", text: "Total 415-555-0132.5 recorded", expected: [] },
   { name: "rejects a plain digit run", text: "Order 1234567 shipped", expected: [] },
   { name: "rejects a date", text: "On 2026-12-15 we shipped", expected: [] },
   { name: "rejects a version number", text: "Version 1.2.3 released", expected: [] },

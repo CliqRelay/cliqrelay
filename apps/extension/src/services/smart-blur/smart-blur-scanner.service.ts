@@ -339,12 +339,12 @@ export const createSmartBlurScanner = (
     const owners = new Set<Element>();
     if (registry.getByElement(rootElement)) {
       recomputeElement(rootElement);
-      return;
+      if (registry.getByElement(rootElement)) {
+        return;
+      }
     }
     collectOwnersFromNode(rootElement, owners);
-    if (isFormTextElement(rootElement)) {
-      owners.add(rootElement);
-    }
+    owners.add(rootElement);
     for (const owner of owners) {
       if (isFormTextElement(owner)) {
         observeFormField(owner);
@@ -423,6 +423,9 @@ export const createSmartBlurScanner = (
           mutationQueue.add(addedNode);
         }
       }
+      if (record.removedNodes.length > 0 && record.target instanceof Element) {
+        mutationQueue.add(record.target);
+      }
     }
     if (mutationQueue.size > 0) {
       scheduleMutationDrain();
@@ -481,13 +484,17 @@ export const createSmartBlurScanner = (
         return;
       }
       let processed = 0;
-      let node = walker.nextNode() as Text | null;
-      while (node && processed < SMART_BLUR_SCAN_CHUNK_SIZE) {
+      let exhausted = false;
+      while (processed < SMART_BLUR_SCAN_CHUNK_SIZE) {
+        const node = walker.nextNode() as Text | null;
+        if (!node) {
+          exhausted = true;
+          break;
+        }
         if (node.parentElement) {
           owners.add(node.parentElement);
         }
         processed += 1;
-        node = walker.nextNode() as Text | null;
       }
 
       if (!formFieldsQueued) {
@@ -518,7 +525,7 @@ export const createSmartBlurScanner = (
         recomputeElement(owner, false);
       }
 
-      if (node) {
+      if (!exhausted) {
         scheduleIdle(processChunk);
       }
     };

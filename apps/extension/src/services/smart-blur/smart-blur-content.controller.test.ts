@@ -218,6 +218,65 @@ describe("smart blur content controller", () => {
     expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
   });
 
+  test("a stale initial status read does not override a newer watcher notification", async () => {
+    document.body.innerHTML = `<span id="contact">john.doe@example.com</span>`;
+    const fakeState = createFakeState(settingsWith());
+    let resolveGet: ((status: RecordingStatus) => void) | undefined;
+    const listeners = new Set<(status: RecordingStatus) => void>();
+    const store: RecordingStatusStore = {
+      get: () =>
+        new Promise<RecordingStatus>((resolve) => {
+          resolveGet = resolve;
+        }),
+      set: vi.fn(async () => {}),
+      watch: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    controller = createSmartBlurContentController({
+      smartBlurState: fakeState.state,
+      recordingStatusStore: store,
+      root: document,
+    });
+
+    for (const listener of listeners) {
+      listener("recording");
+    }
+    await flush();
+    const contact = document.getElementById("contact") as Element;
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    resolveGet?.("idle");
+    await flush();
+
+    expect(contact.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+  });
+
+  test("turning off the ancestor preset rescans descendants for remaining presets", async () => {
+    document.body.innerHTML = `<div id="parent">john.doe@example.com<span id="child">+1 415 555 0132</span></div>`;
+    const fakeState = createFakeState(settingsWith());
+    const fakeRecording = createFakeRecordingStore("recording");
+    controller = createSmartBlurContentController({
+      smartBlurState: fakeState.state,
+      recordingStatusStore: fakeRecording.store,
+      root: document,
+    });
+    await flush();
+
+    const parent = document.getElementById("parent") as Element;
+    const child = document.getElementById("child") as Element;
+    expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+    expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    fakeState.setSettings(settingsWith({ presets: { emailAddresses: false } }));
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+  });
+
   test("suppressOutlines flushes a bounded viewport scan before hiding outlines", async () => {
     setup("recording");
     await flush();

@@ -196,14 +196,19 @@ export const createSmartBlurMask = (root: Document = document): SmartBlurMask =>
     if (!masked.has(element)) {
       const previous = readInlineStyle(style, "filter");
       masked.set(element, previous);
-      const existing = previous.value.trim();
-      const base = existing && existing !== "none" ? `${existing} ` : "";
-      style.setProperty("filter", `${base}blur(${SMART_BLUR_RADIUS_PX}px)`, "important");
 
       const box = root.createElement("div");
       ensureHost().append(box);
       boxes.set(element, box);
       resizeObserver?.observe(element);
+    }
+
+    const stored = masked.get(element) as StoredStyle;
+    const existing = stored.value.trim();
+    const base = existing && existing !== "none" ? `${existing} ` : "";
+    const blurredFilter = `${base}blur(${SMART_BLUR_RADIUS_PX}px)`;
+    if (style.getPropertyValue("filter") !== blurredFilter) {
+      style.setProperty("filter", blurredFilter, "important");
     }
 
     element.setAttribute(SMART_BLUR_ID_ATTRIBUTE, id);

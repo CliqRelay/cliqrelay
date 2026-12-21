@@ -258,4 +258,47 @@ describe("smart blur scanner", () => {
     expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(registry.getByElement(slot)).toBeNull();
   });
+
+  test("does not skip the text node at a scan chunk boundary", async () => {
+    const spans = Array.from({ length: 501 }, (_, index) =>
+      index === 500 ? `<span>john.doe@example.com</span>` : `<span>text ${index}</span>`,
+    ).join("");
+    document.body.innerHTML = spans;
+    createScanner(["emailAddresses"]).start();
+
+    const last = document.querySelectorAll("span")[500] as Element;
+    await vi.waitFor(() => expect(last.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy());
+  });
+
+  test("removing the only matching text node unblurs the element", async () => {
+    document.body.innerHTML = `<span id="slot">john.doe@example.com</span>`;
+    createScanner(["emailAddresses"]).start();
+    await flushIdle();
+
+    const slot = document.getElementById("slot") as Element;
+    expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+
+    slot.firstChild?.remove();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(registry.getByElement(slot)).toBeNull();
+  });
+
+  test("descendants are scanned when recomputation removes the ancestor entry", async () => {
+    document.body.innerHTML = `<div id="parent">john.doe@example.com<span id="child">jane.doe@example.com</span></div>`;
+    createScanner(["emailAddresses"]).start();
+    await flushIdle();
+
+    const parent = document.getElementById("parent") as Element;
+    const child = document.getElementById("child") as Element;
+    expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+    expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+
+    (parent.firstChild as Text).data = "public";
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    expect(parent.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
+    expect(child.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
+  });
 });

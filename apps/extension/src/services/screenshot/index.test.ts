@@ -46,20 +46,23 @@ const setup = ({ streamActive = false, streamOwnsTab = false }: SetupOptions = {
     captureInteraction: vi.fn().mockResolvedValue(fallbackFrame),
     captureNavigation: vi.fn().mockResolvedValue(fallbackFrame),
   };
+  const setHighlightSuppressed = vi.fn().mockResolvedValue(undefined);
   const source: FrameSource = createScreenshotFrameSource({
     streamFrameSource,
     pendingFrame: { consume } as Pick<PendingFrameService, "consume">,
     fallbackFrameSource,
+    setHighlightSuppressed,
   });
-  return { source, streamFrameSource, consume, fallbackFrameSource };
+  return { source, streamFrameSource, consume, fallbackFrameSource, setHighlightSuppressed };
 };
 
 describe("screenshot frame source", () => {
   test("uses the stream frame when the stream owns the tab", async () => {
-    const { source, streamFrameSource, consume, fallbackFrameSource } = setup({
-      streamActive: true,
-      streamOwnsTab: true,
-    });
+    const { source, streamFrameSource, consume, fallbackFrameSource, setHighlightSuppressed } =
+      setup({
+        streamActive: true,
+        streamOwnsTab: true,
+      });
 
     await expect(
       source.captureInteraction(5, "2026-11-30T10:00:00.000Z", "capture-1"),
@@ -67,6 +70,14 @@ describe("screenshot frame source", () => {
     expect(streamFrameSource.captureInteraction).toHaveBeenCalledWith(
       5,
       "2026-11-30T10:00:00.000Z",
+    );
+    expect(setHighlightSuppressed).toHaveBeenCalledWith(5, true);
+    expect(setHighlightSuppressed).toHaveBeenCalledWith(5, false);
+    expect(setHighlightSuppressed.mock.invocationCallOrder[0]).toBeLessThan(
+      streamFrameSource.captureInteraction.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(setHighlightSuppressed.mock.invocationCallOrder[1]).toBeGreaterThan(
+      streamFrameSource.captureInteraction.mock.invocationCallOrder[0] ?? 0,
     );
     expect(consume).not.toHaveBeenCalled();
     expect(fallbackFrameSource.captureInteraction).not.toHaveBeenCalled();

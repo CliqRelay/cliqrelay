@@ -12,7 +12,7 @@ import type {
 } from "@/models";
 import { HIGHLIGHT_SUPPRESS_TIMEOUT_MS } from "@/utils/constants";
 
-const setHighlightSuppressed: SetHighlightSuppressed = (tabId, suppressed) =>
+export const setHighlightSuppressed: SetHighlightSuppressed = (tabId, suppressed) =>
   Promise.race([
     browser.tabs.sendMessage(tabId, {
       type: suppressed
@@ -40,12 +40,14 @@ type ScreenshotFrameSourceDeps = {
   streamFrameSource: StreamFrameSource;
   pendingFrame: Pick<PendingFrameService, "consume">;
   fallbackFrameSource?: ReturnType<typeof createFrameSource>;
+  setHighlightSuppressed?: SetHighlightSuppressed;
 };
 
 export const createScreenshotFrameSource = ({
   streamFrameSource,
   pendingFrame,
   fallbackFrameSource = createFrameSource({ captureScreenshot }),
+  setHighlightSuppressed: suppressHighlights = setHighlightSuppressed,
 }: ScreenshotFrameSourceDeps): FrameSource => {
   const captureNavigation = fallbackFrameSource.captureNavigation;
 
@@ -53,25 +55,30 @@ export const createScreenshotFrameSource = ({
     isStreamActive: streamFrameSource.isStreamActive,
     isStreamTab: streamFrameSource.isStreamTab,
     captureInteraction: async (tabId, _clickedAt, captureId) => {
-      if (streamFrameSource.isStreamTab(tabId)) {
-        const streamFrame = await streamFrameSource.captureInteraction(tabId, _clickedAt);
-        if (streamFrame) {
-          return streamFrame;
+      await suppressHighlights(tabId, true);
+      try {
+        if (streamFrameSource.isStreamTab(tabId)) {
+          const streamFrame = await streamFrameSource.captureInteraction(tabId, _clickedAt);
+          if (streamFrame) {
+            return streamFrame;
+          }
         }
-      }
 
-      if (captureId !== undefined) {
-        const pending = await pendingFrame.consume(captureId, { tabId });
-        if (pending) {
-          return {
-            dataUrl: pending.dataUrl,
-            capturedAt: pending.capturedAt,
-            url: pending.url,
-          };
+        if (captureId !== undefined) {
+          const pending = await pendingFrame.consume(captureId, { tabId });
+          if (pending) {
+            return {
+              dataUrl: pending.dataUrl,
+              capturedAt: pending.capturedAt,
+              url: pending.url,
+            };
+          }
         }
-      }
 
-      return null;
+        return null;
+      } finally {
+        await suppressHighlights(tabId, false);
+      }
     },
     captureNavigation,
   };

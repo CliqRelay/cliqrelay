@@ -57,6 +57,20 @@ describe("smart blur mask service", () => {
     expect(document.getElementById(SMART_BLUR_MASK_HOST_ID)).toBeNull();
   });
 
+  test("re-masking reapplies blur after the page wipes the style attribute", () => {
+    secret.style.setProperty("filter", "brightness(1.2)", "important");
+    mask.mask(secret, "entry-1");
+    secret.style.removeProperty("filter");
+    expect(secret.style.getPropertyValue("filter")).toBe("");
+
+    mask.mask(secret, "entry-1");
+
+    expect(secret.style.getPropertyValue("filter")).toContain(`blur(${SMART_BLUR_RADIUS_PX}px)`);
+
+    mask.unmask(secret);
+    expect(secret.style.getPropertyValue("filter")).toBe("brightness(1.2)");
+  });
+
   test("double-masking keeps the original filter and a single outline box", () => {
     secret.style.setProperty("filter", "brightness(1.2)", "important");
     mask.mask(secret, "entry-1");

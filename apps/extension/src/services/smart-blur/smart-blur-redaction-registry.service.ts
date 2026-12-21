@@ -48,6 +48,7 @@ export type SmartBlurRedactionRegistryDependencies = {
   maxDeferredCandidates?: number;
   now?: () => number;
   onVisible?: (element: Element) => void;
+  isActive?: () => boolean;
 };
 
 const isAutoSource = (source: string): boolean => source.startsWith("auto:");
@@ -69,6 +70,7 @@ export const createSmartBlurRedactionRegistry = (
   const elementById = new Map<string, Element>();
   const pendingByElement = new Map<Element, Set<string>>();
   const deferredByElement = new Map<Element, Set<string>>();
+  const dismissedElements = new Set<Element>();
   let observer: IntersectionObserverLike | null = null;
   let disposed = false;
 
@@ -139,13 +141,16 @@ export const createSmartBlurRedactionRegistry = (
   };
 
   const retryDeferred = () => {
-    if (disposed || deferredByElement.size === 0) {
+    if (disposed || deferredByElement.size === 0 || dependencies.isActive?.() === false) {
       return;
     }
     for (const [element, sources] of Array.from(deferredByElement.entries())) {
       if (!element.isConnected) {
         deferredByElement.delete(element);
         pendingByElement.delete(element);
+        continue;
+      }
+      if (!intersectsViewport(element)) {
         continue;
       }
       if (findEntryForElementInternal(element, true)) {
@@ -180,7 +185,7 @@ export const createSmartBlurRedactionRegistry = (
         continue;
       }
       const pendingSources = pendingByElement.get(element);
-      if (!pendingSources || !intersecting) {
+      if (!pendingSources || !intersecting || dependencies.isActive?.() === false) {
         continue;
       }
       pendingByElement.delete(element);
@@ -217,6 +222,17 @@ export const createSmartBlurRedactionRegistry = (
     }
     return undefined;
   }
+
+  const findDismissedSelfOrAncestor = (element: Element): Element | undefined => {
+    let current: Element | null = element;
+    while (current) {
+      if (dismissedElements.has(current)) {
+        return current;
+      }
+      current = current.parentElement;
+    }
+    return undefined;
+  };
 
   const removeEntry = (entry: InternalEntry) => {
     entriesById.delete(entry.id);
@@ -297,6 +313,10 @@ export const createSmartBlurRedactionRegistry = (
       return toPublicEntry(ancestorEntry);
     }
 
+    if (findDismissedSelfOrAncestor(element)) {
+      return null;
+    }
+
     const isManual = source.kind === "manual";
     if (!isManual) {
       while (autoEntryCount() >= maxAutoEntries) {
@@ -337,6 +357,11 @@ export const createSmartBlurRedactionRegistry = (
     deferredByElement.delete(element);
     mask.mask(element, entry.id);
     observeElement(element);
+    for (const descendant of Array.from(entriesById.values())) {
+      if (descendant.element !== element && element.contains(descendant.element)) {
+        removeEntry(descendant);
+      }
+    }
     return toPublicEntry(entry);
   };
 
@@ -390,6 +415,7 @@ export const createSmartBlurRedactionRegistry = (
     }
     if (exactEntry.sources.size === 0 && exactEntry.state !== "dismissed") {
       removeEntry(exactEntry);
+      retryDeferred();
       return null;
     }
     if (exactEntry.state === "masked") {
@@ -420,6 +446,7 @@ export const createSmartBlurRedactionRegistry = (
         deferredByElement.delete(element);
       }
     }
+    retryDeferred();
   };
 
   const removeAllAutoSources: SmartBlurRedactionRegistry["removeAllAutoSources"] = () => {
@@ -447,6 +474,7 @@ export const createSmartBlurRedactionRegistry = (
       return;
     }
     entry.state = "dismissed";
+    dismissedElements.add(entry.element);
     mask.unmask(entry.element);
     unobserveElement(entry.element);
   };
@@ -457,6 +485,7 @@ export const createSmartBlurRedactionRegistry = (
       return;
     }
     entry.state = "masked";
+    dismissedElements.delete(entry.element);
     entry.visible = intersectsViewport(entry.element);
     if (entry.visible) {
       entry.lastVisibleAt = now();
@@ -468,6 +497,11 @@ export const createSmartBlurRedactionRegistry = (
   const toggle: SmartBlurRedactionRegistry["toggle"] = (element) => {
     const entry = findEntryForElementInternal(element, false);
     if (!entry) {
+      const dismissedElement = findDismissedSelfOrAncestor(element);
+      if (dismissedElement) {
+        dismissedElements.delete(dismissedElement);
+        return register(dismissedElement, { kind: "manual" }, { forceVisible: true });
+      }
       return register(element, { kind: "manual" }, { forceVisible: true });
     }
     if (entry.state === "masked") {
@@ -489,6 +523,10 @@ export const createSmartBlurRedactionRegistry = (
   const pruneDisconnected: SmartBlurRedactionRegistry["pruneDisconnected"] = () => {
     for (const entry of entriesById.values()) {
       if (!entry.element.isConnected) {
+        if (entry.sources.has(SMART_BLUR_MANUAL_SOURCE)) {
+          continue;
+        }
+        dismissedElements.delete(entry.element);
         removeEntry(entry);
       }
     }
@@ -504,6 +542,12 @@ export const createSmartBlurRedactionRegistry = (
         unobserveElement(element);
       }
     }
+    for (const element of dismissedElements) {
+      if (!element.isConnected) {
+        dismissedElements.delete(element);
+      }
+    }
+    retryDeferred();
   };
 
   const clear: SmartBlurRedactionRegistry["clear"] = () => {
@@ -519,6 +563,7 @@ export const createSmartBlurRedactionRegistry = (
     }
     pendingByElement.clear();
     deferredByElement.clear();
+    dismissedElements.clear();
   };
 
   const dispose: SmartBlurRedactionRegistry["dispose"] = () => {

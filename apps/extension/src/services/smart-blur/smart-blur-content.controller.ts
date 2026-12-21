@@ -25,11 +25,13 @@ export const createSmartBlurContentController = (
   const recordingStatusStore = dependencies.recordingStatusStore;
 
   const mask = createSmartBlurMask(root);
+  let scanningActive = false;
   const reentryHandler: { current?: (element: Element) => void } = {};
   const registry = createSmartBlurRedactionRegistry({
     mask,
     root,
     onVisible: (element) => reentryHandler.current?.(element),
+    isActive: () => scanningActive,
   });
   const scanner = createSmartBlurScanner({
     registry,
@@ -60,7 +62,8 @@ export const createSmartBlurContentController = (
   };
 
   const syncScanner = () => {
-    if (isScanningActive()) {
+    scanningActive = isScanningActive();
+    if (scanningActive) {
       scanner.start();
     } else {
       scanner.stop();
@@ -93,9 +96,12 @@ export const createSmartBlurContentController = (
       isSmartBlurActive(settings) &&
       (!isSmartBlurActive(previous) ||
         smartBlurPresetKeys.some((key) => !previous.presets[key] && settings.presets[key]));
+    const presetTurnedOff = smartBlurPresetKeys.some(
+      (key) => previous.presets[key] && !settings.presets[key],
+    );
 
     syncScanner();
-    if (becameActive && isScanningActive()) {
+    if ((becameActive || presetTurnedOff) && isScanningActive()) {
       scanner.scanDocument();
     }
     syncPicker();
@@ -103,10 +109,13 @@ export const createSmartBlurContentController = (
 
   const unwatchSettings = smartBlurState.watch(handleSettingsChange);
 
+  let hasObservedStatus = false;
+
   const applyRecordingStatus = (status: RecordingStatus) => {
     if (disposed) {
       return;
     }
+    hasObservedStatus = true;
     const previousStatus = recordingStatus;
     recordingStatus = status;
 
@@ -130,7 +139,7 @@ export const createSmartBlurContentController = (
   void recordingStatusStore
     .get()
     .then((status) => {
-      if (!disposed) {
+      if (!disposed && !hasObservedStatus) {
         applyRecordingStatus(status);
       }
     })
