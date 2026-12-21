@@ -277,7 +277,6 @@ export const createSmartBlurMask = (root: Document = document): SmartBlurMask =>
     mask,
     unmask,
     isMasked: (element) => masked.has(element),
-    getId: (element) => element.getAttribute(SMART_BLUR_ID_ATTRIBUTE) ?? undefined,
     clear,
     suppress,
     restore,

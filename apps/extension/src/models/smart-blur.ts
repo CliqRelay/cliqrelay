@@ -28,8 +28,6 @@ export const smartBlurPresetsSchema = z.object({
   phoneNumbers: z.boolean(),
   apiKeys: z.boolean(),
 });
-export type SmartBlurPresets = z.infer<typeof smartBlurPresetsSchema>;
-
 export const smartBlurSettingsSchema = z.object({
   enabled: z.boolean(),
   presets: smartBlurPresetsSchema,
@@ -52,7 +50,6 @@ export const enabledSmartBlurPresetKeys = (settings: SmartBlurSettings): SmartBl
   isSmartBlurActive(settings) ? smartBlurPresetKeys.filter((key) => settings.presets[key]) : [];
 
 export const smartBlurPickModeSchema = z.boolean();
-export type SmartBlurPickMode = z.infer<typeof smartBlurPickModeSchema>;
 
 export type SmartBlurPickModeStore = {
   get: () => Promise<boolean>;
@@ -94,7 +91,6 @@ export type SmartBlurMask = {
   mask: (element: Element, id: string) => void;
   unmask: (element: Element) => void;
   isMasked: (element: Element) => boolean;
-  getId: (element: Element) => string | undefined;
   clear: () => void;
   suppress: () => Promise<void>;
   restore: () => void;
@@ -117,8 +113,6 @@ export type SmartBlurRedactionRegistry = {
     element: Element,
     presetKeys: Iterable<SmartBlurPresetKey>,
   ) => SmartBlurRedactionEntry | null;
-  removeSource: (element: Element, source: SmartBlurRedactionSource) => void;
-  removeAutoSource: (element: Element, presetKey: SmartBlurPresetKey) => void;
   removeAutoSourcesForPreset: (presetKey: SmartBlurPresetKey) => void;
   removeAllAutoSources: () => void;
   dismiss: (elementOrId: Element | string) => void;
@@ -126,8 +120,6 @@ export type SmartBlurRedactionRegistry = {
   toggle: (element: Element) => SmartBlurRedactionEntry | null;
   entries: () => ReadonlyArray<SmartBlurRedactionEntry>;
   getByElement: (element: Element) => SmartBlurRedactionEntry | null;
-  getById: (id: string) => SmartBlurRedactionEntry | null;
-  findEntryForElement: (element: Element) => SmartBlurRedactionEntry | null;
   findAncestorEntry: (element: Element) => SmartBlurRedactionEntry | null;
   isDismissed: (element: Element) => boolean;
   clearPending: (element: Element) => void;

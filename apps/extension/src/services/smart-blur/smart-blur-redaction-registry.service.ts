@@ -398,18 +398,6 @@ export const createSmartBlurRedactionRegistry = (
     return toPublicEntry(exactEntry);
   };
 
-  const removeSource: SmartBlurRedactionRegistry["removeSource"] = (element, source) => {
-    const entry = getEntryByElement(element);
-    if (!entry) {
-      return;
-    }
-    entry.sources.delete(smartBlurSourceKey(source));
-    dropEntryIfEmpty(entry);
-  };
-
-  const removeAutoSource: SmartBlurRedactionRegistry["removeAutoSource"] = (element, presetKey) =>
-    removeSource(element, { kind: "auto", presetKey });
-
   const removeAutoSourcesForPreset: SmartBlurRedactionRegistry["removeAutoSourcesForPreset"] = (
     presetKey,
   ) => {
@@ -544,8 +532,6 @@ export const createSmartBlurRedactionRegistry = (
     register,
     registerAutoSources,
     replaceAutoSources,
-    removeSource,
-    removeAutoSource,
     removeAutoSourcesForPreset,
     removeAllAutoSources,
     dismiss,
@@ -554,14 +540,6 @@ export const createSmartBlurRedactionRegistry = (
     entries: () => [...entriesById.values()].map(toPublicEntry),
     getByElement: (element) => {
       const entry = getEntryByElement(element);
-      return entry ? toPublicEntry(entry) : null;
-    },
-    getById: (id) => {
-      const entry = entriesById.get(id);
-      return entry ? toPublicEntry(entry) : null;
-    },
-    findEntryForElement: (element) => {
-      const entry = findEntryForElementInternal(element, false);
       return entry ? toPublicEntry(entry) : null;
     },
     findAncestorEntry: (element) => {

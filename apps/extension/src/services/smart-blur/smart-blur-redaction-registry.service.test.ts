@@ -11,7 +11,6 @@ const createFakeMask = (): SmartBlurMask => ({
   mask: vi.fn(),
   unmask: vi.fn(),
   isMasked: vi.fn(() => false),
-  getId: vi.fn(() => undefined),
   clear: vi.fn(),
   suppress: vi.fn(async () => {}),
   restore: vi.fn(),
