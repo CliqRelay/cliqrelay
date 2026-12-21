@@ -119,17 +119,4 @@ describe("smart blur picker in a real browser", () => {
     picker.enable();
     await expectOutlineOverSave();
   });
-
-  test("suppressOutlines hides outlines for screenshots and restoreOutlines shows them again", async () => {
-    picker.enable();
-    await userEvent.click(save);
-    await expectOutlineOverSave();
-
-    const suppressing = picker.suppressOutlines();
-    expect(getMaskBox()?.style.display).toBe("none");
-    await suppressing;
-
-    picker.restoreOutlines();
-    await expectOutlineOverSave();
-  });
 });

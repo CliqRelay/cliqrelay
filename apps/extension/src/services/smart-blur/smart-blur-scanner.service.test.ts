@@ -91,7 +91,11 @@ describe("smart blur scanner", () => {
     await flushIdle();
 
     expect(document.getElementById("ok")?.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
-    expect(registry.entries()).toHaveLength(1);
+    expect(
+      document
+        .querySelector("#cliqrelay-highlight-host span")
+        ?.getAttribute(SMART_BLUR_ID_ATTRIBUTE),
+    ).toBeNull();
   });
 
   test("scans live values of non-password inputs and textareas", async () => {
@@ -138,12 +142,16 @@ describe("smart blur scanner", () => {
     expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
   });
 
-  test("scanElement recomputes a single element as a unit", () => {
-    document.body.innerHTML = `<span id="slot">john.doe@example.com</span>`;
+  test("enqueueReentry recomputes a single element as a unit", async () => {
+    document.body.innerHTML = `<span id="slot">nothing here</span>`;
     const instance = createScanner(["emailAddresses"]);
-    const slot = document.getElementById("slot") as Element;
+    instance.start();
+    await flushIdle();
 
-    instance.scanElement(slot);
+    const slot = document.getElementById("slot") as Element;
+    slot.textContent = "john.doe@example.com";
+    instance.enqueueReentry(slot);
+    instance.flushReentry();
 
     expect(slot.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
   });
@@ -156,7 +164,7 @@ describe("smart blur scanner", () => {
     const parent = document.getElementById("parent") as Element;
     const child = document.getElementById("child") as Element;
     registry.register(parent, { kind: "manual" }, { forceVisible: true });
-    registry.dismiss(parent);
+    registry.toggle(parent);
 
     child.textContent = "john.doe@example.com";
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -192,7 +200,7 @@ describe("smart blur scanner", () => {
 
     const input = document.getElementById("email") as HTMLInputElement;
     expect(input.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
-    registry.dismiss(input);
+    registry.toggle(input);
 
     input.value = "jane.doe@example.com";
     input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));

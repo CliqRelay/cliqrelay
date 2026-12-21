@@ -47,13 +47,11 @@ describe("smart blur mask service", () => {
   test("mask applies blur and the entry id, unmask removes both and restores the filter", () => {
     mask.mask(secret, "entry-1");
 
-    expect(mask.isMasked(secret)).toBe(true);
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBe("entry-1");
     expect(secret.style.getPropertyValue("filter")).toBe(`blur(${SMART_BLUR_RADIUS_PX}px)`);
 
     mask.unmask(secret);
 
-    expect(mask.isMasked(secret)).toBe(false);
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(secret.style.getPropertyValue("filter")).toBe("");
     expect(document.getElementById(SMART_BLUR_MASK_HOST_ID)).toBeNull();

@@ -71,7 +71,6 @@ describe("smart blur picker", () => {
     expect(onClick).not.toHaveBeenCalled();
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
     expect(secret.style.getPropertyValue("filter")).toBe(`blur(${SMART_BLUR_RADIUS_PX}px)`);
-    expect(picker.isEnabled()).toBe(true);
   });
 
   test("second click unblurs the element", () => {
@@ -140,7 +139,6 @@ describe("smart blur picker", () => {
     click(secret);
     picker.disable();
 
-    expect(picker.isEnabled()).toBe(false);
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
 
     const onClick = vi.fn();
@@ -151,12 +149,12 @@ describe("smart blur picker", () => {
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeTruthy();
   });
 
-  test("clear restores every blurred element", () => {
+  test("dispose restores every blurred element", () => {
     picker.enable();
     click(secret);
     click(panel.querySelector("#other") ?? (document.getElementById("other") as Element));
 
-    picker.clear();
+    picker.dispose();
 
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(secret.style.getPropertyValue("filter")).toBe("");
@@ -237,20 +235,6 @@ describe("smart blur picker", () => {
     await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
   });
 
-  test("suppressOutlines hides outlines for screenshots and restoreOutlines shows them again", async () => {
-    stubSecretRect();
-    picker.enable();
-    click(secret);
-    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
-
-    const suppressing = picker.suppressOutlines();
-    expect(getMaskBoxes()[0]?.style.display).toBe("none");
-    await suppressing;
-
-    picker.restoreOutlines();
-    await vi.waitFor(() => expect(getMaskBoxes()[0]?.style.display).toBe("block"));
-  });
-
   test("automatic and manual entries share outlines, ids and toggle behaviour", async () => {
     stubSecretRect();
     const sharedMask = createSmartBlurMask(document);
@@ -284,7 +268,6 @@ describe("smart blur picker", () => {
 
     picker.dispose();
 
-    expect(picker.isEnabled()).toBe(false);
     expect(secret.getAttribute(SMART_BLUR_ID_ATTRIBUTE)).toBeNull();
     expect(secret.style.getPropertyValue("filter")).toBe("");
     expect(document.getElementById(SMART_BLUR_MASK_HOST_ID)).toBeNull();

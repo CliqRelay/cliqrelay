@@ -153,13 +153,6 @@ export const createSmartBlurPicker = (
     restoreCursor();
   };
 
-  const clear = () => {
-    registry.clear();
-    if (ownsMask && !dependencies.registry) {
-      mask.clear();
-    }
-  };
-
   const dispose = () => {
     disable();
     if (ownsRegistry) {
@@ -176,10 +169,6 @@ export const createSmartBlurPicker = (
   return {
     enable,
     disable,
-    isEnabled: () => enabled,
-    clear,
     dispose,
-    suppressOutlines: () => mask.suppress(),
-    restoreOutlines: () => mask.restore(),
   };
 };

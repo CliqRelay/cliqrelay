@@ -10,8 +10,6 @@ import type { SmartBlurMask, SmartBlurRedactionRegistry } from "@/models";
 const createFakeMask = (): SmartBlurMask => ({
   mask: vi.fn(),
   unmask: vi.fn(),
-  isMasked: vi.fn(() => false),
-  clear: vi.fn(),
   suppress: vi.fn(async () => {}),
   restore: vi.fn(),
   setOutlinesVisible: vi.fn(),
@@ -106,7 +104,6 @@ describe("smart blur redaction registry", () => {
 
     expect(first?.id).toBe(second?.id);
     expect(third?.id).toBe(first?.id);
-    expect(registry.entries()).toHaveLength(1);
     expect([...(registry.getByElement(element)?.sources ?? [])].sort()).toEqual([
       "auto:apiKeys",
       "auto:emailAddresses",
@@ -120,17 +117,17 @@ describe("smart blur redaction registry", () => {
     expect(getOptions()?.rootMargin).toBe("150px 0px");
   });
 
-  test("dismiss keeps the entry but unmasks, restore remasks with the same id", () => {
+  test("toggle dismisses the entry but keeps it, and toggling again remasks with the same id", () => {
     const { registry, mask } = setup();
     const element = makeElement("a");
     const entry = registry.register(element, { kind: "manual" }, { forceVisible: true });
 
-    registry.dismiss(element);
+    registry.toggle(element);
 
     expect(registry.getByElement(element)?.state).toBe("dismissed");
     expect(mask.unmask).toHaveBeenCalledWith(element);
 
-    registry.restore(element);
+    registry.toggle(element);
 
     expect(registry.getByElement(element)?.state).toBe("masked");
     expect(mask.mask).toHaveBeenCalledWith(element, entry?.id);
@@ -140,7 +137,7 @@ describe("smart blur redaction registry", () => {
     const { registry, mask } = setup();
     const element = makeElement("a");
     registry.register(element, { kind: "auto", presetKey: "emailAddresses" });
-    registry.dismiss(element);
+    registry.toggle(element);
     vi.clearAllMocks();
 
     registry.register(element, { kind: "auto", presetKey: "apiKeys" });
@@ -175,7 +172,6 @@ describe("smart blur redaction registry", () => {
 
     registry.replaceAutoSources(element, []);
     expect(registry.getByElement(element)).toBeNull();
-    expect(registry.entries()).toHaveLength(0);
   });
 
   test("descendants resolve to an ancestor entry for toggle and dismissal checks", () => {
@@ -200,7 +196,6 @@ describe("smart blur redaction registry", () => {
     registry.toggle(child);
 
     expect(registry.getByElement(parent)?.state).toBe("dismissed");
-    expect(registry.isDismissed(child)).toBe(true);
   });
 
   test("offscreen candidates stay pending until the observer reports them visible", () => {
@@ -210,7 +205,7 @@ describe("smart blur redaction registry", () => {
     const result = registry.register(element, { kind: "auto", presetKey: "emailAddresses" });
 
     expect(result).toBeNull();
-    expect(registry.entries()).toHaveLength(0);
+    expect(registry.getByElement(element)).toBeNull();
     expect(mask.mask).not.toHaveBeenCalled();
 
     trigger(element, true);
@@ -227,7 +222,7 @@ describe("smart blur redaction registry", () => {
     const visible = makeElement("visible");
 
     registry.register(dismissed, { kind: "auto", presetKey: "emailAddresses" });
-    registry.dismiss(dismissed);
+    registry.toggle(dismissed);
     registry.register(manual, { kind: "manual" }, { forceVisible: true });
     registry.register(offscreen, { kind: "auto", presetKey: "emailAddresses" });
     advanceTime(1000);
@@ -277,7 +272,7 @@ describe("smart blur redaction registry", () => {
     expect(onVisible).toHaveBeenCalledWith(element);
 
     onVisible.mockClear();
-    registry.dismiss(element);
+    registry.toggle(element);
     trigger(element, true);
     expect(onVisible).not.toHaveBeenCalled();
   });
@@ -290,7 +285,7 @@ describe("smart blur redaction registry", () => {
     registry.clearPending(element);
     trigger(element, true);
 
-    expect(registry.entries()).toHaveLength(0);
+    expect(registry.getByElement(element)).toBeNull();
     expect(mask.mask).not.toHaveBeenCalled();
   });
 
@@ -301,7 +296,7 @@ describe("smart blur redaction registry", () => {
 
     registry.clear();
 
-    expect(registry.entries()).toHaveLength(0);
+    expect(registry.getByElement(element)).toBeNull();
     expect(mask.unmask).toHaveBeenCalledWith(element);
   });
 });

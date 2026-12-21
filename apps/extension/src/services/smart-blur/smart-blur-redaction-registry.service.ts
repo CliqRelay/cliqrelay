@@ -441,7 +441,7 @@ export const createSmartBlurRedactionRegistry = (
   const resolveEntry = (elementOrId: Element | string): InternalEntry | undefined =>
     typeof elementOrId === "string" ? entriesById.get(elementOrId) : getEntryByElement(elementOrId);
 
-  const dismiss: SmartBlurRedactionRegistry["dismiss"] = (elementOrId) => {
+  const dismiss = (elementOrId: Element | string) => {
     const entry = resolveEntry(elementOrId);
     if (!entry || entry.state === "dismissed") {
       return;
@@ -451,7 +451,7 @@ export const createSmartBlurRedactionRegistry = (
     unobserveElement(entry.element);
   };
 
-  const restore: SmartBlurRedactionRegistry["restore"] = (elementOrId) => {
+  const restore = (elementOrId: Element | string) => {
     const entry = resolveEntry(elementOrId);
     if (!entry || entry.state === "masked") {
       return;
@@ -534,10 +534,7 @@ export const createSmartBlurRedactionRegistry = (
     replaceAutoSources,
     removeAutoSourcesForPreset,
     removeAllAutoSources,
-    dismiss,
-    restore,
     toggle,
-    entries: () => [...entriesById.values()].map(toPublicEntry),
     getByElement: (element) => {
       const entry = getEntryByElement(element);
       return entry ? toPublicEntry(entry) : null;
@@ -545,10 +542,6 @@ export const createSmartBlurRedactionRegistry = (
     findAncestorEntry: (element) => {
       const entry = findEntryForElementInternal(element, true);
       return entry ? toPublicEntry(entry) : null;
-    },
-    isDismissed: (element) => {
-      const entry = findEntryForElementInternal(element, false);
-      return entry?.state === "dismissed";
     },
     clearPending,
     pruneDisconnected,

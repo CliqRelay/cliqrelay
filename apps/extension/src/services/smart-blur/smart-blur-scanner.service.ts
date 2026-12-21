@@ -526,10 +526,6 @@ export const createSmartBlurScanner = (
     scheduleIdle(processChunk);
   };
 
-  const scanElement = (element: Element) => {
-    recomputeRoot(element);
-  };
-
   const scanViewportSync = (budgetMs = SMART_BLUR_PRE_CAPTURE_SCAN_BUDGET_MS): number => {
     if (disposed) {
       return 0;
@@ -635,7 +631,6 @@ export const createSmartBlurScanner = (
     stop,
     dispose,
     scanDocument,
-    scanElement,
     scanViewportSync,
     flushMutations,
     enqueueReentry,

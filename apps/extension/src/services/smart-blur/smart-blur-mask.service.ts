@@ -276,8 +276,6 @@ export const createSmartBlurMask = (root: Document = document): SmartBlurMask =>
   return {
     mask,
     unmask,
-    isMasked: (element) => masked.has(element),
-    clear,
     suppress,
     restore,
     setOutlinesVisible,

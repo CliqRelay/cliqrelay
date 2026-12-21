@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const smartBlurPresetKeys = ["emailAddresses", "phoneNumbers", "apiKeys"] as const;
 
-export const smartBlurPresetKeySchema = z.enum(smartBlurPresetKeys);
+const smartBlurPresetKeySchema = z.enum(smartBlurPresetKeys);
 export type SmartBlurPresetKey = z.infer<typeof smartBlurPresetKeySchema>;
 
 export const smartBlurPresets: ReadonlyArray<{
@@ -23,7 +23,7 @@ export const smartBlurPresets: ReadonlyArray<{
   { key: "apiKeys", label: "API keys", description: "Blur API keys on pages and in captures." },
 ];
 
-export const smartBlurPresetsSchema = z.object({
+const smartBlurPresetsSchema = z.object({
   emailAddresses: z.boolean(),
   phoneNumbers: z.boolean(),
   apiKeys: z.boolean(),
@@ -72,7 +72,7 @@ export const smartBlurAutoSourceKey = (presetKey: SmartBlurPresetKey): string =>
 export const smartBlurSourceKey = (source: SmartBlurRedactionSource): string =>
   source.kind === "manual" ? SMART_BLUR_MANUAL_SOURCE : smartBlurAutoSourceKey(source.presetKey);
 
-export type SmartBlurRedactionState = "masked" | "dismissed";
+type SmartBlurRedactionState = "masked" | "dismissed";
 
 export type SmartBlurRedactionEntry = {
   id: string;
@@ -90,8 +90,6 @@ export type SmartBlurRegisterOptions = {
 export type SmartBlurMask = {
   mask: (element: Element, id: string) => void;
   unmask: (element: Element) => void;
-  isMasked: (element: Element) => boolean;
-  clear: () => void;
   suppress: () => Promise<void>;
   restore: () => void;
   setOutlinesVisible: (visible: boolean) => void;
@@ -115,13 +113,9 @@ export type SmartBlurRedactionRegistry = {
   ) => SmartBlurRedactionEntry | null;
   removeAutoSourcesForPreset: (presetKey: SmartBlurPresetKey) => void;
   removeAllAutoSources: () => void;
-  dismiss: (elementOrId: Element | string) => void;
-  restore: (elementOrId: Element | string) => void;
   toggle: (element: Element) => SmartBlurRedactionEntry | null;
-  entries: () => ReadonlyArray<SmartBlurRedactionEntry>;
   getByElement: (element: Element) => SmartBlurRedactionEntry | null;
   findAncestorEntry: (element: Element) => SmartBlurRedactionEntry | null;
-  isDismissed: (element: Element) => boolean;
   clearPending: (element: Element) => void;
   pruneDisconnected: () => void;
   clear: () => void;
@@ -133,7 +127,6 @@ export type SmartBlurScanner = {
   stop: () => void;
   dispose: () => void;
   scanDocument: () => void;
-  scanElement: (element: Element) => void;
   scanViewportSync: (budgetMs?: number) => number;
   flushMutations: () => void;
   enqueueReentry: (element: Element) => void;
@@ -143,11 +136,7 @@ export type SmartBlurScanner = {
 export type SmartBlurPicker = {
   enable: () => void;
   disable: () => void;
-  isEnabled: () => boolean;
-  clear: () => void;
   dispose: () => void;
-  suppressOutlines: () => Promise<void>;
-  restoreOutlines: () => void;
 };
 
 export type SmartBlurContentController = {
