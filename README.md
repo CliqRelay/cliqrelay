@@ -29,12 +29,14 @@ Don't want to self-host? CliqRelay Cloud is the hosted version of the platform, 
 
 ### Features
 
-- **Instant Capture**: Capture workflows in real-time with a Chrome/Firefox extension that listens for user interactions and captures them.
-- **Contextual Screenshots**: Automatically capture screenshots during interactions to provide visual context.
-- **Live Recording Sessions**: Start, pause, cancel and review a capture session from the extension's sidepanel, watching steps populate in real time as you click through a workflow.
-- **Guide Editor**: Fine-tune captured guides in the web dashboard, reordering steps, editing titles and descriptions, and inserting custom annotation blocks (headers, tips, callouts, alerts, code) alongside captured steps.
-- **Guide Lifecycle Management**: Publish, archive, star, and trash guides, with soft-delete and restore support so nothing is lost by accident.
-- **Flexible Exports**: Export any guide as a polished PDF or a portable .zip archive for easy backups, restores, and cross-account sharing.
+- Instant Capture: Capture workflows in real-time with a Chrome/Firefox extension that listens for user interactions and captures them.
+- Contextual Screenshots: Automatically capture screenshots during interactions to provide visual context.
+- Live Recording Sessions: Start, pause, cancel and review a capture session from the extension's sidepanel, watching steps populate in real time as you click through a workflow.
+- Guide Editor: Fine-tune captured guides in the web dashboard, reordering steps, editing titles and descriptions, and inserting custom annotation blocks (headers, tips, callouts, alerts, code) alongside captured steps.
+- Guide Lifecycle Management: Publish, archive, star, and trash guides, with soft-delete and restore support so nothing is lost by accident.
+- Flexible Exports: Export any guide as a polished PDF or a portable .zip archive for easy backups, restores, and cross-account sharing.
+- Manual Redaction: Draw blur or solid masks directly over sensitive areas in captured step screenshots; once applied, redactions permanently overwrite the image pixels so nothing leaks in shared guides or PDF exports.
+- Smart Blur: Automatically detect and blur predefined sensitive data patterns such as emails, phone numbers, API keys and more on visible page elements or click elements manually to toggle blur directly inside the extension prior to screenshot capture.
 
 ---
 
