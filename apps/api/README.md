@@ -4,7 +4,7 @@ The Go backend server for CliqRelay.
 
 ## Tech Stack
 
-- **Language:** Go 1.26+
+- **Language:** Go 1.27+
 - **Authentication:** [Authula](https://authula.vercel.app)
 - **OpenAPI Spec:** Generated programmatically via [`swaggest/openapi-go`](https://github.com/swaggest/openapi-go)
 - **ORM:** Bun
@@ -13,7 +13,7 @@ The Go backend server for CliqRelay.
 
 ### Prerequisites
 
-- **Go 1.26+**
+- **Go 1.27+**
 - **PostgreSQL** (local or remote)
 - **Redis**
 - **Typst** — required for PDF export. See [Typst setup](#typst-setup) below.
