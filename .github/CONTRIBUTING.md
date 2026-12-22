@@ -70,7 +70,7 @@ This Turborepo includes the following packages/apps:
 
 - `extension`: a [Tanstack Router](https://tanstack.com/router/latest) app for the chrome extension
 - `web`: a [Tanstack Start](https://tanstack.com/start/latest) web app for the platform
-- `api`: a REST API built with Go 1.26+, providing all API endpoints for the platform and handling business logic, database interactions, and integrations with external services. Also includes the worker module which can be ran standalone to offload background jobs from the API (via Redis Streams).
+- `api`: a REST API built with Go 1.27+, providing all API endpoints for the platform and handling business logic, database interactions, and integrations with external services. Also includes the worker module which can be ran standalone to offload background jobs from the API (via Redis Streams).
 
 `packages:`
 
