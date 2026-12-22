@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="./project-banner.png" width="700" alt="Project Banner"/>
+  <img src="./assets/project-banner.png" width="700" alt="Project Banner"/>
 </p>
 
 <div align="center">
 
 <p align="center">
-  <img src="./app-screenshot.png" width="700" alt="App Screenshot"/>
+  <img src="./assets/app-screenshot.png" width="700" alt="App Screenshot"/>
 </p>
 
 ### [Become a Sponsor!](https://dub.sh/tLh3JgA)
@@ -29,14 +29,56 @@ Don't want to self-host? CliqRelay Cloud is the hosted version of the platform, 
 
 ### Features
 
-- Instant Capture: Capture workflows in real-time with a Chrome/Firefox extension that listens for user interactions and captures them.
-- Contextual Screenshots: Automatically capture screenshots during interactions to provide visual context.
-- Live Recording Sessions: Start, pause, cancel and review a capture session from the extension's sidepanel, watching steps populate in real time as you click through a workflow.
-- Guide Editor: Fine-tune captured guides in the web dashboard, reordering steps, editing titles and descriptions, and inserting custom annotation blocks (headers, tips, callouts, alerts, code) alongside captured steps.
-- Guide Lifecycle Management: Publish, archive, star, and trash guides, with soft-delete and restore support so nothing is lost by accident.
-- Flexible Exports: Export any guide as a polished PDF or a portable .zip archive for easy backups, restores, and cross-account sharing.
-- Manual Redaction: Draw blur or solid masks directly over sensitive areas in captured step screenshots; once applied, redactions permanently overwrite the image pixels so nothing leaks in shared guides or PDF exports.
-- Smart Blur: Automatically detect and blur predefined sensitive data patterns such as emails, phone numbers, API keys and more on visible page elements or click elements manually to toggle blur directly inside the extension prior to screenshot capture.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/auto-written-steps.png" alt="Steps Write Themselves" width="100%" />
+      <h4>✍️ Steps Write Themselves</h4>
+      <p>Clicks, typing, shortcuts, and page changes automatically become readable step titles like “Click ‘Sign in’” — no writing steps from scratch.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/screenshot-for-every-step.png" alt="A Screenshot for Every Step" width="100%" />
+      <h4>📸 A Screenshot for Every Step</h4>
+      <p>Every action is paired with its own screenshot the moment it happens, so readers see exactly where to click — no snipping tool needed.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/live-recording-sessions.png" alt="Live Recording Sessions" width="40%" />
+      <h4>🔴 You’re in Control While Recording</h4>
+      <p>Start, pause, or cancel from the extension sidepanel and watch steps appear live as you work, so you can catch mistakes before leaving the page.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/guide-editor.png" alt="Guide Editor" width="100%" />
+      <h4>✏️ Turn a Recording Into a Guide</h4>
+      <p>Reorder steps, edit titles and descriptions, and insert headers, tips, callouts, alerts, and code blocks to turn a raw recording into a polished guide.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/publish-and-share.png" alt="Publish and Share" width="100%" />
+      <h4>🔗 Publish &amp; Share on Your Terms</h4>
+      <p>Keep guides private, share them with your team, or publish a public link — with starring, duplicating, archiving, and restore built in.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/exports-and-backups.png" alt="Exports and Backups" width="100%" />
+      <h4>📦 Exports for Readers, Backups for You</h4>
+      <p>Export a polished PDF for readers, or a portable .zip backup you can restore or move to another account or self-hosted instance.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/smart-blur-before-capture.png" alt="Smart Blur Before Capture" width="100%" />
+      <h4>✨ Smart Blur, Before Capture</h4>
+      <p>Email addresses, phone numbers, and API keys are blurred on the live page before capture — or click any element to blur it manually.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-screenshots/permanent-redaction.png" alt="Permanent Redaction" width="100%" />
+      <h4>🎭 Redact After Capture, Permanently</h4>
+      <p>Draw blur or solid masks over anything missed in the editor, permanently overwriting the pixels so nothing leaks through shared guides or exports.</p>
+    </td>
+  </tr>
+</table>
 
 ---
 
