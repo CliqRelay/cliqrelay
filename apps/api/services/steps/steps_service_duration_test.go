@@ -47,7 +47,7 @@ func TestStepsService_RecalculatesGuideDuration(t *testing.T) {
 					Once()
 			},
 			act: func(svc *stepsservice.StepsService) error {
-				_, err := svc.Create(context.Background(), &types.CreateStepRequest{GuideID: guideID})
+				_, err := svc.Create(context.Background(), nil, &types.CreateStepRequest{GuideID: guideID})
 				return err
 			},
 			wantRecalcs: 1,
@@ -63,7 +63,7 @@ func TestStepsService_RecalculatesGuideDuration(t *testing.T) {
 					Once()
 			},
 			act: func(svc *stepsservice.StepsService) error {
-				_, err := svc.Update(context.Background(), stepID.String(), &types.UpdateStepRequest{})
+				_, err := svc.Update(context.Background(), nil, stepID.String(), &types.UpdateStepRequest{})
 				return err
 			},
 			wantRecalcs: 1,
@@ -79,7 +79,7 @@ func TestStepsService_RecalculatesGuideDuration(t *testing.T) {
 					Once()
 			},
 			act: func(svc *stepsservice.StepsService) error {
-				return svc.Delete(context.Background(), stepID.String())
+				return svc.Delete(context.Background(), nil, stepID.String())
 			},
 			wantRecalcs: 1,
 		},
@@ -93,12 +93,9 @@ func TestStepsService_RecalculatesGuideDuration(t *testing.T) {
 				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
 					Return(&models.Step{ID: duplicateID, GuideID: guideID, SortOrder: "a1"}, nil).
 					Once()
-				mockStepsRepo.On("GetByID", mock.Anything, duplicateID.String()).
-					Return(&models.Step{ID: duplicateID, GuideID: guideID, SortOrder: "a1"}, nil).
-					Once()
 			},
 			act: func(svc *stepsservice.StepsService) error {
-				_, err := svc.Duplicate(context.Background(), stepID.String(), &types.DuplicateStepRequest{})
+				_, err := svc.Duplicate(context.Background(), nil, stepID.String(), &types.DuplicateStepRequest{})
 				return err
 			},
 			wantRecalcs: 1,
@@ -111,7 +108,7 @@ func TestStepsService_RecalculatesGuideDuration(t *testing.T) {
 					Once()
 			},
 			act: func(svc *stepsservice.StepsService) error {
-				_, err := svc.Reorder(context.Background(), guideID.String(), stepID.String(), nil, nil)
+				_, err := svc.Reorder(context.Background(), nil, guideID.String(), stepID.String(), nil, nil)
 				return err
 			},
 			wantRecalcs: 0,
@@ -141,7 +138,7 @@ func TestStepsService_RecalculatesGuideDuration(t *testing.T) {
 				Return(&models.Guide{ID: guideID, DurationSeconds: expectedDuration}, nil).
 				Maybe()
 
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
 			// Act
 			err := tt.act(svc)

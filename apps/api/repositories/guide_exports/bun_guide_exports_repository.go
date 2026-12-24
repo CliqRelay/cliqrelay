@@ -10,6 +10,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/repositories/dbutil"
 )
 
 type BunGuideExportsRepository struct {
@@ -59,7 +60,7 @@ func (r *BunGuideExportsRepository) GetByID(ctx context.Context, id uuid.UUID, u
 	return export, nil
 }
 
-func (r *BunGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status models.ExportStatus, storagePath string, errMsg string) error {
+func (r *BunGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status models.ExportStatus, storagePath string, errMsg string) (*models.GuideExport, error) {
 	export := &models.GuideExport{
 		ID:           id,
 		Status:       status,
@@ -67,12 +68,20 @@ func (r *BunGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UU
 		ErrorMessage: &errMsg,
 	}
 
-	_, err := r.db.NewUpdate().
+	query := r.db.NewUpdate().
 		Model(export).
 		Column("status", "storage_path", "error_message").
 		WherePK().
-		Exec(ctx)
+		Returning("*")
 
+	return dbutil.ExecReturningOne(ctx, query, export)
+}
+
+func (r *BunGuideExportsRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.NewDelete().
+		Model((*models.GuideExport)(nil)).
+		Where("id = ?", id).
+		Exec(ctx)
 	return err
 }
 

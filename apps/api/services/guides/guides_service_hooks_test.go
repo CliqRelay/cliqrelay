@@ -39,11 +39,11 @@ func TestGuidesService_Create_Hooks(t *testing.T) {
 				mockRepo.On("Create", mock.Anything, mock.Anything).
 					Return(&models.Guide{ID: uuid.New(), Title: "Test Guide"}, nil).
 					Once()
-				hooks.RegisterAfterCreate(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
+				hooks.RegisterAfterCreate(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
 					*calls = append(*calls, 1)
 					return nil
 				})
-				hooks.RegisterAfterCreate(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
+				hooks.RegisterAfterCreate(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
 					*calls = append(*calls, 2)
 					return nil
 				})
@@ -64,7 +64,7 @@ func TestGuidesService_Create_Hooks(t *testing.T) {
 			wantCreateNotCalled: true,
 		},
 		{
-			name: "returns after create hook error",
+			name: "succeeds when an after create hook fails",
 			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
 				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
 					Return(nil).
@@ -72,11 +72,10 @@ func TestGuidesService_Create_Hooks(t *testing.T) {
 				mockRepo.On("Create", mock.Anything, mock.Anything).
 					Return(&models.Guide{ID: uuid.New(), Title: "Test Guide"}, nil).
 					Once()
-				hooks.RegisterAfterCreate(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
+				hooks.RegisterAfterCreate(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
 					return assert.AnError
 				})
 			},
-			wantErr: true,
 		},
 		{
 			name: "runs before create hook after organization lock and before create",
@@ -105,7 +104,7 @@ func TestGuidesService_Create_Hooks(t *testing.T) {
 			mockRepo := new(tests.MockGuidesRepository)
 			hooks := &interfaces.GuideHooks{}
 			tt.setup(mockRepo, hooks, &calls)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks)
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks, nil)
 
 			// Act
 			guide, err := svc.Create(context.Background(), &authulamodels.Actor{ID: "user-1"}, hookTestTeamID, &types.CreateGuideRequest{Title: "Test Guide"})
@@ -178,7 +177,7 @@ func TestGuidesService_Restore_Hooks(t *testing.T) {
 					*calls = append(*calls, 1)
 					return nil
 				})
-				hooks.RegisterAfterRestore(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
+				hooks.RegisterAfterRestore(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
 					*calls = append(*calls, 2)
 					return nil
 				})
@@ -202,7 +201,7 @@ func TestGuidesService_Restore_Hooks(t *testing.T) {
 			wantRestoreNotCalled: true,
 		},
 		{
-			name: "returns after restore hook error",
+			name: "succeeds when an after restore hook fails",
 			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
 				mockRepo.On("GetByID", mock.Anything, mock.Anything).
 					Return(deletedGuide, nil).
@@ -213,11 +212,10 @@ func TestGuidesService_Restore_Hooks(t *testing.T) {
 				mockRepo.On("Restore", mock.Anything, mock.Anything).
 					Return(&models.Guide{ID: uuid.New(), Title: "Restored Guide", Status: models.StatusDraft}, nil).
 					Once()
-				hooks.RegisterAfterRestore(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
+				hooks.RegisterAfterRestore(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
 					return assert.AnError
 				})
 			},
-			wantErr: true,
 		},
 		{
 			name: "runs before restore hook after guide is loaded and before restore",
@@ -248,7 +246,7 @@ func TestGuidesService_Restore_Hooks(t *testing.T) {
 			mockRepo := new(tests.MockGuidesRepository)
 			hooks := &interfaces.GuideHooks{}
 			tt.setup(mockRepo, hooks, &calls)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks)
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks, nil)
 
 			guide, err := svc.Restore(context.Background(), &authulamodels.Actor{ID: "user-1"}, deletedGuide.ID.String())
 
@@ -328,13 +326,13 @@ func TestGuidesService_BulkRestore_Hooks(t *testing.T) {
 					Return(nil).
 					Once()
 				mockRepo.On("BulkRestore", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return(int64(2), nil).
+					Return([]*models.Guide{{ID: uuid.New()}, {ID: uuid.New()}}, nil).
 					Once()
 				hooks.RegisterBeforeBulkRestore(func(_ context.Context, _ *authulamodels.Actor, _ string, _ []string) error {
 					*calls = append(*calls, 1)
 					return nil
 				})
-				hooks.RegisterAfterBulkRestore(func(_ context.Context, _ *authulamodels.Actor, _ string, _ []string) error {
+				hooks.RegisterAfterBulkRestore(func(_ context.Context, _ types.ChangeContext, _ []types.GuideSnapshot) error {
 					*calls = append(*calls, 2)
 					return nil
 				})
@@ -355,19 +353,18 @@ func TestGuidesService_BulkRestore_Hooks(t *testing.T) {
 			wantBulkRestoreNotCalled: true,
 		},
 		{
-			name: "returns after bulk restore hook error",
+			name: "succeeds when an after bulk restore hook fails",
 			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
 				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
 					Return(nil).
 					Once()
 				mockRepo.On("BulkRestore", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return(int64(2), nil).
+					Return([]*models.Guide{{ID: uuid.New()}, {ID: uuid.New()}}, nil).
 					Once()
-				hooks.RegisterAfterBulkRestore(func(_ context.Context, _ *authulamodels.Actor, _ string, _ []string) error {
+				hooks.RegisterAfterBulkRestore(func(_ context.Context, _ types.ChangeContext, _ []types.GuideSnapshot) error {
 					return assert.AnError
 				})
 			},
-			wantErr: true,
 		},
 	}
 
@@ -379,7 +376,7 @@ func TestGuidesService_BulkRestore_Hooks(t *testing.T) {
 			mockRepo := new(tests.MockGuidesRepository)
 			hooks := &interfaces.GuideHooks{}
 			tt.setup(mockRepo, hooks, &calls)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks)
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks, nil)
 
 			count, err := svc.BulkRestore(context.Background(), guideIDs, hookTestTeamID, &authulamodels.Actor{ID: "user-1"}, false)
 

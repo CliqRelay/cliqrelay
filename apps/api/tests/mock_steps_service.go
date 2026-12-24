@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/CliqRelay/cliqrelay/models"
@@ -13,16 +14,16 @@ type MockStepsService struct {
 	mock.Mock
 }
 
-func (m *MockStepsService) Create(ctx context.Context, req *types.CreateStepRequest) (*models.Step, error) {
-	args := m.Called(ctx, req)
+func (m *MockStepsService) Create(ctx context.Context, actor *authulamodels.Actor, req *types.CreateStepRequest) (*models.Step, error) {
+	args := m.Called(ctx, actor, req)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*models.Step), args.Error(1)
 }
 
-func (m *MockStepsService) CreateBatch(ctx context.Context, req *types.CreateStepsRequest) ([]*models.Step, error) {
-	args := m.Called(ctx, req)
+func (m *MockStepsService) CreateBatch(ctx context.Context, actor *authulamodels.Actor, req *types.CreateStepsRequest) ([]*models.Step, error) {
+	args := m.Called(ctx, actor, req)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -53,29 +54,29 @@ func (m *MockStepsService) ListByGuideID(ctx context.Context, params *types.List
 	return args.Get(0).(*types.StepsPage), args.Error(1)
 }
 
-func (m *MockStepsService) Update(ctx context.Context, stepID string, req *types.UpdateStepRequest) (*models.Step, error) {
-	args := m.Called(ctx, stepID, req)
+func (m *MockStepsService) Update(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.UpdateStepRequest) (*models.Step, error) {
+	args := m.Called(ctx, actor, stepID, req)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*models.Step), args.Error(1)
 }
 
-func (m *MockStepsService) Delete(ctx context.Context, stepID string) error {
-	args := m.Called(ctx, stepID)
+func (m *MockStepsService) Delete(ctx context.Context, actor *authulamodels.Actor, stepID string) error {
+	args := m.Called(ctx, actor, stepID)
 	return args.Error(0)
 }
 
-func (m *MockStepsService) Reorder(ctx context.Context, guideID string, targetStepID string, prevStepID *string, nextStepID *string) ([]*models.Step, error) {
-	args := m.Called(ctx, guideID, targetStepID, prevStepID, nextStepID)
+func (m *MockStepsService) Reorder(ctx context.Context, actor *authulamodels.Actor, guideID string, targetStepID string, prevStepID *string, nextStepID *string) ([]*models.Step, error) {
+	args := m.Called(ctx, actor, guideID, targetStepID, prevStepID, nextStepID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]*models.Step), args.Error(1)
 }
 
-func (m *MockStepsService) Duplicate(ctx context.Context, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {
-	args := m.Called(ctx, stepID, req)
+func (m *MockStepsService) Duplicate(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {
+	args := m.Called(ctx, actor, stepID, req)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

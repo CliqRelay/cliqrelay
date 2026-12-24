@@ -235,10 +235,11 @@ func TestCreateMediaAssetHandler(t *testing.T) {
 			expectedBody:   assert.AnError.Error(),
 		},
 		{
-			name:    "propagates an after-create hook error",
+			name:    "an after-create hook error does not fail the request",
 			payload: request,
 			setup: func(m *mediaAssetHandlerMocks) {
 				expectStepLookup(m, step, nil, 2)
+				expectGuideLookup(m, guide, nil)
 				expectGuideLookup(m, guide, nil)
 				m.mediaAssetsRepo.On("Create", mock.Anything, mock.Anything).
 					Return(asset, nil).
@@ -246,13 +247,13 @@ func TestCreateMediaAssetHandler(t *testing.T) {
 			},
 			hooks: func() *interfaces.MediaAssetHooks {
 				hooks := &interfaces.MediaAssetHooks{}
-				hooks.RegisterAfterCreate(func(context.Context, *models.MediaAsset) error {
+				hooks.RegisterAfterCreate(func(context.Context, types.ChangeContext, types.MediaAssetEvent) error {
 					return assert.AnError
 				})
 				return hooks
 			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
+			expectedStatus: http.StatusCreated,
+			expectedAsset:  asset,
 		},
 	}
 
@@ -272,8 +273,8 @@ func TestCreateMediaAssetHandler(t *testing.T) {
 			}
 
 			maSvc := media_assetsservice.NewMediaAssetsService(mocks.mediaAssetsRepo, mocks.stepsRepo, mocks.guidesRepo, tests.NewTestRedisClient(t), nil, hooks)
-			stepsSvc := stepsservice.NewStepsService(nil, mocks.stepsRepo, mocks.guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(mocks.guidesRepo, nil, nil, nil, nil)
+			stepsSvc := stepsservice.NewStepsService(nil, mocks.stepsRepo, mocks.guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil), nil)
+			guidesSvc := guidesservice.NewGuidesService(mocks.guidesRepo, nil, nil, nil, nil, nil)
 			uc := usecases.NewMediaAssetsUseCase(mocks.authz, maSvc, stepsSvc, guidesSvc)
 			handler := handlersmediaassets.NewCreateMediaAssetHandler(uc)
 

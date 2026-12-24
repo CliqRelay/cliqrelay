@@ -19,6 +19,8 @@ func ConstructOrganizationsServiceHooks() organizationsplugintypes.Organizations
 	return organizationsplugintypes.OrganizationsServiceHooksConfig{
 		Organizations: organizationHooks,
 		Members:       memberHooks,
+		Teams:         &organizationsplugintypes.OrganizationTeamServiceHooks{},
+		TeamMembers:   &organizationsplugintypes.OrganizationTeamMemberServiceHooks{},
 	}
 }
 

@@ -159,9 +159,9 @@ func TestReplaceUploadHandler(t *testing.T) {
 			mockAuthz := new(tests.MockAuthorizationService)
 			mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(tt.authzErr)
 
-			svc := uploadsservice.NewUploadsService(guidesRepo, stepsRepo, mediaRepo, presign, tests.NewTestRedisClient(t), nil, "test-bucket")
-			stepsSvc := stepsservice.NewStepsService(nil, stepsRepo, guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(guidesRepo, nil, nil, nil, nil)
+			svc := uploadsservice.NewUploadsService(guidesRepo, stepsRepo, mediaRepo, presign, tests.NewTestRedisClient(t), nil, "test-bucket", nil)
+			stepsSvc := stepsservice.NewStepsService(nil, stepsRepo, guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil), nil)
+			guidesSvc := guidesservice.NewGuidesService(guidesRepo, nil, nil, nil, nil, nil)
 			uc := usecases.NewUploadsUseCase(mockAuthz, svc, guidesSvc, stepsSvc)
 			handler := handlersuploads.NewReplaceUploadHandler(uc)
 

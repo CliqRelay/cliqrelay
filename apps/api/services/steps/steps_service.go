@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/services/lifecycle"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
@@ -29,6 +32,8 @@ type StepsService struct {
 	logger          *slog.Logger
 	bucket          string
 	hooks           *interfaces.StepHooks
+	events          *lifecycle.StepEvents
+	mediaEvents     *lifecycle.MediaAssetEvents
 }
 
 func NewStepsService(
@@ -41,6 +46,7 @@ func NewStepsService(
 	bucket string,
 	logger *slog.Logger,
 	hooks *interfaces.StepHooks,
+	mediaHooks *interfaces.MediaAssetHooks,
 ) *StepsService {
 	if hooks == nil {
 		hooks = &interfaces.StepHooks{}
@@ -55,6 +61,8 @@ func NewStepsService(
 		logger:          logger,
 		bucket:          bucket,
 		hooks:           hooks,
+		events:          lifecycle.NewStepEvents(hooks, stepsRepo, guidesRepo, logger),
+		mediaEvents:     lifecycle.NewMediaAssetEvents(mediaHooks, stepsRepo, guidesRepo, logger),
 	}
 }
 
@@ -85,16 +93,7 @@ func runUpdateStepHooks(hooks []interfaces.UpdateStepHook, ctx context.Context, 
 	return nil
 }
 
-func runDeleteStepHooks(hooks []interfaces.DeleteStepHook, ctx context.Context, stepID string) error {
-	for _, hook := range hooks {
-		if err := hook(ctx, stepID); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *StepsService) Create(ctx context.Context, req *types.CreateStepRequest) (*models.Step, error) {
+func (s *StepsService) Create(ctx context.Context, actor *authulamodels.Actor, req *types.CreateStepRequest) (*models.Step, error) {
 	guide, err := s.getGuideForStep(ctx, req.GuideID.String())
 	if err != nil {
 		return nil, err
@@ -136,14 +135,12 @@ func (s *StepsService) Create(ctx context.Context, req *types.CreateStepRequest)
 
 	s.recalculateGuideDuration(ctx, guide.ID.String())
 
-	if err := runStepHooks(s.hooks.AfterCreateHooks(), ctx, step); err != nil {
-		return nil, err
-	}
+	s.events.Created(ctx, actor, guide.ID, step)
 
 	return step, nil
 }
 
-func (s *StepsService) CreateBatch(ctx context.Context, req *types.CreateStepsRequest) ([]*models.Step, error) {
+func (s *StepsService) CreateBatch(ctx context.Context, actor *authulamodels.Actor, req *types.CreateStepsRequest) ([]*models.Step, error) {
 	guide, err := s.getGuideForStep(ctx, req.GuideID.String())
 	if err != nil {
 		return nil, err
@@ -204,11 +201,7 @@ func (s *StepsService) CreateBatch(ctx context.Context, req *types.CreateStepsRe
 
 	s.recalculateGuideDuration(ctx, guide.ID.String())
 
-	for _, step := range created {
-		if err := runStepHooks(s.hooks.AfterCreateHooks(), ctx, step); err != nil {
-			return nil, err
-		}
-	}
+	s.events.Created(ctx, actor, guide.ID, created...)
 
 	return results, nil
 }
@@ -324,7 +317,7 @@ func (s *StepsService) ListByGuideID(ctx context.Context, params *types.ListStep
 	return page, nil
 }
 
-func (s *StepsService) Update(ctx context.Context, stepID string, req *types.UpdateStepRequest) (*models.Step, error) {
+func (s *StepsService) Update(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.UpdateStepRequest) (*models.Step, error) {
 	if strings.TrimSpace(stepID) == "" {
 		return nil, constants.ErrInvalidStepID
 	}
@@ -365,25 +358,30 @@ func (s *StepsService) Update(ctx context.Context, stepID string, req *types.Upd
 
 	s.recalculateGuideDuration(ctx, updated.GuideID.String())
 
+	var removedMedia []*models.MediaAsset
 	if !updated.SupportsMedia() && len(updated.MediaAssets) > 0 {
-		deleted, err := s.mediaAssetsRepo.DeleteByStepID(ctx, stepID)
+		removedMedia, err = s.mediaAssetsRepo.DeleteByStepID(ctx, stepID)
 		if err != nil {
+			if req.HasChanges() {
+				s.events.Updated(ctx, actor, updated)
+			}
 			return nil, err
 		}
-		s.publishMediaAssetsDeleted(ctx, stepID, deleted)
+		s.publishMediaAssetsDeleted(ctx, stepID, removedMedia)
 		updated.MediaAssets = nil
 	}
 
 	s.enrichMediaAssets(ctx, updated)
 
-	if err := runStepHooks(s.hooks.AfterUpdateHooks(), ctx, updated); err != nil {
-		return nil, err
+	if req.HasChanges() || len(removedMedia) > 0 {
+		s.events.Updated(ctx, actor, updated)
 	}
+	s.mediaEvents.DeletedInGuide(ctx, actor, updated.GuideID, removedMedia...)
 
 	return updated, nil
 }
 
-func (s *StepsService) Delete(ctx context.Context, stepID string) error {
+func (s *StepsService) Delete(ctx context.Context, actor *authulamodels.Actor, stepID string) error {
 	if strings.TrimSpace(stepID) == "" {
 		return constants.ErrInvalidStepID
 	}
@@ -413,9 +411,8 @@ func (s *StepsService) Delete(ctx context.Context, stepID string) error {
 
 	s.recalculateGuideDuration(ctx, guideID)
 
-	if err := runDeleteStepHooks(s.hooks.AfterDeleteHooks(), ctx, stepID); err != nil {
-		return err
-	}
+	s.events.Deleted(ctx, actor, step)
+	s.mediaEvents.DeletedInGuide(ctx, actor, step.GuideID, mediaAssets...)
 
 	s.publishMediaAssetsDeleted(ctx, stepID, mediaAssets)
 
@@ -433,7 +430,7 @@ func (s *StepsService) publishMediaAssetsDeleted(ctx context.Context, stepID str
 	}
 }
 
-func (s *StepsService) Reorder(ctx context.Context, guideID string, targetStepID string, prevStepID *string, nextStepID *string) ([]*models.Step, error) {
+func (s *StepsService) Reorder(ctx context.Context, actor *authulamodels.Actor, guideID string, targetStepID string, prevStepID *string, nextStepID *string) ([]*models.Step, error) {
 	if strings.TrimSpace(guideID) == "" {
 		return nil, constants.ErrInvalidGuideID
 	}
@@ -443,10 +440,17 @@ func (s *StepsService) Reorder(ctx context.Context, guideID string, targetStepID
 		return nil, err
 	}
 
+	targetIndex := slices.IndexFunc(steps, func(step *models.Step) bool {
+		return strings.EqualFold(step.ID.String(), targetStepID)
+	})
+	if targetIndex >= 0 {
+		s.events.Reordered(ctx, actor, steps[targetIndex].GuideID)
+	}
+
 	return steps, nil
 }
 
-func (s *StepsService) Duplicate(ctx context.Context, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {
+func (s *StepsService) Duplicate(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {
 	if strings.TrimSpace(stepID) == "" {
 		return nil, constants.ErrInvalidStepID
 	}
@@ -465,7 +469,14 @@ func (s *StepsService) Duplicate(ctx context.Context, stepID string, req *types.
 		insertAfterStepID = &stepID
 	}
 
-	dto := &types.CreateStepDTO{
+	newStepID := uuid.New()
+	mediaAssets, err := s.copyStepMedia(ctx, original, newStepID)
+	if err != nil {
+		return nil, err
+	}
+
+	newStep, err := s.stepsRepo.Create(ctx, &types.CreateStepDTO{
+		ID:                 newStepID,
 		GuideID:            original.GuideID,
 		Type:               original.Type,
 		Action:             original.Action,
@@ -476,18 +487,25 @@ func (s *StepsService) Duplicate(ctx context.Context, stepID string, req *types.
 		CanvasContent:      original.CanvasContent,
 		InsertBeforeStepID: insertBeforeStepID,
 		InsertAfterStepID:  insertAfterStepID,
-	}
-
-	newStep, err := s.stepsRepo.Create(ctx, dto)
+		MediaAssets:        mediaAssets,
+	})
 	if err != nil {
 		return nil, err
 	}
 
 	s.recalculateGuideDuration(ctx, original.GuideID.String())
+	s.enrichMediaAssets(ctx, newStep)
 
-	var copyErrs []error
-	oldStepID := stepID
-	newStepID := newStep.ID.String()
+	s.events.Duplicated(ctx, actor, newStep)
+	s.mediaEvents.Created(ctx, actor, newStep.GuideID, newStep.MediaAssets...)
+
+	return newStep, nil
+}
+
+// copyStepMedia copies the storage objects before anything is written to the database,
+// so a failed duplication persists nothing. The orphaned uploads sweep removes the copies.
+func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step, newStepID uuid.UUID) ([]*types.CreateMediaAssetDTO, error) {
+	mediaAssets := make([]*types.CreateMediaAssetDTO, 0, len(original.MediaAssets))
 
 	for _, asset := range original.MediaAssets {
 		if asset == nil || asset.StoragePath == "" {
@@ -496,44 +514,28 @@ func (s *StepsService) Duplicate(ctx context.Context, stepID string, req *types.
 
 		newStoragePath := strings.Replace(
 			asset.StoragePath,
-			"/steps/"+oldStepID+"/",
-			"/steps/"+newStepID+"/",
+			"/steps/"+original.ID.String()+"/",
+			"/steps/"+newStepID.String()+"/",
 			1,
 		)
 
 		if err := s.storageService.CopyObject(ctx, s.bucket, asset.StoragePath, newStoragePath); err != nil {
-			copyErrs = append(copyErrs, fmt.Errorf("%w: %s -> %s: %w", constants.ErrMediaAssetCopyFailed, asset.StoragePath, newStoragePath, err))
-			continue
+			return nil, fmt.Errorf("%w: %s -> %s: %w", constants.ErrMediaAssetCopyFailed, asset.StoragePath, newStoragePath, err)
 		}
 
-		newThumbnail := asset.Thumbnail
-
-		if _, err := s.mediaAssetsRepo.Create(ctx, &types.CreateMediaAssetDTO{
-			StepID:      newStep.ID,
+		mediaAssets = append(mediaAssets, &types.CreateMediaAssetDTO{
+			StepID:      newStepID,
 			StoragePath: newStoragePath,
 			MimeType:    asset.MimeType,
 			AltText:     asset.AltText,
-			Thumbnail:   newThumbnail,
+			Thumbnail:   asset.Thumbnail,
 			Height:      asset.Height,
 			Width:       asset.Width,
 			ByteSize:    asset.ByteSize,
-		}); err != nil {
-			copyErrs = append(copyErrs, err)
-		}
+		})
 	}
 
-	if len(copyErrs) > 0 {
-		return nil, errors.Join(copyErrs...)
-	}
-
-	result, err := s.stepsRepo.GetByID(ctx, newStepID)
-	if err != nil {
-		return nil, err
-	}
-
-	s.enrichMediaAssets(ctx, result)
-
-	return result, nil
+	return mediaAssets, nil
 }
 
 // recalculateGuideDuration refreshes the owning guide's synthetic duration after a

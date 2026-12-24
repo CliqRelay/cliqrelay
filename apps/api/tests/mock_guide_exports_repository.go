@@ -30,8 +30,16 @@ func (m *MockGuideExportsRepository) GetByID(ctx context.Context, id uuid.UUID, 
 	return args.Get(0).(*models.GuideExport), args.Error(1)
 }
 
-func (m *MockGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status models.ExportStatus, storagePath string, errMsg string) error {
+func (m *MockGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status models.ExportStatus, storagePath string, errMsg string) (*models.GuideExport, error) {
 	args := m.Called(ctx, id, status, storagePath, errMsg)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.GuideExport), args.Error(1)
+}
+
+func (m *MockGuideExportsRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	args := m.Called(ctx, id)
 	return args.Error(0)
 }
 

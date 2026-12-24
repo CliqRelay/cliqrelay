@@ -29,13 +29,13 @@ func buildServices(o *options, repos *interfaces.Repositories) *builtServices {
 	storageService := storage.NewS3StorageService(o.infraCfg.S3Client)
 	presignService := presign.NewAWSPresignService(o.infraCfg.S3Client, 24*time.Hour)
 
-	guidesService := guidesservice.NewGuidesService(repos.Guides, repos.StarredGuides, repos.Steps, o.infraCfg.RedisClient, o.guideHooks)
+	guidesService := guidesservice.NewGuidesService(repos.Guides, repos.StarredGuides, repos.Steps, o.infraCfg.RedisClient, o.guideHooks, o.stepHooks)
 	starredService := starredguidesservice.NewStarredGuidesService(repos.StarredGuides, repos.Guides)
-	stepsService := stepsservice.NewStepsService(o.infraCfg.RedisClient, repos.Steps, repos.Guides, presignService, storageService, repos.MediaAssets, o.infraCfg.S3Bucket, o.infraCfg.Logger, o.stepHooks)
+	stepsService := stepsservice.NewStepsService(o.infraCfg.RedisClient, repos.Steps, repos.Guides, presignService, storageService, repos.MediaAssets, o.infraCfg.S3Bucket, o.infraCfg.Logger, o.stepHooks, o.mediaHooks)
 	mediaAssetsService := mediaassetsservice.NewMediaAssetsService(repos.MediaAssets, repos.Steps, repos.Guides, o.infraCfg.RedisClient, o.infraCfg.Logger, o.mediaHooks)
-	redactionsService := redactionsservice.NewRedactionsService(repos.MediaAssets, storageService, presignService, o.infraCfg.S3Bucket, o.infraCfg.Logger)
+	redactionsService := redactionsservice.NewRedactionsService(repos.MediaAssets, repos.Steps, repos.Guides, storageService, presignService, o.infraCfg.S3Bucket, o.infraCfg.Logger, o.mediaHooks)
 	exportService := resolveExportService(o, repos, storageService, presignService)
-	uploadsService := uploadsservice.NewUploadsService(repos.Guides, repos.Steps, repos.MediaAssets, presignService, o.infraCfg.RedisClient, o.infraCfg.Logger, o.infraCfg.S3Bucket)
+	uploadsService := uploadsservice.NewUploadsService(repos.Guides, repos.Steps, repos.MediaAssets, presignService, o.infraCfg.RedisClient, o.infraCfg.Logger, o.infraCfg.S3Bucket, o.mediaHooks)
 	teamsService := teamsservice.NewTeamsService(repos.Teams)
 	purgeService := purge.NewPurgeService(repos.Guides, storageService, o.infraCfg.S3Bucket)
 	orphanedUploadsService := orphaneduploadsservice.NewOrphanedUploadsService(repos.MediaAssets, storageService, o.infraCfg.S3Bucket)
@@ -71,6 +71,6 @@ func resolveExportService(
 	}
 	return export.NewExportService(
 		repos.GuideExports, repos.Guides, repos.Steps,
-		storage, presign, o.infraCfg.RedisClient, o.infraCfg.S3Bucket,
+		storage, presign, o.infraCfg.RedisClient, o.infraCfg.S3Bucket, o.guideExportHooks,
 	)
 }

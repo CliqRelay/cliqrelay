@@ -41,6 +41,20 @@ type CreateMediaAssetDTO struct {
 	ByteSize    *int
 }
 
+func (dto *CreateMediaAssetDTO) NewMediaAsset() *models.MediaAsset {
+	return &models.MediaAsset{
+		ID:          uuid.New(),
+		StepID:      dto.StepID,
+		StoragePath: dto.StoragePath,
+		MimeType:    dto.MimeType,
+		AltText:     dto.AltText,
+		Thumbnail:   dto.Thumbnail,
+		Height:      dto.Height,
+		Width:       dto.Width,
+		ByteSize:    dto.ByteSize,
+	}
+}
+
 type CreateMediaAssetResponse struct {
 	MediaAsset *models.MediaAsset `json:"media_asset" required:"true" nullable:"false"`
 }
@@ -93,6 +107,10 @@ type UpdateMediaAssetRequest struct {
 	Height    *int    `json:"height,omitempty" nullable:"true"`
 	Width     *int    `json:"width,omitempty" nullable:"true"`
 	ByteSize  *int    `json:"byte_size,omitempty" nullable:"true"`
+}
+
+func (r *UpdateMediaAssetRequest) HasChanges() bool {
+	return r.AltText != nil || r.MimeType != nil || r.Height != nil || r.Width != nil || r.ByteSize != nil
 }
 
 func (r *UpdateMediaAssetRequest) Validate() error {

@@ -12,6 +12,8 @@ import (
 	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	cliqmodels "github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/services/lifecycle"
+	"github.com/CliqRelay/cliqrelay/types"
 	"github.com/CliqRelay/cliqrelay/utils"
 )
 
@@ -23,6 +25,7 @@ type ExportService struct {
 	presignService   interfaces.PresignService
 	redisClient      *redis.Client
 	bucket           string
+	hooks            *interfaces.GuideExportHooks
 }
 
 func NewExportService(
@@ -33,7 +36,11 @@ func NewExportService(
 	presignService interfaces.PresignService,
 	redisClient *redis.Client,
 	bucket string,
+	hooks *interfaces.GuideExportHooks,
 ) *ExportService {
+	if hooks == nil {
+		hooks = &interfaces.GuideExportHooks{}
+	}
 	return &ExportService{
 		guideExportsRepo: guideExportsRepo,
 		guidesRepo:       guidesRepo,
@@ -42,6 +49,7 @@ func NewExportService(
 		presignService:   presignService,
 		redisClient:      redisClient,
 		bucket:           bucket,
+		hooks:            hooks,
 	}
 }
 
@@ -62,8 +70,13 @@ func (s *ExportService) RequestExport(ctx context.Context, actorID, guideID stri
 		UserID:   actorID,
 		Format:   format.ToString(),
 	}); err != nil {
+		if deleteErr := s.guideExportsRepo.Delete(context.WithoutCancel(ctx), export.ID); deleteErr != nil {
+			slog.Error("failed to discard unqueued export", "export_id", export.ID, "err", deleteErr)
+		}
 		return nil, fmt.Errorf("publish export event: %w", err)
 	}
+
+	s.emit(ctx, "guide_export.requested", s.hooks.AfterRequestedHooks(), actorID, export)
 
 	return &export.ID, nil
 }
@@ -106,7 +119,7 @@ func (s *ExportService) GenerateExport(ctx context.Context, exportID uuid.UUID, 
 }
 
 func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, guideID uuid.UUID) error {
-	if err := s.guideExportsRepo.UpdateStatus(ctx, exportID, cliqmodels.ExportStatusProcessing, "", ""); err != nil {
+	if err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusProcessing, "", "", "guide_export.processing", s.hooks.AfterProcessingHooks()); err != nil {
 		return fmt.Errorf("update status to processing: %w", err)
 	}
 
@@ -138,7 +151,7 @@ func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, gui
 		return fmt.Errorf("upload PDF: %w", err)
 	}
 
-	if err := s.guideExportsRepo.UpdateStatus(ctx, exportID, cliqmodels.ExportStatusCompleted, storagePath, ""); err != nil {
+	if err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusCompleted, storagePath, "", "guide_export.completed", s.hooks.AfterCompletedHooks()); err != nil {
 		return fmt.Errorf("update status to completed: %w", err)
 	}
 
@@ -146,7 +159,44 @@ func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, gui
 }
 
 func (s *ExportService) markFailed(ctx context.Context, exportID uuid.UUID, errMsg string) {
-	if uErr := s.guideExportsRepo.UpdateStatus(ctx, exportID, cliqmodels.ExportStatusFailed, "", errMsg); uErr != nil {
+	if uErr := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusFailed, "", errMsg, "guide_export.failed", s.hooks.AfterFailedHooks()); uErr != nil {
 		slog.Error("failed to mark export as failed", "export_id", exportID, "err", uErr)
 	}
+}
+
+// updateStatus records a worker transition, which has no actor.
+func (s *ExportService) updateStatus(
+	ctx context.Context,
+	exportID uuid.UUID,
+	status cliqmodels.ExportStatus,
+	storagePath string,
+	errMsg string,
+	event string,
+	hooks []interfaces.GuideExportHook,
+) error {
+	export, err := s.guideExportsRepo.UpdateStatus(ctx, exportID, status, storagePath, errMsg)
+	if err != nil {
+		return err
+	}
+	if export != nil {
+		s.emit(ctx, event, hooks, "", export)
+	}
+	return nil
+}
+
+func (s *ExportService) emit(ctx context.Context, event string, hooks []interfaces.GuideExportHook, actorID string, export *cliqmodels.GuideExport) {
+	if len(hooks) == 0 {
+		return
+	}
+
+	guide, ok := lifecycle.ResolveGuide(ctx, nil, s.guidesRepo, event, export.GuideID)
+	if !ok {
+		return
+	}
+
+	change := types.ChangeContext{ActorID: actorID, TeamID: guide.TeamID}
+	payload := types.GuideExportEvent{Export: lifecycle.GuideExportSnapshot(export), Guide: lifecycle.GuideRef(guide)}
+	lifecycle.Dispatch(ctx, nil, event, hooks, func(ctx context.Context, hook interfaces.GuideExportHook) error {
+		return hook(ctx, change, payload)
+	})
 }

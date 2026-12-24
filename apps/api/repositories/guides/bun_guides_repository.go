@@ -399,7 +399,7 @@ func (r *BunGuidesRepository) UpdateDuration(ctx context.Context, id string, dur
 	})
 }
 
-func (r *BunGuidesRepository) BulkDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) (int64, error) {
+func (r *BunGuidesRepository) BulkDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error) {
 	now := time.Now()
 	query := r.db.NewUpdate().
 		Model((*models.Guide)(nil)).
@@ -414,18 +414,14 @@ func (r *BunGuidesRepository) BulkDelete(ctx context.Context, ids []uuid.UUID, t
 		Where("deleted_at IS NULL").
 		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
 
-	res, err := query.Exec(ctx)
-	if err != nil {
-		return 0, err
+	affected := make([]uuid.UUID, 0)
+	if err := query.Returning("id").Scan(ctx, &affected); err != nil {
+		return nil, err
 	}
-	rowsAffected, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	return rowsAffected, nil
+	return affected, nil
 }
 
-func (r *BunGuidesRepository) BulkRestore(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) (int64, error) {
+func (r *BunGuidesRepository) BulkRestore(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]*models.Guide, error) {
 	now := time.Now()
 	query := r.db.NewUpdate().
 		Model((*models.Guide)(nil)).
@@ -440,18 +436,14 @@ func (r *BunGuidesRepository) BulkRestore(ctx context.Context, ids []uuid.UUID, 
 		Where("deleted_at IS NOT NULL").
 		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
 
-	res, err := query.Exec(ctx)
-	if err != nil {
-		return 0, err
+	restored := make([]*models.Guide, 0)
+	if err := query.Returning("*").Scan(ctx, &restored); err != nil {
+		return nil, err
 	}
-	rowsAffected, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	return rowsAffected, nil
+	return restored, nil
 }
 
-func (r *BunGuidesRepository) BulkPermanentlyDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) (int64, error) {
+func (r *BunGuidesRepository) BulkPermanentlyDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error) {
 	now := time.Now()
 	query := r.db.NewUpdate().
 		Model((*models.Guide)(nil)).
@@ -460,17 +452,14 @@ func (r *BunGuidesRepository) BulkPermanentlyDelete(ctx context.Context, ids []u
 		Where("id IN (?)", bun.List(ids)).
 		Where("team_id = ?", teamID).
 		Where("deleted_at IS NOT NULL").
+		Where("purge_requested_at IS NULL").
 		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
 
-	res, err := query.Exec(ctx)
-	if err != nil {
-		return 0, err
+	affected := make([]uuid.UUID, 0)
+	if err := query.Returning("id").Scan(ctx, &affected); err != nil {
+		return nil, err
 	}
-	rowsAffected, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	return rowsAffected, nil
+	return affected, nil
 }
 
 func (r *BunGuidesRepository) GetPendingPurge(ctx context.Context) ([]uuid.UUID, error) {

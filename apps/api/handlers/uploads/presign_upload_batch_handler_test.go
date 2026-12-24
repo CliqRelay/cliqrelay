@@ -258,9 +258,9 @@ func TestPresignUploadBatchHandler(t *testing.T) {
 				Return(nil).
 				Maybe()
 
-			svc := uploadsservice.NewUploadsService(mocks.guidesRepo, mocks.stepsRepo, mocks.mediaAssetsRepo, mocks.presignClient, tests.NewTestRedisClient(t), nil, "test-bucket")
-			stepsSvc := stepsservice.NewStepsService(nil, mocks.stepsRepo, mocks.guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(mocks.guidesRepo, nil, nil, nil, nil)
+			svc := uploadsservice.NewUploadsService(mocks.guidesRepo, mocks.stepsRepo, mocks.mediaAssetsRepo, mocks.presignClient, tests.NewTestRedisClient(t), nil, "test-bucket", nil)
+			stepsSvc := stepsservice.NewStepsService(nil, mocks.stepsRepo, mocks.guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil), nil)
+			guidesSvc := guidesservice.NewGuidesService(mocks.guidesRepo, nil, nil, nil, nil, nil)
 			uc := usecases.NewUploadsUseCase(mocks.authz, svc, guidesSvc, stepsSvc)
 			handler := handlersuploads.NewPresignUploadBatchHandler(uc)
 

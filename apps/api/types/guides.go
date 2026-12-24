@@ -165,6 +165,10 @@ type UpdateGuideRequest struct {
 	Metadata    map[string]any     `json:"metadata,omitempty" nullable:"true"`
 }
 
+func (r *UpdateGuideRequest) HasChanges() bool {
+	return r.Title != nil || r.Description != nil || r.Visibility != nil || r.Metadata != nil
+}
+
 func (r *UpdateGuideRequest) Validate() error {
 	if err := validator.Validate.Struct(r); err != nil {
 		return err

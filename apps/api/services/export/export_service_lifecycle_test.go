@@ -1,0 +1,112 @@
+package export
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/tests"
+	"github.com/CliqRelay/cliqrelay/types"
+)
+
+type exportLifecycleFixture struct {
+	service  *ExportService
+	exports  *tests.MockGuideExportsRepository
+	guides   *tests.MockGuidesRepository
+	steps    *tests.MockStepsRepository
+	recorder *tests.HookRecorder
+	guide    *models.Guide
+	export   *models.GuideExport
+}
+
+func newExportLifecycleFixture(t *testing.T, redisClient *redis.Client) *exportLifecycleFixture {
+	t.Helper()
+
+	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
+	fixture := &exportLifecycleFixture{
+		exports:  new(tests.MockGuideExportsRepository),
+		guides:   new(tests.MockGuidesRepository),
+		steps:    new(tests.MockStepsRepository),
+		recorder: &tests.HookRecorder{},
+		guide:    guide,
+		export:   &models.GuideExport{ID: uuid.New(), GuideID: guide.ID, UserID: "user-1", Format: models.ExportGuideFormatPDF},
+	}
+	fixture.guides.On("GetByID", mock.Anything, guide.ID.String()).Return(guide, nil).Maybe()
+	fixture.service = NewExportService(fixture.exports, fixture.guides, fixture.steps, nil, nil, redisClient, "bucket", fixture.recorder.GuideExportHooks())
+
+	t.Cleanup(func() {
+		fixture.exports.AssertExpectations(t)
+		fixture.steps.AssertExpectations(t)
+	})
+
+	return fixture
+}
+
+func (f *exportLifecycleFixture) expectCreate() {
+	f.exports.On("Create", mock.Anything, f.guide.ID, "user-1", models.ExportGuideFormatPDF).Return(f.export, nil).Once()
+}
+
+func (f *exportLifecycleFixture) expectStatus(status models.ExportStatus) {
+	f.exports.On("UpdateStatus", mock.Anything, f.export.ID, status, "", mock.Anything).Return(f.export, nil).Once()
+}
+
+func TestExportService_RequestExport_Hooks(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportLifecycleFixture(t, tests.NewTestRedisClient(t))
+	fixture.expectCreate()
+
+	// WHEN
+	_, err := fixture.service.RequestExport(context.Background(), "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
+
+	// THEN
+	require.NoError(t, err)
+	events := fixture.recorder.Events()
+	require.Len(t, events, 1)
+	assert.Equal(t, "guide_export.requested", events[0].Name)
+	assert.Equal(t, types.ChangeContext{ActorID: "user-1", TeamID: fixture.guide.TeamID}, events[0].Change)
+}
+
+func TestExportService_RequestExport_DiscardsTheExportWhenItCannotBeQueued(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportLifecycleFixture(t, tests.NewUnreachableRedis(t))
+	fixture.expectCreate()
+	fixture.exports.On("Delete", mock.Anything, fixture.export.ID).Return(nil).Once()
+
+	// WHEN
+	exportID, err := fixture.service.RequestExport(context.Background(), "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
+
+	// THEN
+	require.Error(t, err)
+	assert.Nil(t, exportID)
+	assert.Empty(t, fixture.recorder.Events())
+}
+
+func TestExportService_GenerateExport_WorkerTransitionsHaveNoActor(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportLifecycleFixture(t, nil)
+	fixture.expectStatus(models.ExportStatusProcessing)
+	fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
+	fixture.expectStatus(models.ExportStatusFailed)
+
+	// WHEN
+	err := fixture.service.GenerateExport(context.Background(), fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
+
+	// THEN
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, []string{"guide_export.processing", "guide_export.failed"}, fixture.recorder.Names())
+	for _, event := range fixture.recorder.Events() {
+		assert.Equal(t, types.ChangeContext{TeamID: fixture.guide.TeamID}, event.Change)
+	}
+}

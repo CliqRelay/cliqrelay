@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/services/lifecycle"
 	"github.com/CliqRelay/cliqrelay/types"
 	"github.com/CliqRelay/cliqrelay/utils"
 )
@@ -26,6 +28,7 @@ type UploadsService struct {
 	redisClient     *redis.Client
 	logger          *slog.Logger
 	bucket          string
+	events          *lifecycle.MediaAssetEvents
 }
 
 func NewUploadsService(
@@ -36,6 +39,7 @@ func NewUploadsService(
 	redisClient *redis.Client,
 	logger *slog.Logger,
 	bucket string,
+	mediaHooks *interfaces.MediaAssetHooks,
 ) *UploadsService {
 	if logger == nil {
 		logger = slog.Default()
@@ -48,6 +52,7 @@ func NewUploadsService(
 		redisClient:     redisClient,
 		logger:          logger,
 		bucket:          bucket,
+		events:          lifecycle.NewMediaAssetEvents(mediaHooks, stepsRepo, guidesRepo, logger),
 	}
 }
 
@@ -80,7 +85,7 @@ func (s *UploadsService) GeneratePresignedPutURL(ctx context.Context, guideID, s
 	}, nil
 }
 
-func (s *UploadsService) ReplaceUpload(ctx context.Context, dto *types.ReplaceUploadDTO) (*types.ReplaceUploadResponse, error) {
+func (s *UploadsService) ReplaceUpload(ctx context.Context, actor *authulamodels.Actor, dto *types.ReplaceUploadDTO) (*types.ReplaceUploadResponse, error) {
 	if strings.TrimSpace(dto.StepID) == "" {
 		return nil, constants.ErrInvalidStepID
 	}
@@ -135,6 +140,9 @@ func (s *UploadsService) ReplaceUpload(ctx context.Context, dto *types.ReplaceUp
 	if err != nil {
 		return nil, fmt.Errorf("failed to replace media asset: %w", err)
 	}
+
+	s.events.DeletedInGuide(ctx, actor, step.GuideID, removed...)
+	s.events.Created(ctx, actor, step.GuideID, created)
 
 	for _, asset := range removed {
 		if asset.StoragePath == created.StoragePath {

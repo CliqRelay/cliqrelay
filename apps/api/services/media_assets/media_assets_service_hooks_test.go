@@ -64,7 +64,7 @@ func TestMediaAssetsService_Create_Hooks(t *testing.T) {
 			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, new(tests.MockGuidesRepository), tests.NewTestRedisClient(t), nil, hooks)
 
 			// Act
-			asset, err := svc.Create(context.Background(), &types.CreateMediaAssetRequest{StepID: uuid.New()})
+			asset, err := svc.Create(context.Background(), nil, &types.CreateMediaAssetRequest{StepID: uuid.New()})
 
 			// Assert
 			if tt.wantErr {
