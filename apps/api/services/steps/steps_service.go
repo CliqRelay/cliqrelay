@@ -555,6 +555,9 @@ func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step,
 			"/steps/"+newStepID.String()+"/",
 			1,
 		)
+		if newStoragePath == asset.StoragePath {
+			return mediaAssets, fmt.Errorf("%w: %s is not stored under its step", constants.ErrMediaAssetCopyFailed, asset.StoragePath)
+		}
 
 		mediaAssets = append(mediaAssets, &types.CreateMediaAssetDTO{
 			StepID:      newStepID,
@@ -578,7 +581,7 @@ func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step,
 func (s *StepsService) discardCopiedMedia(ctx context.Context, stepID uuid.UUID, copies []*types.CreateMediaAssetDTO) {
 	ctx = context.WithoutCancel(ctx)
 	for _, dto := range copies {
-		if err := events.Publish(ctx, s.redisClient, events.TopicMediaCopies, events.EventTypeMediaCopyDiscarded, &events.MediaAssetDeletePayload{
+		if err := events.Publish(ctx, s.redisClient, events.TopicMediaAssets, events.EventTypeMediaAssetDeleted, &events.MediaAssetDeletePayload{
 			StepID:      stepID.String(),
 			StoragePath: dto.StoragePath,
 		}); err != nil {

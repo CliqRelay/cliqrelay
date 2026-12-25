@@ -38,7 +38,7 @@ func TestNewWorker_ConsumesEveryStream(t *testing.T) {
 	worker.Start(context.Background())
 
 	// THEN
-	for _, stream := range []string{events.TopicMediaAssets, events.TopicMediaCopies, events.TopicGuides, events.TopicGuideExports} {
+	for _, stream := range []string{events.TopicMediaAssets, events.TopicGuides, events.TopicGuideExports} {
 		assert.Eventually(t, func() bool {
 			groups, err := redisClient.XInfoGroups(context.Background(), stream).Result()
 			return err == nil && len(groups) == 1

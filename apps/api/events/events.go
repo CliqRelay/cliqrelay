@@ -9,21 +9,15 @@ import (
 )
 
 const TopicMediaAssets = "streams:media-assets"
-
-// TopicMediaCopies is separate from TopicMediaAssets because workers released before it
-// existed delete objects without checking whether a media asset references them.
-const TopicMediaCopies = "streams:media-copies"
 const TopicGuides = "streams:guides"
 const TopicGuideExports = "streams:guide-exports"
 
 const EventTypeMediaAssetDeleted = "media-asset.deleted"
-const EventTypeMediaCopyDiscarded = "media-asset.copy-discarded"
 const EventTypeGuidePurge = "guide.purge"
 const EventTypeGuideExport = "guide.export"
 
 var streamMaxlens = map[string]int64{
 	TopicMediaAssets:  100_000,
-	TopicMediaCopies:  100_000,
 	TopicGuides:       10_000,
 	TopicGuideExports: 10_000,
 }

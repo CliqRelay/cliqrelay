@@ -30,7 +30,7 @@ func testRedisClient() *redis.Client {
 func queuedCopyDiscards(t *testing.T, redisClient *redis.Client) []string {
 	t.Helper()
 
-	entries, err := redisClient.XRange(context.Background(), events.TopicMediaCopies, "-", "+").Result()
+	entries, err := redisClient.XRange(context.Background(), events.TopicMediaAssets, "-", "+").Result()
 	require.NoError(t, err)
 
 	var storagePaths []string
@@ -39,7 +39,7 @@ func queuedCopyDiscards(t *testing.T, redisClient *redis.Client) []string {
 		require.True(t, ok)
 		event, err := events.ReadEvent([]byte(raw))
 		require.NoError(t, err)
-		require.Equal(t, events.EventTypeMediaCopyDiscarded, event.Type)
+		require.Equal(t, events.EventTypeMediaAssetDeleted, event.Type)
 		var payload events.MediaAssetDeletePayload
 		require.NoError(t, event.UnmarshalPayload(&payload))
 		storagePaths = append(storagePaths, payload.StoragePath)
@@ -963,6 +963,7 @@ func TestStepsService_Duplicate(t *testing.T) {
 		{name: "rejects an empty step id", stepID: "", wantErr: constants.ErrInvalidStepID},
 		{name: "returns not found for a missing step", stepID: stepID.String(), wantErr: constants.ErrStepNotFound},
 		{name: "persists nothing when a copy fails", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), copyErrors: map[string]error{secondPath: assert.AnError}, wantCopied: []string{firstPath, secondPath}, wantErr: constants.ErrMediaAssetCopyFailed},
+		{name: "never discards an original whose path is not under its step", stepID: stepID.String(), source: newSourceStep(firstPath, "uploads/legacy/789.webp"), wantCopied: []string{firstPath}, wantErr: constants.ErrMediaAssetCopyFailed},
 		{name: "returns the error when the write fails", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: assert.AnError, wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: assert.AnError},
 		{name: "keeps the copies when the write may have committed", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: fmt.Errorf("%w: %w", constants.ErrCommitOutcomeUnknown, assert.AnError), wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: constants.ErrCommitOutcomeUnknown, wantKept: true},
 	}
@@ -1027,9 +1028,6 @@ func TestStepsService_Duplicate(t *testing.T) {
 				require.NotNil(t, step)
 				assert.Empty(t, queuedCopyDiscards(t, redisClient))
 			}
-			oldWorkerMessages, err := redisClient.XLen(context.Background(), events.TopicMediaAssets).Result()
-			require.NoError(t, err)
-			assert.Zero(t, oldWorkerMessages)
 			if tt.wantCreate {
 				require.NotNil(t, created)
 				assert.NotEqual(t, uuid.Nil, created.ID)
