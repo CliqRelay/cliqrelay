@@ -145,3 +145,84 @@ func TestExportService_GenerateExport_StalledHookDoesNotHoldACancelledWorker(t *
 		t.Fatal("export is still waiting for the stalled hook")
 	}
 }
+
+func TestExportService_GenerateExport_StalledGuideLookupDoesNotHoldACancelledWorker(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportLifecycleFixture(t, nil)
+	fixture.expectStatus(models.ExportStatusProcessing)
+	fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
+	fixture.expectStatus(models.ExportStatusFailed)
+	ctx, cancel := context.WithCancel(context.Background())
+	guides := new(tests.MockGuidesRepository)
+	guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).
+		Run(func(args mock.Arguments) {
+			cancel()
+			lookupCtx, ok := args.Get(0).(context.Context)
+			if ok && lookupCtx.Err() == nil {
+				<-lookupCtx.Done()
+			}
+		}).
+		Return(nil, context.Canceled).
+		Once()
+	guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil)
+	service := NewExportService(fixture.exports, guides, fixture.steps, nil, nil, nil, "bucket", fixture.recorder.GuideExportHooks())
+	done := make(chan error, 1)
+
+	// WHEN
+	go func() {
+		done <- service.GenerateExport(ctx, fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
+	}()
+
+	// THEN
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, assert.AnError)
+	case <-time.After(2 * time.Second):
+		t.Fatal("export is still waiting for the stalled guide lookup")
+	}
+}
+
+func TestExportService_RequestExport_StalledHookStillReturnsTheExport(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportLifecycleFixture(t, tests.NewTestRedisClient(t))
+	fixture.expectCreate()
+	ctx, cancel := context.WithCancel(context.Background())
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	hookCtxErr := make(chan error, 1)
+	hooks := &interfaces.GuideExportHooks{}
+	hooks.RegisterAfterRequested(func(hookCtx context.Context, _ types.ChangeContext, _ types.GuideExportEvent) error {
+		cancel()
+		hookCtxErr <- hookCtx.Err()
+		<-release
+		return nil
+	})
+	service := NewExportService(fixture.exports, fixture.guides, fixture.steps, nil, nil, fixture.service.redisClient, "bucket", hooks)
+	service.hookWait = 50 * time.Millisecond
+	type result struct {
+		exportID *uuid.UUID
+		err      error
+	}
+	done := make(chan result, 1)
+
+	// WHEN
+	go func() {
+		exportID, err := service.RequestExport(ctx, "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
+		done <- result{exportID: exportID, err: err}
+	}()
+
+	// THEN
+	select {
+	case got := <-done:
+		require.NoError(t, got.err)
+		require.NotNil(t, got.exportID)
+		assert.Equal(t, fixture.export.ID, *got.exportID)
+		assert.NoError(t, <-hookCtxErr)
+	case <-time.After(2 * time.Second):
+		t.Fatal("request is still waiting for the stalled hook")
+	}
+}

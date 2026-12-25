@@ -17,7 +17,7 @@ func HandleMediaAssetsEvent(storageService interfaces.StorageService, mediaAsset
 		}
 
 		switch event.Type {
-		case events.EventTypeMediaAssetDeleted:
+		case events.EventTypeMediaAssetDeleted, events.EventTypeMediaCopyDiscarded:
 			return handleMediaAssetDeleted(ctx, event, storageService, mediaAssetsRepo, bucket)
 		default:
 			return &HandlerError{Err: fmt.Errorf("unknown event type: %s", event.Type), Mode: NackModeFail}

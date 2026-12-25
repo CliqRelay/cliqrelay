@@ -17,16 +17,26 @@ func Dispatch[H any](ctx context.Context, logger *slog.Logger, event string, hoo
 	invokeAll(context.WithoutCancel(ctx), logger, event, hooks, invoke)
 }
 
-// DispatchWithin is Dispatch for a caller that must not be held up by its hooks. They are
-// cancelled, and no longer waited for, once the limit passes or ctx is cancelled.
-func DispatchWithin[H any](ctx context.Context, limit time.Duration, logger *slog.Logger, event string, hooks []H, invoke func(context.Context, H) error) {
+// DispatchWithin is Dispatch for a caller that must not be held up. prepare, which builds
+// the hook call, and the hooks are cancelled, and no longer waited for, once the limit
+// passes or ctx is cancelled.
+func DispatchWithin[H any](
+	ctx context.Context,
+	limit time.Duration,
+	logger *slog.Logger,
+	event string,
+	hooks []H,
+	prepare func(context.Context) (func(context.Context, H) error, bool),
+) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		invokeAll(ctx, logger, event, hooks, invoke)
+		if invoke, ok := prepare(ctx); ok {
+			invokeAll(ctx, logger, event, hooks, invoke)
+		}
 	}()
 
 	select {
@@ -45,7 +55,12 @@ func invokeAll[H any](ctx context.Context, logger *slog.Logger, event string, ho
 }
 
 func ResolveGuide(ctx context.Context, logger *slog.Logger, guidesRepo interfaces.GuidesRepository, event string, guideID uuid.UUID) (*models.Guide, bool) {
-	guide, err := guidesRepo.GetByID(context.WithoutCancel(ctx), guideID.String())
+	return LookupGuide(context.WithoutCancel(ctx), logger, guidesRepo, event, guideID)
+}
+
+// LookupGuide is ResolveGuide for callers whose ctx cancellation must still apply.
+func LookupGuide(ctx context.Context, logger *slog.Logger, guidesRepo interfaces.GuidesRepository, event string, guideID uuid.UUID) (*models.Guide, bool) {
+	guide, err := guidesRepo.GetByID(ctx, guideID.String())
 	if err != nil || guide == nil {
 		loggerOrDefault(logger).Error("after hook skipped: guide not resolved", "event", event, "guide_id", guideID, "err", err)
 		return nil, false

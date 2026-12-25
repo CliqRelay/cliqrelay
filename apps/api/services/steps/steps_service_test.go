@@ -26,10 +26,10 @@ func testRedisClient() *redis.Client {
 	return redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
 }
 
-func queuedMediaDeletions(t *testing.T, redisClient *redis.Client) []string {
+func queuedCopyDiscards(t *testing.T, redisClient *redis.Client) []string {
 	t.Helper()
 
-	entries, err := redisClient.XRange(context.Background(), events.TopicMediaAssets, "-", "+").Result()
+	entries, err := redisClient.XRange(context.Background(), events.TopicMediaCopies, "-", "+").Result()
 	require.NoError(t, err)
 
 	var storagePaths []string
@@ -38,6 +38,7 @@ func queuedMediaDeletions(t *testing.T, redisClient *redis.Client) []string {
 		require.True(t, ok)
 		event, err := events.ReadEvent([]byte(raw))
 		require.NoError(t, err)
+		require.Equal(t, events.EventTypeMediaCopyDiscarded, event.Type)
 		var payload events.MediaAssetDeletePayload
 		require.NoError(t, event.UnmarshalPayload(&payload))
 		storagePaths = append(storagePaths, payload.StoragePath)
@@ -1013,12 +1014,15 @@ func TestStepsService_Duplicate(t *testing.T) {
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				assert.Nil(t, step)
-				assert.Equal(t, copiedTo, queuedMediaDeletions(t, redisClient))
+				assert.Equal(t, copiedTo, queuedCopyDiscards(t, redisClient))
 			} else {
 				require.NoError(t, err)
 				require.NotNil(t, step)
-				assert.Empty(t, queuedMediaDeletions(t, redisClient))
+				assert.Empty(t, queuedCopyDiscards(t, redisClient))
 			}
+			oldWorkerMessages, err := redisClient.XLen(context.Background(), events.TopicMediaAssets).Result()
+			require.NoError(t, err)
+			assert.Zero(t, oldWorkerMessages)
 			if tt.wantCreate {
 				require.NotNil(t, created)
 				assert.NotEqual(t, uuid.Nil, created.ID)

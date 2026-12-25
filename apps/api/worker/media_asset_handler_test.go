@@ -21,14 +21,17 @@ func TestHandleMediaAssetsEvent_Deleted(t *testing.T) {
 
 	cases := []struct {
 		name        string
+		eventType   string
 		referenced  []string
 		lookupErr   error
 		wantDeleted bool
 		wantErr     error
 	}{
-		{name: "deletes an unreferenced object", referenced: []string{}, wantDeleted: true},
-		{name: "keeps an object that a media asset references again", referenced: []string{storagePath}},
-		{name: "retries when the reference lookup fails", lookupErr: assert.AnError, wantErr: assert.AnError},
+		{name: "deletes an unreferenced object", eventType: events.EventTypeMediaAssetDeleted, referenced: []string{}, wantDeleted: true},
+		{name: "keeps an object that a media asset references again", eventType: events.EventTypeMediaAssetDeleted, referenced: []string{storagePath}},
+		{name: "retries when the reference lookup fails", eventType: events.EventTypeMediaAssetDeleted, lookupErr: assert.AnError, wantErr: assert.AnError},
+		{name: "deletes an unreferenced discarded copy", eventType: events.EventTypeMediaCopyDiscarded, referenced: []string{}, wantDeleted: true},
+		{name: "keeps a discarded copy that was committed after all", eventType: events.EventTypeMediaCopyDiscarded, referenced: []string{storagePath}},
 	}
 
 	for _, tc := range cases {
@@ -46,7 +49,7 @@ func TestHandleMediaAssetsEvent_Deleted(t *testing.T) {
 				storage.AssertExpectations(t)
 				media.AssertExpectations(t)
 			})
-			event, err := events.NewEvent(events.EventTypeMediaAssetDeleted, &events.MediaAssetDeletePayload{
+			event, err := events.NewEvent(tc.eventType, &events.MediaAssetDeletePayload{
 				StepID:      uuid.NewString(),
 				StoragePath: storagePath,
 			})

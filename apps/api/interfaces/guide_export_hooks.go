@@ -8,6 +8,8 @@ import (
 
 type GuideExportHook func(ctx context.Context, change types.ChangeContext, event types.GuideExportEvent) error
 
+// GuideExportHooks are waited for only a few seconds, so a slow one can still be running
+// after the request has returned or when the next one starts.
 type GuideExportHooks struct {
 	afterRequested  []GuideExportHook
 	afterProcessing []GuideExportHook
@@ -21,8 +23,6 @@ func (h *GuideExportHooks) RegisterAfterRequested(fn GuideExportHook) {
 	h.afterRequested = append(h.afterRequested, fn)
 }
 
-// The worker stops waiting for the processing, completed and failed hooks after a few
-// seconds, so a slow one can still be running when the next one starts.
 func (h *GuideExportHooks) RegisterAfterProcessing(fn GuideExportHook) {
 	h.afterProcessing = append(h.afterProcessing, fn)
 }

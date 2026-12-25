@@ -18,8 +18,8 @@ import (
 	"github.com/CliqRelay/cliqrelay/utils"
 )
 
-// workerHookWait stays below the worker's shutdown timeout.
-const workerHookWait = 5 * time.Second
+// defaultHookWait stays below the worker's shutdown timeout.
+const defaultHookWait = 5 * time.Second
 
 type ExportService struct {
 	guideExportsRepo interfaces.GuideExportsRepository
@@ -30,6 +30,7 @@ type ExportService struct {
 	redisClient      *redis.Client
 	bucket           string
 	hooks            *interfaces.GuideExportHooks
+	hookWait         time.Duration
 }
 
 func NewExportService(
@@ -54,6 +55,7 @@ func NewExportService(
 		redisClient:      redisClient,
 		bucket:           bucket,
 		hooks:            hooks,
+		hookWait:         defaultHookWait,
 	}
 }
 
@@ -78,7 +80,7 @@ func (s *ExportService) RequestExport(ctx context.Context, actorID, guideID stri
 		return nil, fmt.Errorf("publish export event: %w", err)
 	}
 
-	s.emit(ctx, "guide_export.requested", s.hooks.AfterRequestedHooks(), actorID, export, 0)
+	s.emit(context.WithoutCancel(ctx), "guide_export.requested", s.hooks.AfterRequestedHooks(), actorID, export)
 
 	return &export.ID, nil
 }
@@ -185,30 +187,28 @@ func (s *ExportService) updateStatus(
 		return nil, err
 	}
 	if export != nil {
-		s.emit(ctx, event, hooks, "", export, workerHookWait)
+		s.emit(ctx, event, hooks, "", export)
 	}
 	return export, nil
 }
 
-// emit waits for the hooks to return unless wait limits it.
-func (s *ExportService) emit(ctx context.Context, event string, hooks []interfaces.GuideExportHook, actorID string, export *cliqmodels.GuideExport, wait time.Duration) {
+// emit waits at most hookWait for the hooks, including the guide lookup they need.
+func (s *ExportService) emit(ctx context.Context, event string, hooks []interfaces.GuideExportHook, actorID string, export *cliqmodels.GuideExport) {
 	if len(hooks) == 0 {
 		return
 	}
 
-	guide, ok := lifecycle.ResolveGuide(ctx, nil, s.guidesRepo, event, export.GuideID)
-	if !ok {
-		return
-	}
+	snapshot := lifecycle.GuideExportSnapshot(export)
+	lifecycle.DispatchWithin(ctx, s.hookWait, nil, event, hooks, func(ctx context.Context) (func(context.Context, interfaces.GuideExportHook) error, bool) {
+		guide, ok := lifecycle.LookupGuide(ctx, nil, s.guidesRepo, event, snapshot.GuideID)
+		if !ok {
+			return nil, false
+		}
 
-	change := types.ChangeContext{ActorID: actorID, TeamID: guide.TeamID}
-	payload := types.GuideExportEvent{Export: lifecycle.GuideExportSnapshot(export), Guide: lifecycle.GuideRef(guide)}
-	invoke := func(ctx context.Context, hook interfaces.GuideExportHook) error {
-		return hook(ctx, change, payload)
-	}
-	if wait > 0 {
-		lifecycle.DispatchWithin(ctx, wait, nil, event, hooks, invoke)
-		return
-	}
-	lifecycle.Dispatch(ctx, nil, event, hooks, invoke)
+		change := types.ChangeContext{ActorID: actorID, TeamID: guide.TeamID}
+		payload := types.GuideExportEvent{Export: snapshot, Guide: lifecycle.GuideRef(guide)}
+		return func(ctx context.Context, hook interfaces.GuideExportHook) error {
+			return hook(ctx, change, payload)
+		}, true
+	})
 }

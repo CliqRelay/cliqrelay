@@ -30,7 +30,9 @@ func NewWorker(opts ...Option) (*Worker, error) {
 	svcs := buildServices(o, repos)
 
 	consumer := worker.NewStreamConsumer(o.infraCfg.RedisClient, o.consumerGroup, 5, worker.WithConcurrency(o.concurrency))
-	consumer.RegisterHandler(events.TopicMediaAssets, events.EventTypeMediaAssetDeleted, worker.HandleMediaAssetsEvent(svcs.Storage, repos.MediaAssets, o.infraCfg.S3Bucket))
+	handleMediaAssets := worker.HandleMediaAssetsEvent(svcs.Storage, repos.MediaAssets, o.infraCfg.S3Bucket)
+	consumer.RegisterHandler(events.TopicMediaAssets, events.EventTypeMediaAssetDeleted, handleMediaAssets)
+	consumer.RegisterHandler(events.TopicMediaCopies, events.EventTypeMediaCopyDiscarded, handleMediaAssets)
 	consumer.RegisterHandler(events.TopicGuides, events.EventTypeGuidePurge, worker.HandleGuidePurgeEvent(svcs.Domain.PurgeService))
 	consumer.RegisterHandler(events.TopicGuideExports, events.EventTypeGuideExport, worker.HandleGuideExportEvent(svcs.Domain.ExportService))
 

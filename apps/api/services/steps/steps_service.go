@@ -573,12 +573,15 @@ func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step,
 // discardCopiedMedia queues the copies for deletion. The worker keeps any that turn out
 // to be referenced, which covers a write that committed but reported an error.
 func (s *StepsService) discardCopiedMedia(ctx context.Context, stepID uuid.UUID, copies []*types.CreateMediaAssetDTO) {
-	assets := make([]*models.MediaAsset, len(copies))
-	for index, dto := range copies {
-		assets[index] = dto.NewMediaAsset()
+	ctx = context.WithoutCancel(ctx)
+	for _, dto := range copies {
+		if err := events.Publish(ctx, s.redisClient, events.TopicMediaCopies, events.EventTypeMediaCopyDiscarded, &events.MediaAssetDeletePayload{
+			StepID:      stepID.String(),
+			StoragePath: dto.StoragePath,
+		}); err != nil {
+			s.logger.Error("publish discarded media copy", "err", err, "step_id", stepID, "storage_path", dto.StoragePath)
+		}
 	}
-
-	s.publishMediaAssetsDeleted(context.WithoutCancel(ctx), stepID.String(), assets)
 }
 
 // recalculateGuideDuration refreshes the owning guide's synthetic duration after a
