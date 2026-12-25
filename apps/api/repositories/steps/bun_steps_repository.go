@@ -485,6 +485,7 @@ func (r *BunStepsRepository) Reorder(ctx context.Context, guideID string, target
 
 		err = tx.NewSelect().
 			Model(&steps).
+			Relation("MediaAssets").
 			Where("guide_id = ?", guideID).
 			Order("sort_order ASC").
 			Scan(ctx)
