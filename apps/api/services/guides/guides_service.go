@@ -696,7 +696,7 @@ func (s *GuidesService) PermanentlyDelete(ctx context.Context, guideID string) (
 		return nil, constants.ErrGuideNotFound
 	}
 
-	deleted, err := s.guidesRepo.PermanentlyDelete(ctx, guideID)
+	deleted, _, err := s.guidesRepo.PermanentlyDelete(ctx, guideID)
 	if err != nil {
 		return nil, err
 	}
@@ -734,7 +734,12 @@ func (s *GuidesService) BulkDelete(ctx context.Context, guideIDs []string, teamI
 		}
 	}
 
-	return s.guidesRepo.BulkDelete(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
+	deletedIDs, err := s.guidesRepo.BulkDelete(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
+	if err != nil {
+		return 0, err
+	}
+
+	return int64(len(deletedIDs)), nil
 }
 
 func (s *GuidesService) BulkRestore(ctx context.Context, guideIDs []string, teamID string, actor *authulamodels.Actor, isAdmin bool) (int64, error) {
@@ -759,7 +764,7 @@ func (s *GuidesService) BulkRestore(ctx context.Context, guideIDs []string, team
 		}
 	}
 
-	var count int64
+	var restored []*models.Guide
 	err = s.guidesRepo.Tx(ctx, func(ctx context.Context, txRepo interfaces.GuidesRepository) error {
 		if err := txRepo.LockOrganizationForUpdate(ctx, parsedTeamID); err != nil {
 			return err
@@ -769,7 +774,7 @@ func (s *GuidesService) BulkRestore(ctx context.Context, guideIDs []string, team
 			return err
 		}
 
-		count, err = txRepo.BulkRestore(ctx, parsedIDs, parsedTeamID, actor.ID, isAdmin)
+		restored, err = txRepo.BulkRestore(ctx, parsedIDs, parsedTeamID, actor.ID, isAdmin)
 		return err
 	})
 	if err != nil {
@@ -780,7 +785,7 @@ func (s *GuidesService) BulkRestore(ctx context.Context, guideIDs []string, team
 		return 0, err
 	}
 
-	return count, nil
+	return int64(len(restored)), nil
 }
 
 func (s *GuidesService) BulkPermanentlyDelete(ctx context.Context, guideIDs []string, teamID string, actorID string, isAdmin bool) (int64, error) {
@@ -805,18 +810,25 @@ func (s *GuidesService) BulkPermanentlyDelete(ctx context.Context, guideIDs []st
 		}
 	}
 
-	count, err := s.guidesRepo.BulkPermanentlyDelete(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
+	// Read before marking so that a retry can queue purges whose earlier publish failed.
+	pendingIDs, err := s.guidesRepo.GetMarkedForPurge(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
 	if err != nil {
 		return 0, err
 	}
 
-	for _, guideID := range guideIDs {
+	purgedIDs, err := s.guidesRepo.BulkPermanentlyDelete(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
+	if err != nil {
+		return 0, err
+	}
+
+	for _, queuedID := range slices.Concat(pendingIDs, purgedIDs) {
+		guideID := queuedID.String()
 		if pubErr := s.publishPurgeEvent(ctx, guideID); pubErr != nil {
 			slog.Error("failed to publish purge event", "guide_id", guideID, "err", pubErr)
 		}
 	}
 
-	return count, nil
+	return int64(len(purgedIDs)), nil
 }
 
 func (s *GuidesService) publishPurgeEvent(ctx context.Context, guideID string) error {

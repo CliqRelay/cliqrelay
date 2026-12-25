@@ -328,7 +328,7 @@ func TestGuidesService_BulkRestore_Hooks(t *testing.T) {
 					Return(nil).
 					Once()
 				mockRepo.On("BulkRestore", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return(int64(2), nil).
+					Return([]*models.Guide{{ID: uuid.New()}, {ID: uuid.New()}}, nil).
 					Once()
 				hooks.RegisterBeforeBulkRestore(func(_ context.Context, _ *authulamodels.Actor, _ string, _ []string) error {
 					*calls = append(*calls, 1)
@@ -361,7 +361,7 @@ func TestGuidesService_BulkRestore_Hooks(t *testing.T) {
 					Return(nil).
 					Once()
 				mockRepo.On("BulkRestore", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return(int64(2), nil).
+					Return([]*models.Guide{{ID: uuid.New()}, {ID: uuid.New()}}, nil).
 					Once()
 				hooks.RegisterAfterBulkRestore(func(_ context.Context, _ *authulamodels.Actor, _ string, _ []string) error {
 					return assert.AnError

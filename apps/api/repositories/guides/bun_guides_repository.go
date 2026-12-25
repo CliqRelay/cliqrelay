@@ -361,10 +361,19 @@ func (r *BunGuidesRepository) Unarchive(ctx context.Context, id string) (*models
 	})
 }
 
-func (r *BunGuidesRepository) PermanentlyDelete(ctx context.Context, id string) (*models.Guide, error) {
-	return r.updateOne(ctx, id, "deleted_at IS NOT NULL", func(q *bun.UpdateQuery) {
+// PermanentlyDelete also reports whether this call was the one that marked the guide for purge.
+func (r *BunGuidesRepository) PermanentlyDelete(ctx context.Context, id string) (*models.Guide, bool, error) {
+	mark := func(q *bun.UpdateQuery) {
 		q.Set("purge_requested_at = ?", time.Now().UTC())
-	})
+	}
+
+	guide, err := r.updateOne(ctx, id, "deleted_at IS NOT NULL AND purge_requested_at IS NULL", mark)
+	if err != nil || guide != nil {
+		return guide, guide != nil, err
+	}
+
+	guide, err = r.updateOne(ctx, id, "deleted_at IS NOT NULL", mark)
+	return guide, false, err
 }
 
 func (r *BunGuidesRepository) GetCount(ctx context.Context, filter *types.GuideFilter) (int, error) {
@@ -399,7 +408,7 @@ func (r *BunGuidesRepository) UpdateDuration(ctx context.Context, id string, dur
 	})
 }
 
-func (r *BunGuidesRepository) BulkDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) (int64, error) {
+func (r *BunGuidesRepository) BulkDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error) {
 	now := time.Now()
 	query := r.db.NewUpdate().
 		Model((*models.Guide)(nil)).
@@ -414,18 +423,14 @@ func (r *BunGuidesRepository) BulkDelete(ctx context.Context, ids []uuid.UUID, t
 		Where("deleted_at IS NULL").
 		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
 
-	res, err := query.Exec(ctx)
-	if err != nil {
-		return 0, err
+	affected := make([]uuid.UUID, 0)
+	if err := query.Returning("id").Scan(ctx, &affected); err != nil {
+		return nil, err
 	}
-	rowsAffected, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	return rowsAffected, nil
+	return affected, nil
 }
 
-func (r *BunGuidesRepository) BulkRestore(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) (int64, error) {
+func (r *BunGuidesRepository) BulkRestore(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]*models.Guide, error) {
 	now := time.Now()
 	query := r.db.NewUpdate().
 		Model((*models.Guide)(nil)).
@@ -438,39 +443,54 @@ func (r *BunGuidesRepository) BulkRestore(ctx context.Context, ids []uuid.UUID, 
 		Where("id IN (?)", bun.List(ids)).
 		Where("team_id = ?", teamID).
 		Where("deleted_at IS NOT NULL").
+		Where("purge_requested_at IS NULL").
 		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
 
-	res, err := query.Exec(ctx)
-	if err != nil {
-		return 0, err
+	restored := make([]*models.Guide, 0)
+	if err := query.Returning("*").Scan(ctx, &restored); err != nil {
+		return nil, err
 	}
-	rowsAffected, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	return rowsAffected, nil
+	return restored, nil
 }
 
-func (r *BunGuidesRepository) BulkPermanentlyDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) (int64, error) {
+func (r *BunGuidesRepository) BulkPermanentlyDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error) {
 	now := time.Now()
 	query := r.db.NewUpdate().
 		Model((*models.Guide)(nil)).
 		Set("purge_requested_at = ?", now).
 		Set("updated_at = ?", now).
-		Where("id IN (?)", bun.List(ids)).
-		Where("team_id = ?", teamID).
-		Where("deleted_at IS NOT NULL").
-		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
+		ApplyQueryBuilder(purgeableBy(ids, teamID, actorID, isAdmin)).
+		Where("purge_requested_at IS NULL")
 
-	res, err := query.Exec(ctx)
-	if err != nil {
-		return 0, err
+	affected := make([]uuid.UUID, 0)
+	if err := query.Returning("id").Scan(ctx, &affected); err != nil {
+		return nil, err
 	}
-	rowsAffected, err := res.RowsAffected()
+	return affected, nil
+}
+
+func (r *BunGuidesRepository) GetMarkedForPurge(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error) {
+	marked := make([]uuid.UUID, 0)
+	err := r.db.NewSelect().
+		Model((*models.Guide)(nil)).
+		Column("id").
+		ApplyQueryBuilder(purgeableBy(ids, teamID, actorID, isAdmin)).
+		Where("purge_requested_at IS NOT NULL").
+		Scan(ctx, &marked)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return rowsAffected, nil
+	return marked, nil
+}
+
+func purgeableBy(ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) func(bun.QueryBuilder) bun.QueryBuilder {
+	return func(query bun.QueryBuilder) bun.QueryBuilder {
+		return query.
+			Where("id IN (?)", bun.List(ids)).
+			Where("team_id = ?", teamID).
+			Where("deleted_at IS NOT NULL").
+			Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
+	}
 }
 
 func (r *BunGuidesRepository) GetPendingPurge(ctx context.Context) ([]uuid.UUID, error) {
@@ -478,6 +498,7 @@ func (r *BunGuidesRepository) GetPendingPurge(ctx context.Context) ([]uuid.UUID,
 	err := r.db.NewSelect().
 		Model((*models.Guide)(nil)).
 		Column("id").
+		Where("deleted_at IS NOT NULL").
 		Where("purge_requested_at IS NOT NULL OR deleted_at < NOW() - INTERVAL '30 days'").
 		Order("deleted_at ASC").
 		Limit(1000).
@@ -494,7 +515,7 @@ func (r *BunGuidesRepository) HardDelete(ctx context.Context, id string) error {
 }
 
 func (r *BunGuidesRepository) Restore(ctx context.Context, id string) (*models.Guide, error) {
-	return r.updateOne(ctx, id, "deleted_at IS NOT NULL", func(q *bun.UpdateQuery) {
+	return r.updateOne(ctx, id, "deleted_at IS NOT NULL AND purge_requested_at IS NULL", func(q *bun.UpdateQuery) {
 		q.Set("status = ?", models.StatusDraft).
 			Set("restored_at = ?", time.Now()).
 			Set("published_at = NULL").
