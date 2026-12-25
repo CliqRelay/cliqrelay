@@ -1,105 +1,78 @@
-package guides
+package guides_test
 
 import (
 	"net/http"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
-	"github.com/CliqRelay/cliqrelay/interfaces"
+	"github.com/CliqRelay/cliqrelay/constants"
+	handlersguides "github.com/CliqRelay/cliqrelay/handlers/guides"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
 	"github.com/CliqRelay/cliqrelay/tests"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestArchiveGuideHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		guideID        string
-		expectedStatus int
-		expectedBody   string
+	testCases := []struct {
+		name       string
+		loadErr    error
+		authzErr   error
+		actionErr  error
+		wantStatus int
+		wantErr    error
 	}{
-		{
-			name:           "success",
-			guideID:        uuid.New().String(),
-			expectedStatus: http.StatusOK,
-			expectedBody:   "Archived Guide",
-		},
-		{
-			name:           "service error",
-			guideID:        uuid.New().String(),
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "archives the guide", wantStatus: http.StatusOK},
+		{name: "returns not found for a missing guide", loadErr: constants.ErrGuideNotFound, wantStatus: http.StatusNotFound, wantErr: constants.ErrGuideNotFound},
+		{name: "rejects an actor without permission", authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusForbidden, wantErr: constants.ErrGuideEditDenied},
+		{name: "returns a server error when the service fails", actionErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			guideID := tt.guideID
-			path := "/api/v1/guides/" + guideID + "/archive"
-
-			mockRepo := new(tests.MockGuidesRepository)
-			mockAuthz := new(tests.MockAuthorizationService)
-
-			if tt.expectedStatus == http.StatusOK {
-				mockRepo.On("GetByID", mock.Anything, guideID).
-					Return(&models.Guide{
-						ID:        uuid.MustParse(guideID),
-						CreatorID: new("test-user-123"),
-						Title:     "Published Guide",
-						Status:    models.StatusPublished,
-					}, nil).
-					Twice()
-				mockRepo.On("Archive", mock.Anything, guideID).
-					Return(&models.Guide{
-						ID:        uuid.MustParse(guideID),
-						CreatorID: new("test-user-123"),
-						Title:     "Archived Guide",
-						Status:    models.StatusArchived,
-					}, nil).
-					Once()
-				mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			} else {
-				mockRepo.On("GetByID", mock.Anything, guideID).
-					Return(&models.Guide{
-						ID:        uuid.MustParse(guideID),
-						CreatorID: new("test-user-123"),
-						Title:     "Published Guide",
-						Status:    models.StatusPublished,
-					}, nil).
-					Twice()
-				mockRepo.On("Archive", mock.Anything, guideID).
-					Return(nil, assert.AnError).
-					Once()
-				mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			// GIVEN
+			fixture := newGuideHandlerFixture(t)
+			guide := newTestGuide("Existing Guide", models.StatusPublished)
+			result := newTestGuide("Changed Guide", models.StatusArchived)
+			result.ID = guide.ID
+			fixture.expectGetGuide(guide, tc.loadErr)
+			if tc.loadErr == nil {
+				fixture.expectAuthorization("CanEditGuide", guide, tc.authzErr)
 			}
-
-			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil), nil)
-			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
-			handler := NewArchiveGuideHandler(uc)
-
-			req := tests.NewHandlerRequest(t, http.MethodPost, path, nil)
-			req.Req.SetPathValue("id", guideID)
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus == http.StatusOK {
-					tests.AssertResponseContains(t, req.ReqCtx, "guide.title", tt.expectedBody)
+			if tc.loadErr == nil && tc.authzErr == nil {
+				call := fixture.guides.On("Archive", mock.Anything, tests.NewTestActor(), guide.ID.String())
+				if tc.actionErr != nil {
+					call.Return(nil, tc.actionErr).Once()
 				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
+					call.Return(result, nil).Once()
 				}
 			}
+			request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/guides/"+guide.ID.String()+"/archive", nil)
+			request.Req.SetPathValue("id", guide.ID.String())
 
-			mockRepo.AssertExpectations(t)
+			// WHEN
+			handlersguides.NewArchiveGuideHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantErr != nil {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantErr.Error())
+				return
+			}
+
+			var response struct {
+				Guide *models.Guide `json:"guide"`
+			}
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			require.NotNil(t, response.Guide)
+			assert.Equal(t, result.ID, response.Guide.ID)
+			assert.Equal(t, result.Title, response.Guide.Title)
+			assert.Equal(t, result.Status, response.Guide.Status)
 		})
 	}
 }

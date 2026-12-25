@@ -4,92 +4,56 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlersguides "github.com/CliqRelay/cliqrelay/handlers/guides"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	starredguidesservice "github.com/CliqRelay/cliqrelay/services/starred_guides"
 	"github.com/CliqRelay/cliqrelay/tests"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestUnstarGuideHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		guideID        string
-		expectedStatus int
-		expectedBody   string
+	testCases := []struct {
+		name        string
+		loadErr     error
+		authzErr    error
+		actionErr   error
+		wantStatus  int
+		wantMessage string
 	}{
-		{
-			name:           "success",
-			guideID:        uuid.New().String(),
-			expectedStatus: http.StatusOK,
-			expectedBody:   "Guide unstarred successfully",
-		},
-		{
-			name:           "not starred (safe)",
-			guideID:        uuid.New().String(),
-			expectedStatus: http.StatusOK,
-			expectedBody:   "Guide unstarred successfully",
-		},
-		{
-			name:           "service error",
-			guideID:        uuid.New().String(),
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "unstars the guide", wantStatus: http.StatusOK, wantMessage: "Guide unstarred successfully"},
+		{name: "returns not found for a missing guide", loadErr: constants.ErrGuideNotFound, wantStatus: http.StatusNotFound, wantMessage: constants.ErrGuideNotFound.Error()},
+		{name: "rejects an actor who cannot read the guide", authzErr: constants.ErrGuideReadDenied, wantStatus: http.StatusForbidden, wantMessage: constants.ErrGuideReadDenied.Error()},
+		{name: "returns a server error when the service fails", actionErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantMessage: assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			guideID := tt.guideID
-			path := "/api/v1/guides/" + guideID + "/star"
-
-			mockStarredRepo := new(tests.MockStarredGuidesRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			mockAuthz := new(tests.MockAuthorizationService)
-
-			mockGuidesRepo.On("GetByID", mock.Anything, guideID).
-				Return(&models.Guide{
-					ID:        uuid.MustParse(guideID),
-					CreatorID: new("test-user-123"),
-					Title:     "Guide Title",
-					Status:    models.StatusDraft,
-				}, nil).
-				Twice()
-			mockAuthz.On("CanReadGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-
-			if tt.name == "success" || tt.name == "not starred (safe)" {
-				mockStarredRepo.On("Unstar", mock.Anything, "test-user-123", uuid.MustParse(guideID)).
-					Return(nil).
-					Once()
-			} else {
-				mockStarredRepo.On("Unstar", mock.Anything, "test-user-123", uuid.MustParse(guideID)).
-					Return(assert.AnError).
-					Once()
+			// GIVEN
+			fixture := newGuideHandlerFixture(t)
+			guide := newTestGuide("Guide Title", models.StatusDraft)
+			fixture.expectGetGuide(guide, tc.loadErr)
+			if tc.loadErr == nil {
+				fixture.expectAuthorization("CanReadGuide", guide, tc.authzErr)
 			}
-
-			starredSvc := starredguidesservice.NewStarredGuidesService(mockStarredRepo, mockGuidesRepo)
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, mockStarredRepo, nil, nil, nil, nil)
-			uc := usecases.NewGuidesUseCase(mockAuthz, guidesSvc, starredSvc, nil)
-			handler := handlersguides.NewUnstarGuideHandler(uc)
-
-			req := tests.NewHandlerRequest(t, http.MethodDelete, path, nil)
-			req.Req.SetPathValue("id", guideID)
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				tests.AssertResponseContains(t, req.ReqCtx, "message", tt.expectedBody)
+			if tc.loadErr == nil && tc.authzErr == nil {
+				fixture.starred.On("Unstar", mock.Anything, tests.NewTestActor().ID, guide.ID.String()).Return(tc.actionErr).Once()
 			}
+			request := tests.NewHandlerRequest(t, http.MethodDelete, "/api/v1/guides/"+guide.ID.String()+"/star", nil)
+			request.Req.SetPathValue("id", guide.ID.String())
+
+			// WHEN
+			handlersguides.NewUnstarGuideHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
 		})
 	}
 }
