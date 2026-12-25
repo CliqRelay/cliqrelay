@@ -9,7 +9,7 @@ import (
 )
 
 type ChangeContext struct {
-	// The user who made the change
+	// The actor who made the change
 	ActorID string
 	// The team that owns the guide
 	TeamID uuid.UUID
