@@ -7,96 +7,62 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlersguides "github.com/CliqRelay/cliqrelay/handlers/guides"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	starredguidesservice "github.com/CliqRelay/cliqrelay/services/starred_guides"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestGetStarredGuidesHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		setup          func(*tests.MockStarredGuidesRepository)
-		expectedStatus int
-		expectedLen    int
+	testCases := []struct {
+		name        string
+		guides      []*models.Guide
+		authzErr    error
+		listErr     error
+		wantStatus  int
+		wantMessage string
 	}{
-		{
-			name: "success",
-			setup: func(mockRepo *tests.MockStarredGuidesRepository) {
-				mockRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*types.GuideWithStarred{
-						{Guide: models.Guide{ID: uuid.New(), CreatorID: new("test-user-123"), Title: "Starred Guide 1", Status: models.StatusDraft, IsStarred: true}, IsStarred: true},
-						{Guide: models.Guide{ID: uuid.New(), CreatorID: new("test-user-123"), Title: "Starred Guide 2", Status: models.StatusDraft, IsStarred: true}, IsStarred: true},
-					}, 2, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedLen:    2,
-		},
-		{
-			name: "empty list",
-			setup: func(mockRepo *tests.MockStarredGuidesRepository) {
-				mockRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*types.GuideWithStarred{}, 0, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedLen:    0,
-		},
-		{
-			name: "service error",
-			setup: func(mockRepo *tests.MockStarredGuidesRepository) {
-				mockRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*types.GuideWithStarred{}, 0, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-		},
+		{name: "lists the starred guides", guides: []*models.Guide{newTestGuide("Starred Guide 1", models.StatusDraft), newTestGuide("Starred Guide 2", models.StatusDraft)}, wantStatus: http.StatusOK},
+		{name: "returns an empty list", guides: []*models.Guide{}, wantStatus: http.StatusOK},
+		{name: "rejects an actor outside the team", authzErr: constants.ErrTeamAccessDenied, wantStatus: http.StatusForbidden, wantMessage: constants.ErrTeamAccessDenied.Error()},
+		{name: "returns a server error when the service fails", listErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantMessage: assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockRepo := new(tests.MockStarredGuidesRepository)
-			tt.setup(mockRepo)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("GuideListFilter", mock.Anything, mock.Anything, mock.Anything).Return(&types.GuideFilter{}, nil)
-			starredSvc := starredguidesservice.NewStarredGuidesService(mockRepo, mockGuidesRepo)
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, mockRepo, nil, nil, nil, nil)
-			uc := usecases.NewGuidesUseCase(mockAuthz, guidesSvc, starredSvc, nil)
-			handler := handlersguides.NewGetStarredGuidesHandler(uc)
+			// GIVEN
+			fixture := newGuideHandlerFixture(t)
+			teamID := uuid.New()
+			fixture.authz.On("GuideListFilter", mock.Anything, tests.NewTestActor(), teamID.String()).Return(&types.GuideFilter{}, tc.authzErr).Once()
+			if tc.authzErr == nil {
+				wantFilter := &types.GuideFilter{TeamID: &teamID, Offset: 10, Limit: 10}
+				fixture.starred.On("GetStarredGuides", mock.Anything, wantFilter).Return(tc.guides, len(tc.guides), tc.listErr).Once()
+			}
+			request := tests.NewHandlerRequest(t, http.MethodGet, "/api/v1/guides/starred?team_id="+teamID.String()+"&page=2&limit=10", nil)
 
-			req := tests.NewHandlerRequest(t, http.MethodGet, "/api/v1/guides/starred", nil)
-			q := req.Req.URL.Query()
-			q.Set("team_id", uuid.New().String())
-			q.Set("page", "1")
-			q.Set("limit", "10")
-			req.Req.URL.RawQuery = q.Encode()
+			// WHEN
+			handlersguides.NewGetStarredGuidesHandler(fixture.useCase).Handle()(request.W, request.Req)
 
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedStatus == http.StatusOK {
-				var resp types.GetStarredGuidesResponse
-				tests.DecodeResponsePayload(t, req.ReqCtx, &resp)
-				assert.Len(t, resp.Data, tt.expectedLen)
-				assert.Equal(t, tt.expectedLen, resp.Total)
-				assert.Equal(t, 1, resp.Page)
-				assert.Equal(t, 10, resp.Limit)
-			} else {
-				tests.AssertResponseMessage(t, req.ReqCtx, assert.AnError.Error())
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantMessage != "" {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
+				return
 			}
 
-			mockRepo.AssertExpectations(t)
+			var response types.GetStarredGuidesResponse
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			assert.Len(t, response.Data, len(tc.guides))
+			assert.Equal(t, len(tc.guides), response.Total)
+			assert.Equal(t, 2, response.Page)
+			assert.Equal(t, 10, response.Limit)
 		})
 	}
 }

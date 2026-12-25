@@ -2,139 +2,95 @@ package guides_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlersguides "github.com/CliqRelay/cliqrelay/handlers/guides"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestUpdateGuideHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		guideID        string
-		payload        any
-		rawBody        []byte
-		expectedStatus int
-		expectedBody   string
+	testCases := []struct {
+		name        string
+		payload     types.UpdateGuideRequest
+		rawBody     string
+		creatorID   string
+		authzErr    error
+		updateErr   error
+		wantStatus  int
+		wantMessage string
 	}{
-		{
-			name:    "success",
-			guideID: uuid.New().String(),
-			payload: types.UpdateGuideRequest{
-				Title:    new("Updated Title"),
-				Metadata: map[string]any{"source": "extension"},
-			},
-			expectedStatus: http.StatusOK,
-			expectedBody:   "Updated Title",
-		},
-		{
-			name:           "invalid JSON body",
-			guideID:        uuid.New().String(),
-			rawBody:        []byte("{invalid json}"),
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "invalid character",
-		},
-		{
-			name:    "validation error",
-			guideID: uuid.New().String(),
-			payload: types.UpdateGuideRequest{
-				Title: new("this title is way too long and should exceed the maximum allowed length of 255 characters which will trigger a validation error when the handler processes the request and returns an unprocessable entity response to the client indicating that the provided data is invalid and cannot be used to update the guide in the database this is a very long string that keeps going and going and going and going and going and going and going and going and going and going and going and going and going and going and going"),
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "failed on the 'lte' tag",
-		},
-		{
-			name:    "service error",
-			guideID: uuid.New().String(),
-			payload: types.UpdateGuideRequest{
-				Title: new("Test"),
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "updates the guide with its metadata", payload: types.UpdateGuideRequest{Title: new("Updated Title"), Metadata: map[string]any{"source": "extension"}}, wantStatus: http.StatusOK},
+		{name: "rejects a malformed body", rawBody: "{invalid json}", wantStatus: http.StatusUnprocessableEntity, wantMessage: "invalid character"},
+		{name: "rejects a title that is too long", payload: types.UpdateGuideRequest{Title: new(strings.Repeat("a", 256))}, wantStatus: http.StatusUnprocessableEntity, wantMessage: "failed on the 'lte' tag"},
+		{name: "rejects an actor who cannot edit the guide", payload: types.UpdateGuideRequest{Title: new("Test")}, authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusForbidden, wantMessage: constants.ErrGuideEditDenied.Error()},
+		{name: "rejects making another creator's guide private", payload: types.UpdateGuideRequest{Visibility: new(models.VisibilityPrivate)}, creatorID: "another-user", wantStatus: http.StatusForbidden, wantMessage: constants.ErrCannotSetGuideToPrivate.Error()},
+		{name: "returns a server error when the service fails", payload: types.UpdateGuideRequest{Title: new("Test")}, updateErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantMessage: assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			guideID := tt.guideID
-			path := "/api/v1/guides/" + guideID
-
-			mockRepo := new(tests.MockGuidesRepository)
-			mockAuthz := new(tests.MockAuthorizationService)
-
-			switch tt.name {
-			case "success":
-				mockRepo.On("GetByID", mock.Anything, guideID).
-					Return(&models.Guide{
-						ID:        uuid.MustParse(guideID),
-						CreatorID: new("test-user-123"),
-						Title:     "Draft Title",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockRepo.On("Update", mock.Anything, mock.MatchedBy(func(dto *types.UpdateGuideDTO) bool {
-					return assert.ObjectsAreEqual(map[string]any{"source": "extension"}, dto.Metadata)
-				})).
-					Return(&models.Guide{
-						ID:        uuid.MustParse(guideID),
-						CreatorID: new("test-user-123"),
-						Title:     "Updated Title",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			case "service error":
-				mockRepo.On("GetByID", mock.Anything, guideID).
-					Return(&models.Guide{
-						ID:        uuid.MustParse(guideID),
-						CreatorID: new("test-user-123"),
-						Title:     "Draft Title",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockRepo.On("Update", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-				mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			// GIVEN
+			fixture := newGuideHandlerFixture(t)
+			guide := newTestGuide("Draft Title", models.StatusDraft)
+			if tc.creatorID != "" {
+				guide.CreatorID = &tc.creatorID
 			}
-
-			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil), nil)
-			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
-			handler := handlersguides.NewUpdateGuideHandler(uc)
-
-			var req tests.HandlerTestRequest
-			if tt.rawBody != nil {
-				req = tests.NewRawHandlerRequest(t, http.MethodPut, path, tt.rawBody)
-			} else {
-				req = tests.NewHandlerRequest(t, http.MethodPut, path, tt.payload)
+			updated := newTestGuide("Updated Title", models.StatusDraft)
+			updated.ID = guide.ID
+			reachesUseCase := tc.wantStatus != http.StatusUnprocessableEntity
+			if reachesUseCase {
+				fixture.expectGetGuide(guide, nil)
+				fixture.expectAuthorization("CanEditGuide", guide, tc.authzErr)
 			}
-			req.Req.SetPathValue("id", guideID)
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus == http.StatusOK {
-					tests.AssertResponseContains(t, req.ReqCtx, "guide.title", tt.expectedBody)
+			if tc.wantStatus == http.StatusOK || tc.updateErr != nil {
+				call := fixture.guides.On("Update", mock.Anything, tests.NewTestActor(), guide.ID.String(), &tc.payload)
+				if tc.updateErr != nil {
+					call.Return(nil, tc.updateErr).Once()
 				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
+					call.Return(updated, nil).Once()
 				}
 			}
+			if tc.wantStatus == http.StatusOK {
+				fixture.starred.On("IsStarred", mock.Anything, guide.ID.String(), tests.NewTestActor().ID).Return(true, nil).Once()
+			}
+			path := "/api/v1/guides/" + guide.ID.String()
+			var request tests.HandlerTestRequest
+			if tc.rawBody != "" {
+				request = tests.NewRawHandlerRequest(t, http.MethodPut, path, []byte(tc.rawBody))
+			} else {
+				request = tests.NewHandlerRequest(t, http.MethodPut, path, tc.payload)
+			}
+			request.Req.SetPathValue("id", guide.ID.String())
 
-			mockRepo.AssertExpectations(t)
+			// WHEN
+			handlersguides.NewUpdateGuideHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantMessage != "" {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
+				return
+			}
+
+			var response struct {
+				Guide *models.Guide `json:"guide"`
+			}
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			require.NotNil(t, response.Guide)
+			assert.Equal(t, "Updated Title", response.Guide.Title)
+			assert.True(t, response.Guide.IsStarred)
 		})
 	}
 }

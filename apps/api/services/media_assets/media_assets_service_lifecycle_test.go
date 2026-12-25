@@ -4,15 +4,11 @@ import (
 	"context"
 	"testing"
 
-	authulamodels "github.com/Authula/authula/models"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/events"
-	"github.com/CliqRelay/cliqrelay/models"
-	mediaassetsservice "github.com/CliqRelay/cliqrelay/services/media_assets"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
@@ -20,82 +16,61 @@ import (
 func TestMediaAssetsService_Mutations_EmitParentIdentifiers(t *testing.T) {
 	t.Parallel()
 
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
-	step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
-	asset := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: "uploads/1.webp", Thumbnail: new("data:image/webp;base64,AA==")}
-	actor := &authulamodels.Actor{ID: "user-1"}
-	changed := types.MediaAssetEvent{
-		MediaAsset: types.MediaAssetSnapshot{ID: asset.ID, StepID: step.ID, StoragePath: asset.StoragePath},
-		Step:       types.StepRef{ID: step.ID},
-		Guide:      types.GuideRef{ID: guide.ID, Title: guide.Title},
-	}
-
-	cases := []struct {
-		name  string
-		setup func(*tests.MockMediaAssetsRepository)
-		act   func(*mediaassetsservice.MediaAssetsService) error
-		want  tests.HookEvent
+	testCases := []struct {
+		name      string
+		operation string
+		wantName  events.HookEvent
 	}{
-		{
-			name: "create",
-			setup: func(repo *tests.MockMediaAssetsRepository) {
-				repo.On("Create", mock.Anything, mock.Anything).Return(asset, nil).Once()
-			},
-			act: func(svc *mediaassetsservice.MediaAssetsService) error {
-				_, err := svc.Create(context.Background(), actor, &types.CreateMediaAssetRequest{StepID: step.ID})
-				return err
-			},
-			want: tests.HookEvent{Name: events.HookMediaAssetCreated, Payload: changed},
-		},
-		{
-			name: "update",
-			setup: func(repo *tests.MockMediaAssetsRepository) {
-				repo.On("GetByID", mock.Anything, asset.ID.String()).Return(asset, nil).Once()
-				repo.On("Update", mock.Anything, mock.Anything).Return(asset, nil).Once()
-			},
-			act: func(svc *mediaassetsservice.MediaAssetsService) error {
-				_, err := svc.Update(context.Background(), actor, asset.ID.String(), &types.UpdateMediaAssetRequest{AltText: new("alt")})
-				return err
-			},
-			want: tests.HookEvent{Name: events.HookMediaAssetUpdated, Payload: changed},
-		},
-		{
-			name: "delete",
-			setup: func(repo *tests.MockMediaAssetsRepository) {
-				repo.On("GetByID", mock.Anything, asset.ID.String()).Return(asset, nil).Once()
-				repo.On("Delete", mock.Anything, asset.ID.String()).Return(asset, nil).Once()
-			},
-			act: func(svc *mediaassetsservice.MediaAssetsService) error {
-				_, err := svc.Delete(context.Background(), actor, asset.ID.String())
-				return err
-			},
-			want: tests.HookEvent{Name: events.HookMediaAssetDeleted, Payload: types.MediaAssetDeletedEvent{MediaAssetID: asset.ID, StepID: step.ID, GuideID: guide.ID, TeamID: guide.TeamID}},
-		},
+		{name: "emits the created asset", operation: "Create", wantName: events.HookMediaAssetCreated},
+		{name: "emits the updated asset", operation: "Update", wantName: events.HookMediaAssetUpdated},
+		{name: "emits the deleted identifiers", operation: "Delete", wantName: events.HookMediaAssetDeleted},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			media := new(tests.MockMediaAssetsRepository)
-			tc.setup(media)
-			steps := new(tests.MockStepsRepository)
-			steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil)
-			guides := new(tests.MockGuidesRepository)
-			guides.On("GetByID", mock.Anything, guide.ID.String()).Return(guide, nil)
 			recorder := &tests.HookRecorder{}
-			service := mediaassetsservice.NewMediaAssetsService(media, steps, guides, tests.NewTestRedisClient(t), nil, recorder.MediaAssetHooks())
+			fixture := newMediaAssetsFixtureWith(t, tests.NewTestRedisClient(t), recorder.MediaAssetHooks())
+			assetID := fixture.asset.ID.String()
+			var wantPayload any = types.MediaAssetEvent{
+				MediaAsset: types.MediaAssetSnapshot{ID: fixture.asset.ID, StepID: fixture.step.ID, StoragePath: fixture.asset.StoragePath},
+				Step:       types.StepRef{ID: fixture.step.ID},
+				Guide:      types.GuideRef{ID: fixture.guide.ID, Title: fixture.guide.Title},
+			}
+			fixture.expectGetStep(fixture.step, nil)
+			fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Once()
+			switch tc.operation {
+			case "Create":
+				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID}).Return(fixture.asset, nil).Once()
+			case "Update":
+				fixture.expectGetAsset(fixture.asset, nil)
+				fixture.assets.On("Update", mock.Anything, &types.UpdateMediaAssetDTO{ID: fixture.asset.ID, AltText: new("alt")}).Return(fixture.asset, nil).Once()
+			case "Delete":
+				fixture.expectGetAsset(fixture.asset, nil)
+				fixture.assets.On("Delete", mock.Anything, assetID).Return(fixture.asset, nil).Once()
+				wantPayload = types.MediaAssetDeletedEvent{MediaAssetID: fixture.asset.ID, StepID: fixture.step.ID, GuideID: fixture.guide.ID, TeamID: fixture.guide.TeamID}
+			}
 
 			// WHEN
-			err := tc.act(service)
+			var err error
+			switch tc.operation {
+			case "Create":
+				_, err = fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID})
+			case "Update":
+				_, err = fixture.service.Update(context.Background(), fixture.actor, assetID, &types.UpdateMediaAssetRequest{AltText: new("alt")})
+			case "Delete":
+				_, err = fixture.service.Delete(context.Background(), fixture.actor, assetID)
+			}
 
 			// THEN
 			require.NoError(t, err)
-			want := tc.want
-			want.Change = types.ChangeContext{ActorID: actor.ID, TeamID: guide.TeamID}
-			assert.Equal(t, []tests.HookEvent{want}, recorder.Events())
-			media.AssertExpectations(t)
+			assert.Equal(t, []tests.HookEvent{{
+				Name:    tc.wantName,
+				Change:  types.ChangeContext{ActorID: fixture.actor.ID, TeamID: fixture.guide.TeamID},
+				Payload: wantPayload,
+			}}, recorder.Events())
 		})
 	}
 }

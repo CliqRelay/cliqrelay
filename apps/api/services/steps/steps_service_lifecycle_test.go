@@ -2,14 +2,10 @@ package steps_test
 
 import (
 	"context"
-	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 
-	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -17,89 +13,63 @@ import (
 	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-type stepsLifecycleFixture struct {
-	service  *stepsservice.StepsService
-	steps    *tests.MockStepsRepository
-	guides   *tests.MockGuidesRepository
-	media    *tests.MockMediaAssetsRepository
-	recorder *tests.HookRecorder
-	actor    *authulamodels.Actor
-	guide    *models.Guide
-	step     *models.Step
-	asset    *models.MediaAsset
-	copiedTo []string
-
-	redis      *redis.Client
+type recordedStepsFixture struct {
+	*stepsFixture
+	recorder   *tests.HookRecorder
 	mediaHooks *interfaces.MediaAssetHooks
+	asset      *models.MediaAsset
 }
 
-func newStepsLifecycleFixture(t *testing.T) *stepsLifecycleFixture {
+func newRecordedStepsFixture(t *testing.T) *recordedStepsFixture {
 	t.Helper()
 
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
-	step := &models.Step{ID: uuid.New(), GuideID: guide.ID, Type: models.StepTypeInteraction, SortOrder: "a0"}
-	asset := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: fmt.Sprintf("uploads/guides/%s/steps/%s/1.webp", guide.ID, step.ID)}
-	fixture := &stepsLifecycleFixture{
-		steps:    new(tests.MockStepsRepository),
-		guides:   new(tests.MockGuidesRepository),
-		media:    new(tests.MockMediaAssetsRepository),
-		recorder: &tests.HookRecorder{},
-		actor:    &authulamodels.Actor{ID: "user-1"},
-		guide:    guide,
-		step:     step,
-		asset:    asset,
-	}
-	presign := new(tests.MockPresignService)
-	presign.On("GetURL", mock.Anything, mock.Anything, mock.Anything).Return("https://cdn/asset", nil).Maybe()
-	storage := new(tests.MockStorageService)
-	storage.On("CopyObject", mock.Anything, "test-bucket", asset.StoragePath, mock.Anything).
-		Run(func(args mock.Arguments) {
-			fixture.copiedTo = append(fixture.copiedTo, args.String(3))
-		}).
-		Return(nil).
-		Maybe()
-	fixture.redis = tests.NewTestRedisClient(t)
-	fixture.mediaHooks = fixture.recorder.MediaAssetHooks()
-	fixture.service = stepsservice.NewStepsService(
-		fixture.redis, fixture.steps, fixture.guides, presign, storage, fixture.media, "test-bucket",
-		slog.New(slog.DiscardHandler), fixture.recorder.StepHooks(), fixture.mediaHooks,
-	)
+	recorder := &tests.HookRecorder{}
+	mediaHooks := recorder.MediaAssetHooks()
+	base := newStepsFixtureWith(t, tests.NewTestRedisClient(t), recorder.StepHooks(), mediaHooks)
 
-	t.Cleanup(func() {
-		fixture.steps.AssertExpectations(t)
-		fixture.media.AssertExpectations(t)
-	})
-
-	return fixture
+	return &recordedStepsFixture{stepsFixture: base, recorder: recorder, mediaHooks: mediaHooks, asset: base.mediaAsset("1")}
 }
 
-func (f *stepsLifecycleFixture) stubGuide() {
-	f.guides.On("GetByID", mock.Anything, f.guide.ID.String()).Return(f.guide, nil)
-	tests.StubGuideDurationRecalculation(f.steps, f.guides)
-}
-
-func (f *stepsLifecycleFixture) change() types.ChangeContext {
-	return types.ChangeContext{ActorID: f.actor.ID, TeamID: f.guide.TeamID}
-}
-
-func (f *stepsLifecycleFixture) mediaDeletedEvent() types.MediaAssetDeletedEvent {
+func (f *recordedStepsFixture) mediaDeletedEvent() types.MediaAssetDeletedEvent {
 	return types.MediaAssetDeletedEvent{MediaAssetID: f.asset.ID, StepID: f.step.ID, GuideID: f.guide.ID, TeamID: f.guide.TeamID}
+}
+
+// expectDelete registers a delete of the fixture step and its media asset.
+func (f *recordedStepsFixture) expectDelete(err error) *mock.Call {
+	f.expectGetStep(f.step, nil)
+	f.media.On("GetByStepID", mock.Anything, f.step.ID.String()).Return([]*models.MediaAsset{f.asset}, nil).Once()
+
+	return f.steps.On("Delete", mock.Anything, f.step.ID.String()).Return(err).Once()
+}
+
+// expectHeaderUpdate registers an update that turns the step into a header, which cannot hold media.
+func (f *recordedStepsFixture) expectHeaderUpdate() *types.UpdateStepRequest {
+	updated := &models.Step{
+		ID: f.step.ID, GuideID: f.guide.ID, Type: models.StepTypeCanvas,
+		CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeHeader},
+		MediaAssets:   []*models.MediaAsset{f.asset},
+	}
+	request := &types.UpdateStepRequest{Type: new(models.StepTypeCanvas)}
+	f.expectGetStep(f.step, nil)
+	f.steps.On("Update", mock.Anything, &types.UpdateStepDTO{ID: f.step.ID, Type: request.Type}).Return(updated, nil).Once()
+	f.expectDurationRecalculation()
+
+	return request
 }
 
 func TestStepsService_Delete_EmitsStepAndCascadedMedia(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	fixture := newStepsLifecycleFixture(t)
-	fixture.stubGuide()
-	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-	fixture.media.On("GetByStepID", mock.Anything, fixture.step.ID.String()).Return([]*models.MediaAsset{fixture.asset}, nil).Once()
-	fixture.steps.On("Delete", mock.Anything, fixture.step.ID.String()).Return(nil).Once()
+	fixture := newRecordedStepsFixture(t)
+	fixture.expectDelete(nil)
+	fixture.expectDurationRecalculation()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGuide(fixture.guide, nil)
 
 	// WHEN
 	err := fixture.service.Delete(context.Background(), fixture.actor, fixture.step.ID.String())
@@ -116,11 +86,11 @@ func TestStepsService_Delete_QueuesCleanupBeforeHooks(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	fixture := newStepsLifecycleFixture(t)
-	fixture.stubGuide()
-	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-	fixture.media.On("GetByStepID", mock.Anything, fixture.step.ID.String()).Return([]*models.MediaAsset{fixture.asset}, nil).Once()
-	fixture.steps.On("Delete", mock.Anything, fixture.step.ID.String()).Return(nil).Once()
+	fixture := newRecordedStepsFixture(t)
+	fixture.expectDelete(nil)
+	fixture.expectDurationRecalculation()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGuide(fixture.guide, nil)
 	var queued int64
 	var queueErr error
 	fixture.mediaHooks.RegisterAfterDelete(func(ctx context.Context, _ types.ChangeContext, _ types.MediaAssetDeletedEvent) error {
@@ -141,13 +111,13 @@ func TestStepsService_Delete_QueuesCleanupWhenTheRequestIsCancelled(t *testing.T
 	t.Parallel()
 
 	// GIVEN
-	fixture := newStepsLifecycleFixture(t)
-	fixture.stubGuide()
+	fixture := newRecordedStepsFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-	fixture.media.On("GetByStepID", mock.Anything, fixture.step.ID.String()).Return([]*models.MediaAsset{fixture.asset}, nil).Once()
-	fixture.steps.On("Delete", mock.Anything, fixture.step.ID.String()).Run(func(mock.Arguments) { cancel() }).Return(nil).Once()
+	fixture.expectDelete(nil).Run(func(mock.Arguments) { cancel() })
+	fixture.expectDurationRecalculation()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGuide(fixture.guide, nil)
 
 	// WHEN
 	err := fixture.service.Delete(ctx, fixture.actor, fixture.step.ID.String())
@@ -163,10 +133,8 @@ func TestStepsService_Delete_FailedWriteEmitsNothing(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	fixture := newStepsLifecycleFixture(t)
-	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-	fixture.media.On("GetByStepID", mock.Anything, fixture.step.ID.String()).Return([]*models.MediaAsset{fixture.asset}, nil).Once()
-	fixture.steps.On("Delete", mock.Anything, fixture.step.ID.String()).Return(assert.AnError).Once()
+	fixture := newRecordedStepsFixture(t)
+	fixture.expectDelete(assert.AnError)
 
 	// WHEN
 	err := fixture.service.Delete(context.Background(), fixture.actor, fixture.step.ID.String())
@@ -180,23 +148,18 @@ func TestStepsService_Update_EmitsMediaRemovedByTheChange(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	fixture := newStepsLifecycleFixture(t)
-	fixture.stubGuide()
-	updated := &models.Step{
-		ID: fixture.step.ID, GuideID: fixture.guide.ID, Type: models.StepTypeCanvas,
-		CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeHeader},
-		MediaAssets:   []*models.MediaAsset{fixture.asset},
-	}
-	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-	fixture.steps.On("Update", mock.Anything, mock.Anything).Return(updated, nil).Once()
+	fixture := newRecordedStepsFixture(t)
+	request := fixture.expectHeaderUpdate()
 	fixture.media.On("DeleteByStepID", mock.Anything, fixture.step.ID.String()).Return([]*models.MediaAsset{fixture.asset}, nil).Once()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGuide(fixture.guide, nil)
 
 	// WHEN
-	_, err := fixture.service.Update(context.Background(), fixture.actor, fixture.step.ID.String(), &types.UpdateStepRequest{Type: new(models.StepTypeCanvas)})
+	_, err := fixture.service.Update(context.Background(), fixture.actor, fixture.step.ID.String(), request)
 
 	// THEN
 	require.NoError(t, err)
-	assert.Equal(t, []events.HookEvent{events.HookStepUpdated, events.HookMediaAssetDeleted}, fixture.recorder.Names())
+	require.Equal(t, []events.HookEvent{events.HookStepUpdated, events.HookMediaAssetDeleted}, fixture.recorder.Names())
 	event, ok := fixture.recorder.Events()[0].Payload.(types.StepEvent)
 	require.True(t, ok)
 	assert.Equal(t, types.GuideRef{ID: fixture.guide.ID, Title: fixture.guide.Title}, event.Guide)
@@ -208,19 +171,13 @@ func TestStepsService_Update_EmitsCommittedStepWhenMediaCleanupFails(t *testing.
 	t.Parallel()
 
 	// GIVEN
-	fixture := newStepsLifecycleFixture(t)
-	fixture.stubGuide()
-	updated := &models.Step{
-		ID: fixture.step.ID, GuideID: fixture.guide.ID, Type: models.StepTypeCanvas,
-		CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeHeader},
-		MediaAssets:   []*models.MediaAsset{fixture.asset},
-	}
-	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-	fixture.steps.On("Update", mock.Anything, mock.Anything).Return(updated, nil).Once()
+	fixture := newRecordedStepsFixture(t)
+	request := fixture.expectHeaderUpdate()
 	fixture.media.On("DeleteByStepID", mock.Anything, fixture.step.ID.String()).Return(nil, assert.AnError).Once()
+	fixture.expectGuide(fixture.guide, nil)
 
 	// WHEN
-	_, err := fixture.service.Update(context.Background(), fixture.actor, fixture.step.ID.String(), &types.UpdateStepRequest{Type: new(models.StepTypeCanvas)})
+	_, err := fixture.service.Update(context.Background(), fixture.actor, fixture.step.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
@@ -230,7 +187,7 @@ func TestStepsService_Update_EmitsCommittedStepWhenMediaCleanupFails(t *testing.
 func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name    string
 		hookErr error
 	}{
@@ -238,25 +195,25 @@ func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
 		{name: "succeeds when the observers fail", hookErr: assert.AnError},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			fixture := newStepsLifecycleFixture(t)
+			fixture := newRecordedStepsFixture(t)
 			fixture.recorder.Err = tc.hookErr
-			fixture.stubGuide()
 			copied := &models.MediaAsset{ID: uuid.New(), StepID: uuid.New(), StoragePath: "uploads/guides/g/steps/n/1.webp"}
 			duplicate := &models.Step{ID: copied.StepID, GuideID: fixture.guide.ID, MediaAssets: []*models.MediaAsset{copied}}
 			fixture.step.MediaAssets = []*models.MediaAsset{fixture.asset}
-			fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-			var created *types.CreateStepDTO
-			fixture.steps.On("Create", mock.Anything, mock.Anything).
-				Run(func(args mock.Arguments) {
-					created = args.Get(1).(*types.CreateStepDTO)
-				}).
-				Return(duplicate, nil).
-				Once()
+			fixture.expectGetStep(fixture.step, nil)
+			var copiedTo []string
+			fixture.expectCopy(fixture.asset.StoragePath, &copiedTo, nil)
+			var written *types.CreateStepDTO
+			fixture.expectDuplicateWrite(&written, duplicate, nil)
+			fixture.expectDurationRecalculation()
+			fixture.expectPresign(copied.StoragePath, "https://cdn/asset")
+			fixture.expectGuide(fixture.guide, nil)
+			fixture.expectGuide(fixture.guide, nil)
 
 			// WHEN
 			step, err := fixture.service.Duplicate(context.Background(), fixture.actor, fixture.step.ID.String(), &types.DuplicateStepRequest{})
@@ -264,10 +221,10 @@ func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
 			// THEN
 			require.NoError(t, err)
 			require.NotNil(t, step)
-			require.NotNil(t, created)
-			require.Len(t, created.MediaAssets, 1)
-			assert.Equal(t, []string{created.MediaAssets[0].StoragePath}, fixture.copiedTo)
-			assert.NotEqual(t, fixture.asset.StoragePath, created.MediaAssets[0].StoragePath)
+			require.NotNil(t, written)
+			require.Len(t, written.MediaAssets, 1)
+			assert.Equal(t, []string{written.MediaAssets[0].StoragePath}, copiedTo)
+			assert.NotEqual(t, fixture.asset.StoragePath, written.MediaAssets[0].StoragePath)
 			assert.Equal(t, []events.HookEvent{events.HookStepDuplicated, events.HookMediaAssetCreated}, fixture.recorder.Names())
 			event, ok := fixture.recorder.Events()[0].Payload.(types.StepEvent)
 			require.True(t, ok)
@@ -280,35 +237,40 @@ func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
 func TestStepsService_Reorder_Hooks(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name         string
 		targetInList bool
-		spelling     func(uuid.UUID) string
+		unhyphenated bool
 		wantNames    []events.HookEvent
 	}{
-		{name: "emits the order committed by the reorder with media", targetInList: true, spelling: uuid.UUID.String, wantNames: []events.HookEvent{events.HookStepReordered}},
-		{name: "emits for a target spelled without hyphens", targetInList: true, spelling: func(id uuid.UUID) string { return strings.ReplaceAll(id.String(), "-", "") }, wantNames: []events.HookEvent{events.HookStepReordered}},
-		{name: "does not emit when the target is not in the guide", spelling: uuid.UUID.String, wantNames: []events.HookEvent{}},
+		{name: "emits the order committed by the reorder with media", targetInList: true, wantNames: []events.HookEvent{events.HookStepReordered}},
+		{name: "emits for a target spelled without hyphens", targetInList: true, unhyphenated: true, wantNames: []events.HookEvent{events.HookStepReordered}},
+		{name: "does not emit when the target is not in the guide", wantNames: []events.HookEvent{}},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			fixture := newStepsLifecycleFixture(t)
+			fixture := newRecordedStepsFixture(t)
 			other := &models.Step{ID: uuid.New(), GuideID: fixture.guide.ID, SortOrder: "a1", MediaAssets: []*models.MediaAsset{fixture.asset}}
 			targetID := uuid.New()
 			if tc.targetInList {
 				targetID = fixture.step.ID
-				fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Once()
+				fixture.expectGuide(fixture.guide, nil)
 			}
-			fixture.steps.On("Reorder", mock.Anything, fixture.guide.ID.String(), targetID.String(), mock.Anything, mock.Anything).
+			fixture.steps.On("Reorder", mock.Anything, fixture.guide.ID.String(), targetID.String(), (*string)(nil), (*string)(nil)).
 				Return([]*models.Step{other, fixture.step}, nil).
 				Once()
 
+			requestedID := targetID.String()
+			if tc.unhyphenated {
+				requestedID = strings.ReplaceAll(requestedID, "-", "")
+			}
+
 			// WHEN
-			reordered, err := fixture.service.Reorder(context.Background(), fixture.actor, fixture.guide.ID.String(), tc.spelling(targetID), nil, nil)
+			reordered, err := fixture.service.Reorder(context.Background(), fixture.actor, fixture.guide.ID.String(), requestedID, nil, nil)
 
 			// THEN
 			require.NoError(t, err)
@@ -331,10 +293,10 @@ func TestStepsService_Create_RetryEmitsNothing(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	fixture := newStepsLifecycleFixture(t)
-	fixture.stubGuide()
+	fixture := newRecordedStepsFixture(t)
 	clientID := uuid.NewString()
-	fixture.steps.On("GetByClientID", mock.Anything, clientID).Return(fixture.step, nil).Once()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGetByClientID(clientID, fixture.step, nil)
 
 	// WHEN
 	step, err := fixture.service.Create(context.Background(), fixture.actor, &types.CreateStepRequest{

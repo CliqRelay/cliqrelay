@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/constants"
+	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -64,6 +65,8 @@ func newTestMediaAsset(mimeType string) *models.MediaAsset {
 type redactionsServiceFixture struct {
 	service  *RedactionsService
 	repo     *tests.MockMediaAssetsRepository
+	steps    *tests.MockStepsRepository
+	guides   *tests.MockGuidesRepository
 	storage  *tests.MockStorageService
 	presign  *tests.MockPresignService
 	asset    *models.MediaAsset
@@ -76,21 +79,31 @@ type redactionsServiceFixture struct {
 func newRedactionsServiceFixture(t *testing.T) *redactionsServiceFixture {
 	t.Helper()
 
+	return newRedactionsServiceFixtureWith(t, nil)
+}
+
+func newRedactionsServiceFixtureWith(t *testing.T, hooks *interfaces.MediaAssetHooks) *redactionsServiceFixture {
+	t.Helper()
+
 	repo := new(tests.MockMediaAssetsRepository)
 	storage := new(tests.MockStorageService)
 	presign := new(tests.MockPresignService)
 
 	fixture := &redactionsServiceFixture{
 		repo:     repo,
+		steps:    new(tests.MockStepsRepository),
+		guides:   new(tests.MockGuidesRepository),
 		storage:  storage,
 		presign:  presign,
 		asset:    newTestMediaAsset("image/webp"),
 		original: encodeTestWebP(t, checkerImage()),
 	}
-	fixture.service = NewRedactionsService(repo, new(tests.MockStepsRepository), new(tests.MockGuidesRepository), storage, presign, testBucket, nil, nil)
+	fixture.service = NewRedactionsService(repo, fixture.steps, fixture.guides, storage, presign, testBucket, nil, hooks)
 
 	t.Cleanup(func() {
 		fixture.repo.AssertExpectations(t)
+		fixture.steps.AssertExpectations(t)
+		fixture.guides.AssertExpectations(t)
 		fixture.storage.AssertExpectations(t)
 		fixture.presign.AssertExpectations(t)
 	})
@@ -155,7 +168,7 @@ func (f *redactionsServiceFixture) expectPresignedURLFailure(err error) {
 func (f *redactionsServiceFixture) expectWrite() {
 	f.storage.On(
 		"PutObjectWithCacheControl",
-		mock.Anything, testBucket, f.asset.StoragePath, mock.Anything, "image/webp", "no-store",
+		mock.Anything, testBucket, f.asset.StoragePath, mock.AnythingOfType("*bytes.Reader"), "image/webp", "no-store",
 	).Run(func(args mock.Arguments) {
 		written, err := io.ReadAll(args.Get(3).(io.Reader))
 		if err != nil {
@@ -167,7 +180,7 @@ func (f *redactionsServiceFixture) expectWrite() {
 }
 
 func (f *redactionsServiceFixture) expectUpdate() {
-	f.repo.On("Update", mock.Anything, mock.Anything).
+	f.repo.On("Update", mock.Anything, mock.AnythingOfType("*types.UpdateMediaAssetDTO")).
 		Run(func(args mock.Arguments) {
 			f.captured = args.Get(1).(*types.UpdateMediaAssetDTO)
 		}).
@@ -176,7 +189,7 @@ func (f *redactionsServiceFixture) expectUpdate() {
 }
 
 func (f *redactionsServiceFixture) expectUpdateFailure(err error) {
-	f.repo.On("Update", mock.Anything, mock.Anything).
+	f.repo.On("Update", mock.Anything, mock.AnythingOfType("*types.UpdateMediaAssetDTO")).
 		Run(func(args mock.Arguments) {
 			f.captured = args.Get(1).(*types.UpdateMediaAssetDTO)
 		}).
@@ -331,7 +344,6 @@ func TestRedactionsService_Apply_InvalidRequest(t *testing.T) {
 			assert.Nil(t, asset)
 			assert.Empty(t, fixture.written)
 			assert.Nil(t, fixture.captured)
-			fixture.repo.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
 		})
 	}
 }
@@ -506,8 +518,11 @@ func TestValidateRedactionSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
+			// GIVEN
+			data := tc.data
+
 			// WHEN
-			err := validateRedactionSource(tc.data)
+			err := validateRedactionSource(data)
 
 			// THEN
 			if tc.wantErr != nil {
@@ -523,8 +538,11 @@ func TestValidateRedactionSource(t *testing.T) {
 func TestValidateRedactionSource_UndecodableData(t *testing.T) {
 	t.Parallel()
 
+	// GIVEN
+	data := []byte("not a webp")
+
 	// WHEN
-	err := validateRedactionSource([]byte("not a webp"))
+	err := validateRedactionSource(data)
 
 	// THEN
 	require.Error(t, err)
@@ -548,8 +566,11 @@ func TestValidateSourceConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
+			// GIVEN
+			config := tc.config
+
 			// WHEN
-			err := validateSourceConfig(tc.config)
+			err := validateSourceConfig(config)
 
 			// THEN
 			if tc.wantErr != nil {
