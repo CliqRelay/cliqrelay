@@ -11,7 +11,7 @@ import (
 
 func ConstructOrganizationsServiceHooks() organizationsplugintypes.OrganizationsServiceHooksConfig {
 	organizationHooks := &organizationsplugintypes.OrganizationServiceHooks{}
-	organizationHooks.RegisterAfterCreate(createDefaultTeamAndAssignAdminRole)
+	organizationHooks.RegisterAfterCreate(createDefaultTeam)
 
 	memberHooks := &organizationsplugintypes.OrganizationMemberServiceHooks{}
 	memberHooks.RegisterBeforeDelete(preventOwnerAndSelfRemoval)
@@ -24,7 +24,7 @@ func ConstructOrganizationsServiceHooks() organizationsplugintypes.Organizations
 	}
 }
 
-func createDefaultTeamAndAssignAdminRole(ctx context.Context, actor *authulamodels.Actor, organization *organizationsplugintypes.Organization) error {
+func createDefaultTeam(ctx context.Context, actor *authulamodels.Actor, organization *organizationsplugintypes.Organization) error {
 	if actor.Type != authulamodels.ActorUser {
 		return nil
 	}

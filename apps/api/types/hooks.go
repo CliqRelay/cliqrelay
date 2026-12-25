@@ -9,8 +9,10 @@ import (
 )
 
 type ChangeContext struct {
+	// The user who made the change
 	ActorID string
-	TeamID  uuid.UUID
+	// The team that owns the guide
+	TeamID uuid.UUID
 }
 
 type GuideRef struct {
