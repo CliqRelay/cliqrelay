@@ -31,4 +31,5 @@ type GuidesRepository interface {
 	BulkDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error)
 	BulkRestore(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]*models.Guide, error)
 	BulkPermanentlyDelete(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error)
+	GetMarkedForPurge(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error)
 }

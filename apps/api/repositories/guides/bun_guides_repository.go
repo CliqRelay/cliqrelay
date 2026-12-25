@@ -449,17 +449,38 @@ func (r *BunGuidesRepository) BulkPermanentlyDelete(ctx context.Context, ids []u
 		Model((*models.Guide)(nil)).
 		Set("purge_requested_at = ?", now).
 		Set("updated_at = ?", now).
-		Where("id IN (?)", bun.List(ids)).
-		Where("team_id = ?", teamID).
-		Where("deleted_at IS NOT NULL").
-		Where("purge_requested_at IS NULL").
-		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
+		ApplyQueryBuilder(purgeableBy(ids, teamID, actorID, isAdmin)).
+		Where("purge_requested_at IS NULL")
 
 	affected := make([]uuid.UUID, 0)
 	if err := query.Returning("id").Scan(ctx, &affected); err != nil {
 		return nil, err
 	}
 	return affected, nil
+}
+
+func (r *BunGuidesRepository) GetMarkedForPurge(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error) {
+	marked := make([]uuid.UUID, 0)
+	err := r.db.NewSelect().
+		Model((*models.Guide)(nil)).
+		Column("id").
+		ApplyQueryBuilder(purgeableBy(ids, teamID, actorID, isAdmin)).
+		Where("purge_requested_at IS NOT NULL").
+		Scan(ctx, &marked)
+	if err != nil {
+		return nil, err
+	}
+	return marked, nil
+}
+
+func purgeableBy(ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) func(bun.QueryBuilder) bun.QueryBuilder {
+	return func(query bun.QueryBuilder) bun.QueryBuilder {
+		return query.
+			Where("id IN (?)", bun.List(ids)).
+			Where("team_id = ?", teamID).
+			Where("deleted_at IS NOT NULL").
+			Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
+	}
 }
 
 func (r *BunGuidesRepository) GetPendingPurge(ctx context.Context) ([]uuid.UUID, error) {

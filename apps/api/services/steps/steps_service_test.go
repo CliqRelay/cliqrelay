@@ -941,8 +941,14 @@ func TestStepsService_Duplicate(t *testing.T) {
 			if tt.stepID != "" {
 				mockStepsRepo.On("GetByID", mock.Anything, tt.stepID).Return(tt.source, nil).Once()
 			}
+			var copiedTo []string
 			for _, path := range tt.wantCopied {
-				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", path, mock.Anything).Return(tt.copyErrors[path]).Once()
+				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", path, mock.Anything).
+					Run(func(args mock.Arguments) {
+						copiedTo = append(copiedTo, args.String(3))
+					}).
+					Return(tt.copyErrors[path]).
+					Once()
 			}
 			var created *types.CreateStepDTO
 			if tt.wantCreate {
@@ -980,8 +986,10 @@ func TestStepsService_Duplicate(t *testing.T) {
 				assert.Equal(t, tt.wantInsertSide == "before", created.InsertBeforeStepID != nil)
 				assert.Equal(t, tt.wantInsertSide == "after", created.InsertAfterStepID != nil)
 				require.Len(t, created.MediaAssets, len(tt.wantCopied))
+				require.Len(t, copiedTo, len(tt.wantCopied))
 				for index, asset := range created.MediaAssets {
 					assert.Equal(t, strings.Replace(tt.wantCopied[index], stepID.String(), created.ID.String(), 1), asset.StoragePath)
+					assert.Equal(t, copiedTo[index], asset.StoragePath)
 					assert.Equal(t, created.ID, asset.StepID)
 					assert.Equal(t, &thumbnail, asset.Thumbnail)
 				}

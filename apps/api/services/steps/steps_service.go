@@ -61,7 +61,7 @@ func NewStepsService(
 		logger:          logger,
 		bucket:          bucket,
 		hooks:           hooks,
-		events:          lifecycle.NewStepEvents(hooks, stepsRepo, guidesRepo, logger),
+		events:          lifecycle.NewStepEvents(hooks, guidesRepo, logger),
 		mediaEvents:     lifecycle.NewMediaAssetEvents(mediaHooks, stepsRepo, guidesRepo, logger),
 	}
 }
@@ -444,7 +444,12 @@ func (s *StepsService) Reorder(ctx context.Context, actor *authulamodels.Actor, 
 		return strings.EqualFold(step.ID.String(), targetStepID)
 	})
 	if targetIndex >= 0 {
-		s.events.Reordered(ctx, actor, steps[targetIndex].GuideID)
+		s.events.Reordered(ctx, actor, steps[targetIndex].GuideID, steps)
+	}
+
+	// The media is loaded for the event only and is not part of the reorder response.
+	for _, step := range steps {
+		step.MediaAssets = nil
 	}
 
 	return steps, nil

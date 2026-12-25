@@ -70,9 +70,7 @@ func (s *ExportService) RequestExport(ctx context.Context, actorID, guideID stri
 		UserID:   actorID,
 		Format:   format.ToString(),
 	}); err != nil {
-		if deleteErr := s.guideExportsRepo.Delete(context.WithoutCancel(ctx), export.ID); deleteErr != nil {
-			slog.Error("failed to discard unqueued export", "export_id", export.ID, "err", deleteErr)
-		}
+		// The row stays because Redis may have accepted the job and lost only the reply.
 		return nil, fmt.Errorf("publish export event: %w", err)
 	}
 

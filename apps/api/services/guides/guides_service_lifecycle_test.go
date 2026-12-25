@@ -7,10 +7,12 @@ import (
 
 	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/models"
 	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
 	"github.com/CliqRelay/cliqrelay/tests"
@@ -27,6 +29,7 @@ type guidesLifecycleFixture struct {
 	guide     *models.Guide
 	secondID  uuid.UUID
 	bulkInput []string
+	redis     *redis.Client
 }
 
 func newGuidesLifecycleFixture(t *testing.T) *guidesLifecycleFixture {
@@ -42,9 +45,10 @@ func newGuidesLifecycleFixture(t *testing.T) *guidesLifecycleFixture {
 		guide:    &models.Guide{ID: uuid.New(), TeamID: teamID, Title: "Guide", Status: models.StatusDraft},
 		secondID: uuid.New(),
 	}
+	fixture.redis = tests.NewTestRedisClient(t)
 	fixture.bulkInput = []string{fixture.guide.ID.String(), fixture.secondID.String()}
 	fixture.service = guidesservice.NewGuidesService(
-		fixture.guides, nil, fixture.steps, tests.NewTestRedisClient(t), fixture.recorder.GuideHooks(), fixture.recorder.StepHooks(),
+		fixture.guides, nil, fixture.steps, fixture.redis, fixture.recorder.GuideHooks(), fixture.recorder.StepHooks(),
 	)
 
 	t.Cleanup(func() {
@@ -164,6 +168,9 @@ func TestGuidesService_Bulk_EmitsOnlyAffectedGuides(t *testing.T) {
 			if tc.affected {
 				affected = append(affected, fixture.guide.ID)
 			}
+			if tc.method == "BulkPermanentlyDelete" {
+				fixture.guides.On("GetMarkedForPurge", mock.Anything, mock.Anything, fixture.teamID, fixture.actor.ID, false).Return([]uuid.UUID{}, nil).Once()
+			}
 			fixture.guides.On(tc.method, mock.Anything, mock.Anything, fixture.teamID, fixture.actor.ID, false).Return(affected, nil).Once()
 
 			// WHEN
@@ -179,6 +186,88 @@ func TestGuidesService_Bulk_EmitsOnlyAffectedGuides(t *testing.T) {
 			assert.Equal(t, want, fixture.recorder.Events())
 		})
 	}
+}
+
+func TestGuidesService_BulkPermanentlyDelete_RequeuesPendingPurges(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name          string
+		newlyAffected bool
+		wantCount     int64
+		wantNames     []string
+	}{
+		{name: "requeues a pending purge without counting it again", wantNames: []string{}},
+		{name: "queues pending and newly marked guides", newlyAffected: true, wantCount: 1, wantNames: []string{"guide.bulk_permanently_deleted"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newGuidesLifecycleFixture(t)
+			marked := []uuid.UUID{}
+			wantQueued := []string{fixture.secondID.String()}
+			if tc.newlyAffected {
+				marked = append(marked, fixture.guide.ID)
+				wantQueued = append(wantQueued, fixture.guide.ID.String())
+			}
+			fixture.guides.On("GetMarkedForPurge", mock.Anything, mock.Anything, fixture.teamID, fixture.actor.ID, false).
+				Return([]uuid.UUID{fixture.secondID}, nil).
+				Once()
+			fixture.guides.On("BulkPermanentlyDelete", mock.Anything, mock.Anything, fixture.teamID, fixture.actor.ID, false).
+				Return(marked, nil).
+				Once()
+
+			// WHEN
+			count, err := fixture.service.BulkPermanentlyDelete(context.Background(), fixture.bulkInput, hookTestTeamID, fixture.actor.ID, false)
+
+			// THEN
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCount, count)
+			assert.Equal(t, tc.wantNames, fixture.recorder.Names())
+			assert.Equal(t, wantQueued, fixture.queuedPurges(t))
+		})
+	}
+}
+
+func TestGuidesService_BulkPermanentlyDelete_MarksNothingWhenPendingPurgesCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newGuidesLifecycleFixture(t)
+	fixture.guides.On("GetMarkedForPurge", mock.Anything, mock.Anything, fixture.teamID, fixture.actor.ID, false).
+		Return(nil, assert.AnError).
+		Once()
+
+	// WHEN
+	count, err := fixture.service.BulkPermanentlyDelete(context.Background(), fixture.bulkInput, hookTestTeamID, fixture.actor.ID, false)
+
+	// THEN
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Zero(t, count)
+	assert.Empty(t, fixture.recorder.Events())
+	assert.Empty(t, fixture.queuedPurges(t))
+}
+
+func (f *guidesLifecycleFixture) queuedPurges(t *testing.T) []string {
+	t.Helper()
+
+	entries, err := f.redis.XRange(context.Background(), events.TopicGuides, "-", "+").Result()
+	require.NoError(t, err)
+
+	guideIDs := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		raw, ok := entry.Values["payload"].(string)
+		require.True(t, ok)
+		event, err := events.ReadEvent([]byte(raw))
+		require.NoError(t, err)
+		var payload events.GuidePurgePayload
+		require.NoError(t, event.UnmarshalPayload(&payload))
+		guideIDs = append(guideIDs, payload.GuideID)
+	}
+	return guideIDs
 }
 
 func TestGuidesService_BulkRestore_EmitsRestoredSnapshots(t *testing.T) {

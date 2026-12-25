@@ -38,11 +38,6 @@ func (m *MockGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.U
 	return args.Get(0).(*models.GuideExport), args.Error(1)
 }
 
-func (m *MockGuideExportsRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	args := m.Called(ctx, id)
-	return args.Error(0)
-}
-
 func (m *MockGuideExportsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
 	args := m.Called(ctx, cutoff)
 	return args.Get(0).(int64), args.Error(1)

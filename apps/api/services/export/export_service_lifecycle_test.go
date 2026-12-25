@@ -74,13 +74,12 @@ func TestExportService_RequestExport_Hooks(t *testing.T) {
 	assert.Equal(t, types.ChangeContext{ActorID: "user-1", TeamID: fixture.guide.TeamID}, events[0].Change)
 }
 
-func TestExportService_RequestExport_DiscardsTheExportWhenItCannotBeQueued(t *testing.T) {
+func TestExportService_RequestExport_KeepsTheExportWhenQueueingFails(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
 	fixture := newExportLifecycleFixture(t, tests.NewUnreachableRedis(t))
 	fixture.expectCreate()
-	fixture.exports.On("Delete", mock.Anything, fixture.export.ID).Return(nil).Once()
 
 	// WHEN
 	exportID, err := fixture.service.RequestExport(context.Background(), "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)

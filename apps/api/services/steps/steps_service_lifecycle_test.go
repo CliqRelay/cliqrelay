@@ -2,6 +2,7 @@ package steps_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"testing"
 
@@ -27,6 +28,7 @@ type stepsLifecycleFixture struct {
 	guide    *models.Guide
 	step     *models.Step
 	asset    *models.MediaAsset
+	copiedTo []string
 }
 
 func newStepsLifecycleFixture(t *testing.T) *stepsLifecycleFixture {
@@ -34,7 +36,7 @@ func newStepsLifecycleFixture(t *testing.T) *stepsLifecycleFixture {
 
 	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
 	step := &models.Step{ID: uuid.New(), GuideID: guide.ID, Type: models.StepTypeInteraction, SortOrder: "a0"}
-	asset := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: "uploads/guides/g/steps/s/1.webp"}
+	asset := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: fmt.Sprintf("uploads/guides/%s/steps/%s/1.webp", guide.ID, step.ID)}
 	fixture := &stepsLifecycleFixture{
 		steps:    new(tests.MockStepsRepository),
 		guides:   new(tests.MockGuidesRepository),
@@ -48,7 +50,12 @@ func newStepsLifecycleFixture(t *testing.T) *stepsLifecycleFixture {
 	presign := new(tests.MockPresignService)
 	presign.On("GetURL", mock.Anything, mock.Anything, mock.Anything).Return("https://cdn/asset", nil).Maybe()
 	storage := new(tests.MockStorageService)
-	storage.On("CopyObject", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+	storage.On("CopyObject", mock.Anything, "test-bucket", asset.StoragePath, mock.Anything).
+		Run(func(args mock.Arguments) {
+			fixture.copiedTo = append(fixture.copiedTo, args.String(3))
+		}).
+		Return(nil).
+		Maybe()
 	fixture.service = stepsservice.NewStepsService(
 		tests.NewTestRedisClient(t), fixture.steps, fixture.guides, presign, storage, fixture.media, "test-bucket",
 		slog.New(slog.DiscardHandler), fixture.recorder.StepHooks(), fixture.recorder.MediaAssetHooks(),
@@ -187,7 +194,13 @@ func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
 			duplicate := &models.Step{ID: copied.StepID, GuideID: fixture.guide.ID, MediaAssets: []*models.MediaAsset{copied}}
 			fixture.step.MediaAssets = []*models.MediaAsset{fixture.asset}
 			fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
-			fixture.steps.On("Create", mock.Anything, mock.Anything).Return(duplicate, nil).Once()
+			var created *types.CreateStepDTO
+			fixture.steps.On("Create", mock.Anything, mock.Anything).
+				Run(func(args mock.Arguments) {
+					created = args.Get(1).(*types.CreateStepDTO)
+				}).
+				Return(duplicate, nil).
+				Once()
 
 			// WHEN
 			step, err := fixture.service.Duplicate(context.Background(), fixture.actor, fixture.step.ID.String(), &types.DuplicateStepRequest{})
@@ -195,6 +208,10 @@ func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
 			// THEN
 			require.NoError(t, err)
 			require.NotNil(t, step)
+			require.NotNil(t, created)
+			require.Len(t, created.MediaAssets, 1)
+			assert.Equal(t, []string{created.MediaAssets[0].StoragePath}, fixture.copiedTo)
+			assert.NotEqual(t, fixture.asset.StoragePath, created.MediaAssets[0].StoragePath)
 			assert.Equal(t, []string{"step.duplicated", "media_asset.created"}, fixture.recorder.Names())
 			event, ok := fixture.recorder.Events()[0].Payload.(types.StepEvent)
 			require.True(t, ok)
@@ -212,7 +229,7 @@ func TestStepsService_Reorder_Hooks(t *testing.T) {
 		targetInList bool
 		wantNames    []string
 	}{
-		{name: "emits the steps in their final order with media", targetInList: true, wantNames: []string{"step.reordered"}},
+		{name: "emits the order committed by the reorder with media", targetInList: true, wantNames: []string{"step.reordered"}},
 		{name: "does not emit when the target is not in the guide", wantNames: []string{}},
 	}
 
@@ -227,18 +244,19 @@ func TestStepsService_Reorder_Hooks(t *testing.T) {
 			if tc.targetInList {
 				targetID = fixture.step.ID
 				fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Once()
-				fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{other, fixture.step}, nil).Once()
 			}
 			fixture.steps.On("Reorder", mock.Anything, fixture.guide.ID.String(), targetID.String(), mock.Anything, mock.Anything).
 				Return([]*models.Step{other, fixture.step}, nil).
 				Once()
 
 			// WHEN
-			_, err := fixture.service.Reorder(context.Background(), fixture.actor, fixture.guide.ID.String(), targetID.String(), nil, nil)
+			reordered, err := fixture.service.Reorder(context.Background(), fixture.actor, fixture.guide.ID.String(), targetID.String(), nil, nil)
 
 			// THEN
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantNames, fixture.recorder.Names())
+			require.Len(t, reordered, 2)
+			assert.Empty(t, reordered[0].MediaAssets)
 			if !tc.targetInList {
 				return
 			}

@@ -55,6 +55,70 @@ func TestBunGuidesRepository_BulkOperationsReturnAffectedGuides(t *testing.T) {
 	assert.Empty(t, purgedAgain)
 }
 
+func TestBunGuidesRepository_GetMarkedForPurge(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guides.NewBunGuidesRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Pending purge")
+	requested := []uuid.UUID{guide.ID, uuid.New()}
+	_, deleteErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
+
+	// WHEN
+	beforeMark, beforeMarkErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, userID, false)
+	_, markErr := repo.BulkPermanentlyDelete(ctx, requested, guide.TeamID, userID, false)
+	marked, markedErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, userID, false)
+	otherUser, otherUserErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, uuid.NewString(), false)
+	otherTeam, otherTeamErr := repo.GetMarkedForPurge(ctx, requested, uuid.New(), userID, false)
+
+	// THEN
+	require.NoError(t, deleteErr)
+	require.NoError(t, beforeMarkErr)
+	require.NoError(t, markErr)
+	require.NoError(t, markedErr)
+	require.NoError(t, otherUserErr)
+	require.NoError(t, otherTeamErr)
+	assert.Empty(t, beforeMark)
+	assert.Equal(t, []uuid.UUID{guide.ID}, marked)
+	assert.Empty(t, otherUser)
+	assert.Empty(t, otherTeam)
+}
+
+func TestBunStepsRepository_Reorder_ReturnsMedia(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := stepsDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := steps.NewBunStepsRepository(tx)
+	guide := seedGuide(t, tx, "", "Guide")
+	first, err := repo.Create(ctx, &types.CreateStepDTO{GuideID: guide.ID, Type: models.StepTypeInteraction})
+	require.NoError(t, err)
+	second, err := repo.Create(ctx, &types.CreateStepDTO{
+		ID: uuid.New(), GuideID: guide.ID, Type: models.StepTypeInteraction,
+		MediaAssets: []*types.CreateMediaAssetDTO{{StoragePath: "uploads/reorder/a.webp"}},
+	})
+	require.NoError(t, err)
+
+	// WHEN
+	reordered, err := repo.Reorder(ctx, guide.ID.String(), second.ID.String(), nil, new(first.ID.String()))
+
+	// THEN
+	require.NoError(t, err)
+	require.Len(t, reordered, 2)
+	assert.Equal(t, second.ID, reordered[0].ID)
+	require.Len(t, reordered[0].MediaAssets, 1)
+	assert.Equal(t, "uploads/reorder/a.webp", reordered[0].MediaAssets[0].StoragePath)
+	assert.Empty(t, reordered[1].MediaAssets)
+}
+
 func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 	t.Parallel()
 
@@ -105,7 +169,7 @@ func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 	}
 }
 
-func TestBunGuideExportsRepository_UpdateStatusAndDelete(t *testing.T) {
+func TestBunGuideExportsRepository_UpdateStatus(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
@@ -121,8 +185,7 @@ func TestBunGuideExportsRepository_UpdateStatusAndDelete(t *testing.T) {
 
 	// WHEN
 	updated, updateErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusCompleted, "exports/a.pdf", "")
-	deleteErr := repo.Delete(ctx, export.ID)
-	missing, missingErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusFailed, "", "boom")
+	missing, missingErr := repo.UpdateStatus(ctx, uuid.New(), models.ExportStatusFailed, "", "boom")
 
 	// THEN
 	require.NoError(t, updateErr)
@@ -132,7 +195,6 @@ func TestBunGuideExportsRepository_UpdateStatusAndDelete(t *testing.T) {
 	assert.Equal(t, models.ExportStatusCompleted, updated.Status)
 	require.NotNil(t, updated.StoragePath)
 	assert.Equal(t, "exports/a.pdf", *updated.StoragePath)
-	require.NoError(t, deleteErr)
 	require.NoError(t, missingErr)
 	assert.Nil(t, missing)
 }

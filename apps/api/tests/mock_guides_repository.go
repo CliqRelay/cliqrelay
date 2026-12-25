@@ -163,3 +163,11 @@ func (m *MockGuidesRepository) BulkPermanentlyDelete(ctx context.Context, ids []
 	}
 	return args.Get(0).([]uuid.UUID), args.Error(1)
 }
+
+func (m *MockGuidesRepository) GetMarkedForPurge(ctx context.Context, ids []uuid.UUID, teamID uuid.UUID, actorID string, isAdmin bool) ([]uuid.UUID, error) {
+	args := m.Called(ctx, ids, teamID, actorID, isAdmin)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]uuid.UUID), args.Error(1)
+}

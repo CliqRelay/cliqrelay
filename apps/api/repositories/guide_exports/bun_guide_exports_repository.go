@@ -77,14 +77,6 @@ func (r *BunGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UU
 	return dbutil.ExecReturningOne(ctx, query, export)
 }
 
-func (r *BunGuideExportsRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	_, err := r.db.NewDelete().
-		Model((*models.GuideExport)(nil)).
-		Where("id = ?", id).
-		Exec(ctx)
-	return err
-}
-
 func (r *BunGuideExportsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
 	result, err := r.db.NewDelete().
 		Model((*models.GuideExport)(nil)).

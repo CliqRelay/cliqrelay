@@ -48,7 +48,7 @@ func NewGuidesService(
 		stepsRepo:         stepsRepo,
 		redisClient:       redisClient,
 		hooks:             hooks,
-		stepEvents:        lifecycle.NewStepEvents(stepHooks, stepsRepo, guidesRepo, nil),
+		stepEvents:        lifecycle.NewStepEvents(stepHooks, guidesRepo, nil),
 	}
 }
 
@@ -853,13 +853,19 @@ func (s *GuidesService) BulkPermanentlyDelete(ctx context.Context, guideIDs []st
 		}
 	}
 
+	// Read before marking so that a retry can queue purges whose earlier publish failed.
+	pendingIDs, err := s.guidesRepo.GetMarkedForPurge(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
+	if err != nil {
+		return 0, err
+	}
+
 	purgedIDs, err := s.guidesRepo.BulkPermanentlyDelete(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
 	if err != nil {
 		return 0, err
 	}
 
-	for _, purgedID := range purgedIDs {
-		guideID := purgedID.String()
+	for _, queuedID := range slices.Concat(pendingIDs, purgedIDs) {
+		guideID := queuedID.String()
 		if pubErr := s.publishPurgeEvent(ctx, guideID); pubErr != nil {
 			slog.Error("failed to publish purge event", "guide_id", guideID, "err", pubErr)
 		}

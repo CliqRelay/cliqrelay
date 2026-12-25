@@ -14,21 +14,19 @@ import (
 
 type StepEvents struct {
 	hooks      *interfaces.StepHooks
-	stepsRepo  interfaces.StepsRepository
 	guidesRepo interfaces.GuidesRepository
 	logger     *slog.Logger
 }
 
 func NewStepEvents(
 	hooks *interfaces.StepHooks,
-	stepsRepo interfaces.StepsRepository,
 	guidesRepo interfaces.GuidesRepository,
 	logger *slog.Logger,
 ) *StepEvents {
 	if hooks == nil {
 		hooks = &interfaces.StepHooks{}
 	}
-	return &StepEvents{hooks: hooks, stepsRepo: stepsRepo, guidesRepo: guidesRepo, logger: logger}
+	return &StepEvents{hooks: hooks, guidesRepo: guidesRepo, logger: logger}
 }
 
 func (e *StepEvents) Created(ctx context.Context, actor *authulamodels.Actor, guideID uuid.UUID, steps ...*models.Step) {
@@ -62,8 +60,8 @@ func (e *StepEvents) Deleted(ctx context.Context, actor *authulamodels.Actor, st
 	})
 }
 
-// Reordered re-reads the steps because the reorder result does not include their media.
-func (e *StepEvents) Reordered(ctx context.Context, actor *authulamodels.Actor, guideID uuid.UUID) {
+// Reordered takes the steps read by the reorder transaction, so a later edit cannot be attributed to this actor.
+func (e *StepEvents) Reordered(ctx context.Context, actor *authulamodels.Actor, guideID uuid.UUID, steps []*models.Step) {
 	const name = "step.reordered"
 	hooks := e.hooks.AfterReorderHooks()
 	if len(hooks) == 0 {
@@ -72,12 +70,6 @@ func (e *StepEvents) Reordered(ctx context.Context, actor *authulamodels.Actor, 
 
 	guide, ok := ResolveGuide(ctx, e.logger, e.guidesRepo, name, guideID)
 	if !ok {
-		return
-	}
-
-	steps, err := e.stepsRepo.GetByGuideID(context.WithoutCancel(ctx), guideID.String())
-	if err != nil {
-		loggerOrDefault(e.logger).Error("after hook skipped: steps not loaded", "event", name, "guide_id", guideID, "err", err)
 		return
 	}
 

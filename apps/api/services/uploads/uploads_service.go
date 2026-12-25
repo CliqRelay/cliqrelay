@@ -141,9 +141,6 @@ func (s *UploadsService) ReplaceUpload(ctx context.Context, actor *authulamodels
 		return nil, fmt.Errorf("failed to replace media asset: %w", err)
 	}
 
-	s.events.DeletedInGuide(ctx, actor, step.GuideID, removed...)
-	s.events.Created(ctx, actor, step.GuideID, created)
-
 	for _, asset := range removed {
 		if asset.StoragePath == created.StoragePath {
 			continue
@@ -155,6 +152,9 @@ func (s *UploadsService) ReplaceUpload(ctx context.Context, actor *authulamodels
 			s.logger.Error("publish event for asset", "err", err, "step_id", dto.StepID, "storage_path", asset.StoragePath)
 		}
 	}
+
+	s.events.DeletedInGuide(ctx, actor, step.GuideID, removed...)
+	s.events.Created(ctx, actor, step.GuideID, created)
 
 	url, err := s.presignClient.GetURL(ctx, s.bucket, created.StoragePath)
 	if err != nil {
