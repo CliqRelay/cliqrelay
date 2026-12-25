@@ -1,158 +1,93 @@
 package guides_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlersguides "github.com/CliqRelay/cliqrelay/handlers/guides"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestCreateGuideHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		payload        any
-		rawBody        []byte
-		setup          func(*tests.MockGuidesRepository)
-		expectedStatus int
-		expectedBody   string
+	teamID := uuid.New()
+	conflictErr := fmt.Errorf("%w: client guide id belongs to another user", constants.ErrClientIDConflict)
+
+	testCases := []struct {
+		name        string
+		payload     types.CreateGuideRequest
+		rawBody     string
+		authzErr    error
+		createErr   error
+		wantStatus  int
+		wantMessage string
 	}{
 		{
-			name: "success",
-			payload: types.CreateGuideRequest{
-				TeamID:      uuid.New(),
-				Title:       "Test Guide",
-				Description: new("A description"),
-				Metadata:    map[string]any{"source": "extension"},
-			},
-			setup: func(mockRepo *tests.MockGuidesRepository) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Create", mock.Anything, mock.MatchedBy(func(dto *types.CreateGuideDTO) bool {
-					return assert.ObjectsAreEqual(map[string]any{"source": "extension"}, dto.Metadata)
-				})).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusCreated,
-			expectedBody:   "Test Guide",
+			name:       "creates the guide with its metadata",
+			payload:    types.CreateGuideRequest{TeamID: teamID, Title: "Test Guide", Description: new("A description"), Metadata: map[string]any{"source": "extension"}},
+			wantStatus: http.StatusCreated,
 		},
-		{
-			name:           "invalid JSON body",
-			rawBody:        []byte("{invalid json}"),
-			setup:          func(mockRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "invalid character",
-		},
-		{
-			name: "validation error",
-			payload: types.CreateGuideRequest{
-				TeamID: uuid.New(),
-				Title:  "",
-			},
-			setup:          func(mockRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "failed on the 'required' tag",
-		},
-		{
-			name: "invalid client_guide_id",
-			payload: types.CreateGuideRequest{
-				TeamID:        uuid.New(),
-				Title:         "Test Guide",
-				ClientGuideID: new("not-a-uuid"),
-			},
-			setup:          func(mockRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "failed on the 'uuid' tag",
-		},
-		{
-			name: "conflicts with another user's client guide id",
-			payload: types.CreateGuideRequest{
-				TeamID:        uuid.New(),
-				Title:         "Test Guide",
-				ClientGuideID: new(uuid.New().String()),
-			},
-			setup: func(mockRepo *tests.MockGuidesRepository) {
-				mockRepo.On("GetByClientID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("another-user"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusConflict,
-			expectedBody:   "client guide id belongs to another user",
-		},
-		{
-			name: "service error",
-			payload: types.CreateGuideRequest{
-				TeamID: uuid.New(),
-				Title:  "Test",
-			},
-			setup: func(mockRepo *tests.MockGuidesRepository) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Create", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "rejects a malformed body", rawBody: "{invalid json}", wantStatus: http.StatusUnprocessableEntity, wantMessage: "invalid character"},
+		{name: "rejects a missing title", payload: types.CreateGuideRequest{TeamID: teamID}, wantStatus: http.StatusUnprocessableEntity, wantMessage: "failed on the 'required' tag"},
+		{name: "rejects an invalid client guide id", payload: types.CreateGuideRequest{TeamID: teamID, Title: "Test Guide", ClientGuideID: new("not-a-uuid")}, wantStatus: http.StatusUnprocessableEntity, wantMessage: "failed on the 'uuid' tag"},
+		{name: "rejects an actor who cannot create guides", payload: types.CreateGuideRequest{TeamID: teamID, Title: "Test Guide"}, authzErr: constants.ErrGuideCreateDenied, wantStatus: http.StatusForbidden, wantMessage: constants.ErrGuideCreateDenied.Error()},
+		{name: "reports a client guide id owned by another user as a conflict", payload: types.CreateGuideRequest{TeamID: teamID, Title: "Test Guide", ClientGuideID: new(uuid.NewString())}, createErr: conflictErr, wantStatus: http.StatusConflict, wantMessage: "client guide id belongs to another user"},
+		{name: "returns a server error when the service fails", payload: types.CreateGuideRequest{TeamID: teamID, Title: "Test"}, createErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantMessage: assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockRepo)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("CanCreateGuide", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil), nil)
-			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
-			handler := handlersguides.NewCreateGuideHandler(uc)
-
-			var req tests.HandlerTestRequest
-			if tt.rawBody != nil {
-				req = tests.NewRawHandlerRequest(t, http.MethodPost, "/api/v1/guides", tt.rawBody)
-			} else {
-				req = tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/guides", tt.payload)
+			// GIVEN
+			fixture := newGuideHandlerFixture(t)
+			created := newTestGuide(tc.payload.Title, models.StatusDraft)
+			reachesUseCase := tc.wantStatus != http.StatusUnprocessableEntity
+			if reachesUseCase {
+				fixture.authz.On("CanCreateGuide", mock.Anything, tests.NewTestActor(), teamID.String()).Return(tc.authzErr).Once()
 			}
-
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus < http.StatusBadRequest {
-					tests.AssertResponseContains(t, req.ReqCtx, "guide.title", tt.expectedBody)
+			if reachesUseCase && tc.authzErr == nil {
+				call := fixture.guides.On("Create", mock.Anything, tests.NewTestActor(), teamID.String(), &tc.payload)
+				if tc.createErr != nil {
+					call.Return(nil, tc.createErr).Once()
 				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
+					call.Return(created, nil).Once()
 				}
 			}
+			var request tests.HandlerTestRequest
+			if tc.rawBody != "" {
+				request = tests.NewRawHandlerRequest(t, http.MethodPost, "/api/v1/guides", []byte(tc.rawBody))
+			} else {
+				request = tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/guides", tc.payload)
+			}
 
-			mockRepo.AssertExpectations(t)
+			// WHEN
+			handlersguides.NewCreateGuideHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantMessage != "" {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
+				return
+			}
+
+			var response struct {
+				Guide *models.Guide `json:"guide"`
+			}
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			require.NotNil(t, response.Guide)
+			assert.Equal(t, created.ID, response.Guide.ID)
+			assert.Equal(t, tc.payload.Title, response.Guide.Title)
 		})
 	}
 }
