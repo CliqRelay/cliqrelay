@@ -1,136 +1,56 @@
 package steps_test
 
 import (
-	"log/slog"
 	"net/http"
-	"os"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlerssteps "github.com/CliqRelay/cliqrelay/handlers/steps"
-	"github.com/CliqRelay/cliqrelay/interfaces"
-	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestDeleteStepHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		stepID         string
-		setup          func(*tests.MockStepsRepository, *tests.MockGuidesRepository, *tests.MockMediaAssetsRepository)
-		expectedStatus int
-		expectedBody   string
+	testCases := []struct {
+		name        string
+		stepErr     error
+		authzErr    error
+		deleteErr   error
+		wantStatus  int
+		wantMessage string
 	}{
-		{
-			name:   "success",
-			stepID: uuid.New().String(),
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository) {
-				guideID := uuid.New()
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Twice()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("GetByStepID", mock.Anything, mock.Anything).
-					Return([]*models.MediaAsset{}, nil).
-					Once()
-				mockStepsRepo.On("Delete", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedBody:   "Step deleted successfully",
-		},
-		{
-			name:   "service error",
-			stepID: uuid.New().String(),
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository) {
-				guideID := uuid.New()
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Twice()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("GetByStepID", mock.Anything, mock.Anything).
-					Return([]*models.MediaAsset{}, nil).
-					Once()
-				mockStepsRepo.On("Delete", mock.Anything, mock.Anything).
-					Return(assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "deletes the step", wantStatus: http.StatusOK, wantMessage: "Step deleted successfully"},
+		{name: "reports a missing step", stepErr: constants.ErrStepNotFound, wantStatus: http.StatusInternalServerError, wantMessage: constants.ErrStepNotFound.Error()},
+		{name: "reports an actor who cannot edit the guide", authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusInternalServerError, wantMessage: constants.ErrGuideEditDenied.Error()},
+		{name: "returns a server error when the service fails", deleteErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantMessage: assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			stepID := tt.stepID
-			path := "/api/v1/steps/" + stepID
-
-			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			tt.setup(mockStepsRepo, mockGuidesRepo, mockMediaAssetsRepo)
-			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, nil)
-			uc := usecases.NewStepsUseCase(mockAuthz, svc, guidesSvc)
-			handler := handlerssteps.NewDeleteStepHandler(uc)
-
-			req := tests.NewHandlerRequest(t, http.MethodDelete, path, nil)
-			req.Req.SetPathValue("id", stepID)
-
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus == http.StatusOK {
-					tests.AssertResponseContains(t, req.ReqCtx, "message", tt.expectedBody)
-				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
-				}
+			// GIVEN
+			fixture := newStepHandlerFixture(t)
+			guide := newTestGuide()
+			step := newTestStep(guide.ID)
+			fixture.expectStepAccess("CanEditGuide", step, guide, tc.stepErr, tc.authzErr)
+			if tc.stepErr == nil && tc.authzErr == nil {
+				fixture.steps.On("Delete", mock.Anything, tests.NewTestActor(), step.ID.String()).Return(tc.deleteErr).Once()
 			}
+			request := tests.NewHandlerRequest(t, http.MethodDelete, "/api/v1/steps/"+step.ID.String(), nil)
+			request.Req.SetPathValue("id", step.ID.String())
 
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
-			mockMediaAssetsRepo.AssertExpectations(t)
+			// WHEN
+			handlerssteps.NewDeleteStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
 		})
 	}
 }

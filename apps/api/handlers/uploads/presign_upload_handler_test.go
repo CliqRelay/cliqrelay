@@ -7,201 +7,170 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlersuploads "github.com/CliqRelay/cliqrelay/handlers/uploads"
-	"github.com/CliqRelay/cliqrelay/interfaces"
-	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
-	uploadsservice "github.com/CliqRelay/cliqrelay/services/uploads"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestPresignUploadHandler(t *testing.T) {
 	t.Parallel()
-	stepAction := models.StepActionClick
-	guideID := uuid.New()
-	stepID := uuid.New()
 
-	cases := []struct {
-		name           string
-		payload        any
-		setup          func(*tests.MockGuidesRepository, *tests.MockStepsRepository, *tests.MockMediaAssetsRepository, *tests.MockPresignService)
-		expectedStatus int
+	testCases := []struct {
+		name       string
+		presignErr error
+		wantStatus int
+		wantErr    error
 	}{
-		{
-			name: "success",
-			payload: types.PresignUploadRequest{
-				GuideID: guideID.String(),
-				StepID:  stepID.String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignService *tests.MockPresignService) {
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(&models.Step{
-						ID:        stepID,
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Action:    &stepAction,
-					}, nil).
-					Twice()
-				mockPresignService.On("PutURL", mock.Anything, "test-bucket", mock.Anything, "image/webp").
-					Return("https://storage.example.com/presigned-url", nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-		},
-		{
-			name: "missing guideId",
-			payload: types.PresignUploadRequest{
-				GuideID: "",
-				StepID:  uuid.New().String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-		},
-		{
-			name: "invalid guideId",
-			payload: types.PresignUploadRequest{
-				GuideID: "not-a-uuid",
-				StepID:  uuid.New().String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-		},
-		{
-			name: "missing stepId",
-			payload: types.PresignUploadRequest{
-				GuideID: uuid.New().String(),
-				StepID:  "",
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-		},
-		{
-			name: "guide not found",
-			payload: types.PresignUploadRequest{
-				GuideID: guideID.String(),
-				StepID:  stepID.String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(&models.Step{ID: stepID, GuideID: guideID, SortOrder: "a0", Action: &stepAction}, nil).
-					Once()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(nil, nil).
-					Once()
-			},
-			expectedStatus: http.StatusNotFound,
-		},
-		{
-			name: "step belongs to another guide",
-			payload: types.PresignUploadRequest{
-				GuideID: guideID.String(),
-				StepID:  stepID.String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(&models.Step{ID: stepID, GuideID: uuid.New(), SortOrder: "a0", Action: &stepAction}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusNotFound,
-		},
-		{
-			name: "header canvas step does not support media",
-			payload: types.PresignUploadRequest{
-				GuideID: guideID.String(),
-				StepID:  stepID.String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(&models.Step{
-						ID:            stepID,
-						GuideID:       guideID,
-						SortOrder:     "a0",
-						Type:          models.StepTypeCanvas,
-						CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeHeader},
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusBadRequest,
-		},
-		{
-			name: "step not found",
-			payload: types.PresignUploadRequest{
-				GuideID: guideID.String(),
-				StepID:  stepID.String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(nil, nil).
-					Once()
-			},
-			expectedStatus: http.StatusNotFound,
-		},
-		{
-			name: "service error",
-			payload: types.PresignUploadRequest{
-				GuideID: guideID.String(),
-				StepID:  stepID.String(),
-			},
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockPresignClient *tests.MockPresignService) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-		},
+		{name: "returns the presigned url and storage path", wantStatus: http.StatusOK},
+		{name: "returns a server error when presigning fails", presignErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockPresignClient := new(tests.MockPresignService)
-			tt.setup(mockGuidesRepo, mockStepsRepo, mockMediaAssetsRepo, mockPresignClient)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			svc := uploadsservice.NewUploadsService(mockGuidesRepo, mockStepsRepo, mockMediaAssetsRepo, mockPresignClient, tests.NewTestRedisClient(t), nil, "test-bucket")
-			stepsSvc := stepsservice.NewStepsService(nil, mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, nil)
-			uc := usecases.NewUploadsUseCase(mockAuthz, svc, guidesSvc, stepsSvc)
+			// GIVEN
+			fixture := newUploadHandlerFixture(t)
+			guide := newTestGuide()
+			step := newTestStep(guide.ID)
+			presigned := &types.PresignedURLResult{URL: "https://storage.example.com/presigned-url", StoragePath: "uploads/guides/1.webp"}
+			fixture.expectGetStep(step.ID.String(), step, nil)
+			fixture.expectGuideAccess(guide, nil, nil)
+			call := fixture.uploads.On("GeneratePresignedPutURL", mock.Anything, guide.ID.String(), step.ID.String())
+			if tc.presignErr != nil {
+				call.Return(nil, tc.presignErr).Once()
+			} else {
+				call.Return(presigned, nil).Once()
+			}
+			request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/uploads/presign", types.PresignUploadRequest{GuideID: guide.ID.String(), StepID: step.ID.String()})
 
-			path := "/api/v1/uploads/presign"
-			req := tests.NewHandlerRequest(t, http.MethodPost, path, tt.payload)
+			// WHEN
+			handlersuploads.NewPresignUploadHandler(fixture.useCase).Handle()(request.W, request.Req)
 
-			handler := handlersuploads.NewPresignUploadHandler(uc)
-
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedStatus == http.StatusOK {
-				var resp types.PresignUploadResponse
-				tests.DecodeResponsePayload(t, req.ReqCtx, &resp)
-				assert.Equal(t, "https://storage.example.com/presigned-url", resp.PresignedURL)
-				assert.Contains(t, resp.StoragePath, "uploads/guides/")
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantErr != nil {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantErr.Error())
+				return
 			}
 
-			mockGuidesRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockPresignClient.AssertExpectations(t)
+			var response types.PresignUploadResponse
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			assert.Equal(t, presigned.URL, response.PresignedURL)
+			assert.Equal(t, presigned.StoragePath, response.StoragePath)
+		})
+	}
+}
+
+func TestPresignUploadHandler_StepRejected(t *testing.T) {
+	t.Parallel()
+
+	guideID := uuid.New()
+
+	testCases := []struct {
+		name       string
+		guideID    uuid.UUID
+		headerStep bool
+		stepErr    error
+		wantStatus int
+		wantErr    error
+	}{
+		{name: "returns not found when the step does not exist", guideID: guideID, stepErr: constants.ErrStepNotFound, wantStatus: http.StatusNotFound, wantErr: constants.ErrStepNotFound},
+		{name: "returns not found when the step belongs to another guide", guideID: uuid.New(), wantStatus: http.StatusNotFound, wantErr: constants.ErrStepNotInGuide},
+		{name: "rejects a header canvas step", guideID: guideID, headerStep: true, wantStatus: http.StatusBadRequest, wantErr: constants.ErrStepMediaNotSupported},
+		{name: "returns a server error when the step lookup fails", guideID: guideID, stepErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantErr: assert.AnError},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newUploadHandlerFixture(t)
+			step := newTestStep(guideID)
+			if tc.headerStep {
+				step = newTestHeaderStep(guideID)
+			}
+			fixture.expectGetStep(step.ID.String(), step, tc.stepErr)
+			request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/uploads/presign", types.PresignUploadRequest{GuideID: tc.guideID.String(), StepID: step.ID.String()})
+
+			// WHEN
+			handlersuploads.NewPresignUploadHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			tests.AssertResponseMessage(t, request.ReqCtx, tc.wantErr.Error())
+		})
+	}
+}
+
+func TestPresignUploadHandler_GuideRejected(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name       string
+		guideErr   error
+		authzErr   error
+		wantStatus int
+		wantErr    error
+	}{
+		{name: "returns not found when the guide does not exist", guideErr: constants.ErrGuideNotFound, wantStatus: http.StatusNotFound, wantErr: constants.ErrGuideNotFound},
+		{name: "reports an actor who cannot edit the guide", authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusInternalServerError, wantErr: constants.ErrGuideEditDenied},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newUploadHandlerFixture(t)
+			guide := newTestGuide()
+			step := newTestStep(guide.ID)
+			fixture.expectGetStep(step.ID.String(), step, nil)
+			fixture.expectGuideAccess(guide, tc.guideErr, tc.authzErr)
+			request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/uploads/presign", types.PresignUploadRequest{GuideID: guide.ID.String(), StepID: step.ID.String()})
+
+			// WHEN
+			handlersuploads.NewPresignUploadHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			tests.AssertResponseMessage(t, request.ReqCtx, tc.wantErr.Error())
+		})
+	}
+}
+
+func TestPresignUploadHandler_InvalidRequest(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name        string
+		body        string
+		wantMessage string
+	}{
+		{name: "rejects a malformed body", body: "{invalid json}", wantMessage: "invalid character"},
+		{name: "rejects a missing guide id", body: `{"step_id":"` + uuid.NewString() + `"}`, wantMessage: "failed on the 'required' tag"},
+		{name: "rejects an invalid guide id", body: `{"guide_id":"not-a-uuid","step_id":"` + uuid.NewString() + `"}`, wantMessage: "failed on the 'uuid' tag"},
+		{name: "rejects a missing step id", body: `{"guide_id":"` + uuid.NewString() + `"}`, wantMessage: "failed on the 'required' tag"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newUploadHandlerFixture(t)
+			request := tests.NewRawHandlerRequest(t, http.MethodPost, "/api/v1/uploads/presign", []byte(tc.body))
+
+			// WHEN
+			handlersuploads.NewPresignUploadHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, http.StatusUnprocessableEntity, request.ReqCtx.ResponseStatus)
+			tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
 		})
 	}
 }

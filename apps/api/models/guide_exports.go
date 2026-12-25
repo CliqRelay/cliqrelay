@@ -33,4 +33,6 @@ type GuideExport struct {
 	ErrorMessage *string           `json:"error_message,omitempty" bun:"column:error_message" nullable:"true"`
 	CreatedAt    time.Time         `json:"created_at" bun:"column:created_at,default:current_timestamp" required:"true"`
 	UpdatedAt    time.Time         `json:"updated_at" bun:"column:updated_at,default:current_timestamp" required:"true"`
+	// PreviousStatus is set only on the result of a status update.
+	PreviousStatus ExportStatus `json:"-" bun:"-"`
 }

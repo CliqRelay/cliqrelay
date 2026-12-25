@@ -1,107 +1,60 @@
 package steps_test
 
 import (
-	"log/slog"
 	"net/http"
-	"os"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlerssteps "github.com/CliqRelay/cliqrelay/handlers/steps"
-	"github.com/CliqRelay/cliqrelay/interfaces"
-	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
-	"github.com/CliqRelay/cliqrelay/usecases"
+	"github.com/CliqRelay/cliqrelay/types"
 )
 
 func TestGetStepByIDHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		stepID         string
-		setup          func(*tests.MockStepsRepository, *tests.MockGuidesRepository)
-		expectedStatus int
-		expectedBody   string
+	testCases := []struct {
+		name     string
+		stepErr  error
+		authzErr error
+		wantErr  error
 	}{
-		{
-			name:   "success",
-			stepID: uuid.New().String(),
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				guideID := uuid.New()
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Once()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedBody:   "click",
-		},
-		{
-			name:   "service error",
-			stepID: uuid.New().String(),
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "returns the step"},
+		{name: "reports a lookup failure", stepErr: assert.AnError, wantErr: assert.AnError},
+		{name: "reports an actor who cannot read the guide", authzErr: constants.ErrGuideReadDenied, wantErr: constants.ErrGuideReadDenied},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			stepID := tt.stepID
-			path := "/api/v1/steps/" + stepID
+			// GIVEN
+			fixture := newStepHandlerFixture(t)
+			guide := newTestGuide()
+			step := newTestStep(guide.ID)
+			fixture.expectStepAccess("CanReadGuide", step, guide, tc.stepErr, tc.authzErr)
+			request := tests.NewHandlerRequest(t, http.MethodGet, "/api/v1/steps/"+step.ID.String(), nil)
+			request.Req.SetPathValue("id", step.ID.String())
 
-			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockStepsRepo, mockGuidesRepo)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("CanReadGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, nil)
-			uc := usecases.NewStepsUseCase(mockAuthz, svc, guidesSvc)
-			handler := handlerssteps.NewGetStepByIDHandler(uc)
+			// WHEN
+			handlerssteps.NewGetStepByIDHandler(fixture.useCase).Handle()(request.W, request.Req)
 
-			req := tests.NewHandlerRequest(t, http.MethodGet, path, nil)
-			req.Req.SetPathValue("id", stepID)
-
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus == http.StatusOK {
-					tests.AssertResponseContains(t, req.ReqCtx, "step.action", tt.expectedBody)
-				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
-				}
+			// THEN
+			if tc.wantErr != nil {
+				require.Equal(t, http.StatusInternalServerError, request.ReqCtx.ResponseStatus)
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantErr.Error())
+				return
 			}
 
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			require.Equal(t, http.StatusOK, request.ReqCtx.ResponseStatus)
+			var response types.GetStepByIDResponse
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			require.NotNil(t, response.Step)
+			assert.Equal(t, step.ID, response.Step.ID)
+			assert.Equal(t, step.Action, response.Step.Action)
 		})
 	}
 }

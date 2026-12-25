@@ -2,8 +2,6 @@ package steps_test
 
 import (
 	"context"
-	"log/slog"
-	"os"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,7 +11,6 @@ import (
 
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
@@ -21,65 +18,97 @@ import (
 func TestStepsService_Create_Hooks(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name    string
-		setup   func(*tests.MockGuidesRepository, *tests.MockStepsRepository, *interfaces.StepHooks)
-		wantErr bool
+		hookErr error
+		wantErr error
 	}{
-		{
-			name: "runs registered before create hook and creates the step",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, mockStepsRepo *tests.MockStepsRepository, hooks *interfaces.StepHooks) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Test Guide", Status: models.StatusDraft}, nil).
-					Once()
-				hooks.RegisterBeforeCreate(func(_ context.Context, _ *types.CreateStepRequest) error {
-					return nil
-				})
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Step{ID: uuid.New(), GuideID: uuid.New(), SortOrder: "a0"}, nil).
-					Once()
-			},
-		},
-		{
-			name: "returns before create hook error",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository, _ *tests.MockStepsRepository, hooks *interfaces.StepHooks) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Test Guide", Status: models.StatusDraft}, nil).
-					Once()
-				hooks.RegisterBeforeCreate(func(_ context.Context, _ *types.CreateStepRequest) error {
-					return assert.AnError
-				})
-			},
-			wantErr: true,
-		},
+		{name: "runs the before create hook ahead of the write"},
+		{name: "does not create when the before create hook fails", hookErr: assert.AnError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// Arrange
-			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
+			// GIVEN
 			hooks := &interfaces.StepHooks{}
-			tt.setup(mockGuidesRepo, mockStepsRepo, hooks)
-			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, hooks)
-
-			// Act
-			step, err := svc.Create(context.Background(), &types.CreateStepRequest{GuideID: uuid.New()})
-
-			// Assert
-			if tt.wantErr {
-				assert.ErrorIs(t, err, assert.AnError)
-				assert.Nil(t, step)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, step)
+			fixture := newStepsFixtureWith(t, tests.NewTestRedisClient(t), hooks, nil)
+			request := &types.CreateStepRequest{GuideID: fixture.guide.ID}
+			var order []string
+			var hooked *types.CreateStepRequest
+			hooks.RegisterBeforeCreate(func(_ context.Context, req *types.CreateStepRequest) error {
+				order, hooked = append(order, "before"), req
+				return tc.hookErr
+			})
+			fixture.expectGuide(fixture.guide, nil)
+			wantOrder := []string{"before"}
+			if tc.hookErr == nil {
+				wantOrder = append(wantOrder, "create")
+				fixture.steps.On("Create", mock.Anything, &types.CreateStepDTO{GuideID: fixture.guide.ID}).
+					Run(func(mock.Arguments) { order = append(order, "create") }).
+					Return(fixture.step, nil).Once()
+				fixture.expectDurationRecalculation()
 			}
-			mockGuidesRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
+
+			// WHEN
+			step, err := fixture.service.Create(context.Background(), fixture.actor, request)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, wantOrder, order)
+			assert.Same(t, request, hooked)
+			if tc.wantErr != nil {
+				assert.Nil(t, step)
+				return
+			}
+			assert.Same(t, fixture.step, step)
 		})
 	}
+}
+
+func TestStepsService_CreateBatch_BeforeCreateHookFails(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	hooks := &interfaces.StepHooks{}
+	fixture := newStepsFixtureWith(t, tests.NewTestRedisClient(t), hooks, nil)
+	hooks.RegisterBeforeCreate(func(context.Context, *types.CreateStepRequest) error {
+		return assert.AnError
+	})
+	clientID := uuid.NewString()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGetByClientID(clientID, nil, nil)
+
+	// WHEN
+	steps, err := fixture.service.CreateBatch(context.Background(), fixture.actor, fixture.batch(clientID))
+
+	// THEN
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, steps)
+}
+
+func TestStepsService_CreateBatch_AfterCreateHookFails(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	hooks := &interfaces.StepHooks{}
+	fixture := newStepsFixtureWith(t, tests.NewTestRedisClient(t), hooks, nil)
+	hooks.RegisterAfterCreate(func(context.Context, types.ChangeContext, types.StepEvent) error {
+		return assert.AnError
+	})
+	clientID := uuid.NewString()
+	created := []*models.Step{fixture.storedStep("a0")}
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGetByClientID(clientID, nil, nil)
+	fixture.steps.On("CreateBatch", mock.Anything, fixture.pendingSteps(clientID)).Return(created, nil).Once()
+	fixture.expectDurationRecalculation()
+	fixture.expectGuide(fixture.guide, nil)
+
+	// WHEN
+	steps, err := fixture.service.CreateBatch(context.Background(), fixture.actor, fixture.batch(clientID))
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, created, steps)
 }

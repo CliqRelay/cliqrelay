@@ -1,363 +1,126 @@
 package steps_test
 
 import (
-	"log/slog"
+	"fmt"
 	"net/http"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/constants"
 	handlerssteps "github.com/CliqRelay/cliqrelay/handlers/steps"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
-
-func testRedisClient() *redis.Client {
-	return redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
-}
 
 func TestCreateStepHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		payload        any
-		rawBody        []byte
-		setup          func(*tests.MockStepsRepository, *tests.MockGuidesRepository)
-		expectedStatus int
-		expectedBody   string
-		responseKey    string // JSON key for success response check, defaults to "step.action"
+	interaction := types.CreateStepRequest{Type: models.StepTypeInteraction, Action: new(models.StepActionClick)}
+	conflictErr := fmt.Errorf("%w: client step id belongs to another guide", constants.ErrClientIDConflict)
+
+	testCases := []struct {
+		name       string
+		payload    types.CreateStepRequest
+		deletedAt  *time.Time
+		guideErr   error
+		authzErr   error
+		createErr  error
+		wantStatus int
+		wantErr    error
 	}{
-		{
-			name: "success",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeInteraction,
-				Action:  new(models.StepActionClick),
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusCreated,
-			expectedBody:   "click",
-		},
-		{
-			name: "success with canvas content",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeCanvas,
-				CanvasContent: &models.StepCanvasContent{
-					Type: models.StepCanvasTypeCallout,
-				},
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Type:      models.StepTypeCanvas,
-						CanvasContent: &models.StepCanvasContent{
-							Type: models.StepCanvasTypeCallout,
-						},
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusCreated,
-			expectedBody:   "canvas",
-			responseKey:    "step.type",
-		},
-		{
-			name: "success with code canvas content",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeCanvas,
-				CanvasContent: &models.StepCanvasContent{
-					Type:     models.StepCanvasTypeCode,
-					Language: new("typescript"),
-					Code:     new("const answer = 42;"),
-					Caption:  new("example.ts"),
-				},
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Type:      models.StepTypeCanvas,
-						CanvasContent: &models.StepCanvasContent{
-							Type:     models.StepCanvasTypeCode,
-							Language: new("typescript"),
-							Code:     new("const answer = 42;"),
-							Caption:  new("example.ts"),
-						},
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusCreated,
-			expectedBody:   "canvas",
-			responseKey:    "step.type",
-		},
-		{
-			name: "success with insert_before_step_id",
-			payload: types.CreateStepRequest{
-				GuideID:            uuid.New(),
-				Type:               models.StepTypeInteraction,
-				Action:             new(models.StepActionClick),
-				InsertBeforeStepID: new(uuid.New().String()),
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusCreated,
-			expectedBody:   "click",
-		},
-		{
-			name:           "invalid JSON body",
-			rawBody:        []byte("{invalid json}"),
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "invalid character",
-		},
-		{
-			name: "validation error",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.Nil,
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "failed on the 'required' tag",
-		},
-		{
-			name: "canvas step with action rejected",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeCanvas,
-				Action:  new(models.StepActionClick),
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "action is not applicable for canvas steps",
-		},
-		{
-			name: "canvas step with url rejected",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeCanvas,
-				URL:     new("https://example.com"),
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "url is not applicable for canvas steps",
-		},
-		{
-			name: "interaction step with canvas_content rejected",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeInteraction,
-				CanvasContent: &models.StepCanvasContent{
-					Type: models.StepCanvasTypeCallout,
-				},
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "canvas_content is not applicable for interaction steps",
-		},
-		{
-			name: "invalid client_step_id",
-			payload: types.CreateStepRequest{
-				GuideID:      uuid.New(),
-				Type:         models.StepTypeInteraction,
-				ClientStepID: new("not-a-uuid"),
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "failed on the 'uuid' tag",
-		},
-		{
-			name: "guide is soft deleted",
-			payload: types.CreateStepRequest{
-				GuideID:      uuid.New(),
-				Type:         models.StepTypeInteraction,
-				ClientStepID: new(uuid.New().String()),
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Deleted Guide",
-						Status:    models.StatusDeleted,
-						DeletedAt: new(time.Now()),
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusConflict,
-			expectedBody:   constants.ErrGuideDeleted.Error(),
-		},
-		{
-			name: "client step id belongs to another guide",
-			payload: types.CreateStepRequest{
-				GuideID:      uuid.New(),
-				Type:         models.StepTypeInteraction,
-				ClientStepID: new(uuid.New().String()),
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:      uuid.New(),
-						GuideID: uuid.New(),
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusConflict,
-			expectedBody:   "client step id belongs to another guide",
-		},
-		{
-			name: "guide not found",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeInteraction,
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(nil, nil).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   "guide not found",
-		},
-		{
-			name: "service error",
-			payload: types.CreateStepRequest{
-				GuideID: uuid.New(),
-				Type:    models.StepTypeInteraction,
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Guide{
-						ID:        uuid.New(),
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Twice()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "creates an interaction step", payload: interaction, wantStatus: http.StatusCreated},
+		{name: "creates a callout canvas step", payload: types.CreateStepRequest{Type: models.StepTypeCanvas, CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCallout}}, wantStatus: http.StatusCreated},
+		{name: "creates a code canvas step", payload: types.CreateStepRequest{Type: models.StepTypeCanvas, CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCode, Language: new("typescript"), Code: new("const answer = 42;"), Caption: new("example.ts")}}, wantStatus: http.StatusCreated},
+		{name: "creates a step before an anchor", payload: types.CreateStepRequest{Type: models.StepTypeInteraction, Action: new(models.StepActionClick), InsertBeforeStepID: new(uuid.NewString())}, wantStatus: http.StatusCreated},
+		{name: "reports a soft deleted guide as a conflict", payload: interaction, deletedAt: new(time.Now()), wantStatus: http.StatusConflict, wantErr: constants.ErrGuideDeleted},
+		{name: "reports a client step id from another guide as a conflict", payload: interaction, createErr: conflictErr, wantStatus: http.StatusConflict, wantErr: conflictErr},
+		{name: "reports a missing guide", payload: interaction, guideErr: constants.ErrGuideNotFound, wantStatus: http.StatusInternalServerError, wantErr: constants.ErrGuideNotFound},
+		{name: "reports an actor who cannot edit the guide", payload: interaction, authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusInternalServerError, wantErr: constants.ErrGuideEditDenied},
+		{name: "returns a server error when the service fails", payload: interaction, createErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockStepsRepo, mockGuidesRepo)
-			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, nil)
-			uc := usecases.NewStepsUseCase(mockAuthz, svc, guidesSvc)
-			handler := handlerssteps.NewCreateStepHandler(uc)
-
-			var req tests.HandlerTestRequest
-			if tt.rawBody != nil {
-				req = tests.NewRawHandlerRequest(t, http.MethodPost, "/api/v1/steps", tt.rawBody)
-			} else {
-				req = tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/steps", tt.payload)
-			}
-
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus == http.StatusCreated {
-					key := tt.responseKey
-					if key == "" {
-						key = "step.action"
-					}
-					tests.AssertResponseContains(t, req.ReqCtx, key, tt.expectedBody)
+			// GIVEN
+			fixture := newStepHandlerFixture(t)
+			guide := newTestGuide()
+			guide.DeletedAt = tc.deletedAt
+			payload := tc.payload
+			payload.GuideID = guide.ID
+			created := newTestStep(guide.ID)
+			created.Type, created.Action, created.CanvasContent = payload.Type, payload.Action, payload.CanvasContent
+			fixture.expectGuideAccess("GetByIDUnfiltered", "CanEditGuide", guide, tc.guideErr, tc.authzErr)
+			if tc.guideErr == nil && tc.authzErr == nil && tc.deletedAt == nil {
+				call := fixture.steps.On("Create", mock.Anything, tests.NewTestActor(), &payload)
+				if tc.createErr != nil {
+					call.Return(nil, tc.createErr).Once()
 				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
+					call.Return(created, nil).Once()
 				}
 			}
+			request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/steps", payload)
 
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			// WHEN
+			handlerssteps.NewCreateStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantErr != nil {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantErr.Error())
+				return
+			}
+
+			var response types.CreateStepResponse
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			require.NotNil(t, response.Step)
+			assert.Equal(t, created.ID, response.Step.ID)
+			assert.Equal(t, created.Type, response.Step.Type)
+			assert.Equal(t, created.Action, response.Step.Action)
+			assert.Equal(t, created.CanvasContent, response.Step.CanvasContent)
+		})
+	}
+}
+
+func TestCreateStepHandler_InvalidRequest(t *testing.T) {
+	t.Parallel()
+
+	guideID := `"guide_id":"` + uuid.NewString() + `"`
+
+	testCases := []struct {
+		name        string
+		body        string
+		wantMessage string
+	}{
+		{name: "rejects a malformed body", body: "{invalid json}", wantMessage: "invalid character"},
+		{name: "rejects a missing guide id", body: `{}`, wantMessage: "failed on the 'required' tag"},
+		{name: "rejects an action on a canvas step", body: `{` + guideID + `,"type":"canvas","action":"click"}`, wantMessage: "action is not applicable for canvas steps"},
+		{name: "rejects a url on a canvas step", body: `{` + guideID + `,"type":"canvas","url":"https://example.com"}`, wantMessage: "url is not applicable for canvas steps"},
+		{name: "rejects canvas content on an interaction step", body: `{` + guideID + `,"type":"interaction","canvas_content":{"type":"callout"}}`, wantMessage: "canvas_content is not applicable for interaction steps"},
+		{name: "rejects an invalid client step id", body: `{` + guideID + `,"type":"interaction","client_step_id":"not-a-uuid"}`, wantMessage: "failed on the 'uuid' tag"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newStepHandlerFixture(t)
+			request := tests.NewRawHandlerRequest(t, http.MethodPost, "/api/v1/steps", []byte(tc.body))
+
+			// WHEN
+			handlerssteps.NewCreateStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, http.StatusUnprocessableEntity, request.ReqCtx.ResponseStatus)
+			tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
 		})
 	}
 }

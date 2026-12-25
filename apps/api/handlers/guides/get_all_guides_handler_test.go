@@ -1,136 +1,82 @@
 package guides_test
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlersguides "github.com/CliqRelay/cliqrelay/handlers/guides"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestGetAllGuidesHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		path           string
-		setup          func(*tests.MockGuidesRepository)
-		expectedStatus int
-		expectedLen    int
-		expectedMsg    string
+	invalidStatusErr := errors.New("invalid status: invalid")
+
+	testCases := []struct {
+		name                string
+		query               string
+		guides              []*models.Guide
+		authzErr            error
+		listErr             error
+		wantStatusFilter    *string
+		wantExcludeArchived bool
+		wantPage            int
+		wantLimit           int
+		wantSortBy          string
+		wantSortDir         string
+		wantStatus          int
+		wantMessage         string
 	}{
-		{
-			name: "success",
-			path: "/api/v1/guides",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*models.Guide{
-						{ID: uuid.New(), CreatorID: new("test-user-123"), Title: "Guide 1", Status: models.StatusDraft},
-						{ID: uuid.New(), CreatorID: new("test-user-123"), Title: "Guide 2", Status: models.StatusDraft},
-					}, 2, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedLen:    2,
-		},
-		{
-			name: "empty list",
-			path: "/api/v1/guides",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*models.Guide{}, 0, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedLen:    0,
-		},
-		{
-			name: "service error",
-			path: "/api/v1/guides",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*models.Guide{}, 0, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedMsg:    assert.AnError.Error(),
-		},
-		{
-			name: "status archived",
-			path: "/api/v1/guides?status=archived",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*models.Guide{
-						{ID: uuid.New(), CreatorID: new("test-user-123"), Title: "Archived Guide", Status: models.StatusArchived},
-					}, 1, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedLen:    1,
-		},
-		{
-			name: "status deleted",
-			path: "/api/v1/guides?status=deleted",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetAll", mock.Anything, mock.Anything).
-					Return([]*models.Guide{
-						{ID: uuid.New(), CreatorID: new("test-user-123"), Title: "Deleted Guide", Status: models.StatusDeleted},
-					}, 1, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedLen:    1,
-		},
-		{
-			name: "status invalid",
-			path: "/api/v1/guides?status=invalid",
-			setup: func(mockGuidesRepo *tests.MockGuidesRepository) {
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedMsg:    "invalid status: invalid",
-		},
+		{name: "lists the guides", guides: []*models.Guide{newTestGuide("Guide 1", models.StatusDraft), newTestGuide("Guide 2", models.StatusDraft)}, wantPage: 1, wantLimit: 10, wantStatus: http.StatusOK},
+		{name: "returns an empty list", guides: []*models.Guide{}, wantPage: 1, wantLimit: 10, wantStatus: http.StatusOK},
+		{name: "filters by archived status", query: "status=archived", guides: []*models.Guide{newTestGuide("Archived Guide", models.StatusArchived)}, wantStatusFilter: new("archived"), wantPage: 1, wantLimit: 10, wantStatus: http.StatusOK},
+		{name: "filters by deleted status", query: "status=deleted", guides: []*models.Guide{newTestGuide("Deleted Guide", models.StatusDeleted)}, wantStatusFilter: new("deleted"), wantPage: 1, wantLimit: 10, wantStatus: http.StatusOK},
+		{name: "passes paging, sorting and archive options through", query: "page=3&limit=500&exclude_archived=true&sort_by=title&sort_dir=asc", guides: []*models.Guide{}, wantExcludeArchived: true, wantPage: 3, wantLimit: 100, wantSortBy: "title", wantSortDir: "asc", wantStatus: http.StatusOK},
+		{name: "rejects an actor outside the team", authzErr: constants.ErrTeamAccessDenied, wantStatus: http.StatusForbidden, wantMessage: constants.ErrTeamAccessDenied.Error()},
+		{name: "reports an invalid status", query: "status=invalid", listErr: invalidStatusErr, wantStatusFilter: new("invalid"), wantPage: 1, wantLimit: 10, wantStatus: http.StatusInternalServerError, wantMessage: invalidStatusErr.Error()},
+		{name: "returns a server error when the service fails", listErr: assert.AnError, wantPage: 1, wantLimit: 10, wantStatus: http.StatusInternalServerError, wantMessage: assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			mockStarredRepo := new(tests.MockStarredGuidesRepository)
-			tt.setup(mockGuidesRepo)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("GuideListFilter", mock.Anything, mock.Anything, mock.Anything).Return(&types.GuideFilter{}, nil)
-			svc := guidesservice.NewGuidesService(mockGuidesRepo, mockStarredRepo, nil, nil, (*interfaces.GuideHooks)(nil))
-			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
-			handler := handlersguides.NewGetAllGuidesHandler(uc)
+			// GIVEN
+			fixture := newGuideHandlerFixture(t)
+			teamID := uuid.NewString()
+			fixture.authz.On("GuideListFilter", mock.Anything, tests.NewTestActor(), teamID).Return(&types.GuideFilter{}, tc.authzErr).Once()
+			if tc.authzErr == nil {
+				fixture.guides.On("GetAll", mock.Anything, teamID, tc.wantStatusFilter, new(tests.NewTestActor().ID), tc.wantExcludeArchived, tc.wantPage, tc.wantLimit, tc.wantSortBy, tc.wantSortDir).
+					Return(tc.guides, len(tc.guides), tc.listErr).Once()
+			}
+			request := tests.NewHandlerRequest(t, http.MethodGet, "/api/v1/guides?team_id="+teamID+"&"+tc.query, nil)
 
-			req := tests.NewHandlerRequest(t, http.MethodGet, tt.path, nil)
+			// WHEN
+			handlersguides.NewGetAllGuidesHandler(fixture.useCase).Handle()(request.W, request.Req)
 
-			q := req.Req.URL.Query()
-			q.Set("team_id", uuid.New().String())
-			req.Req.URL.RawQuery = q.Encode()
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedStatus == http.StatusOK {
-				var resp types.GetAllGuidesResponse
-				tests.DecodeResponsePayload(t, req.ReqCtx, &resp)
-				assert.Len(t, resp.Data, tt.expectedLen)
-			} else {
-				tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedMsg)
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantMessage != "" {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
+				return
 			}
 
-			mockGuidesRepo.AssertExpectations(t)
+			var response types.GetAllGuidesResponse
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			assert.Len(t, response.Data, len(tc.guides))
+			assert.Equal(t, len(tc.guides), response.Total)
+			assert.Equal(t, tc.wantPage, response.Page)
+			assert.Equal(t, tc.wantLimit, response.Limit)
 		})
 	}
 }

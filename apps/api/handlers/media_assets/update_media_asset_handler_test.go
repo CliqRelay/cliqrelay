@@ -4,166 +4,79 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlersmediaassets "github.com/CliqRelay/cliqrelay/handlers/media_assets"
-	"github.com/CliqRelay/cliqrelay/interfaces"
-	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	media_assetsservice "github.com/CliqRelay/cliqrelay/services/media_assets"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestUpdateMediaAssetHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		assetID        string
-		payload        any
-		rawBody        []byte
-		setup          func(*tests.MockMediaAssetsRepository, *tests.MockStepsRepository, *tests.MockGuidesRepository)
-		expectedStatus int
-		expectedBody   string
+	testCases := []struct {
+		name        string
+		rawBody     string
+		authzErr    error
+		updateErr   error
+		wantStatus  int
+		wantMessage string
 	}{
-		{
-			name:    "success",
-			assetID: uuid.New().String(),
-			payload: types.UpdateMediaAssetRequest{
-				AltText: new("updated alt text"),
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				stepID := uuid.New()
-				guideID := uuid.New()
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      stepID,
-						StoragePath: "screenshots/test.png",
-					}, nil).
-					Twice()
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(&models.Step{
-						ID:        stepID,
-						GuideID:   guideID,
-						SortOrder: "a0",
-					}, nil).
-					Once()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "screenshots/test.png",
-						AltText:     new("updated alt text"),
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedBody:   "updated alt text",
-		},
-		{
-			name:    "invalid JSON body",
-			assetID: uuid.New().String(),
-			rawBody: []byte("{invalid json}"),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "invalid character",
-		},
-		{
-			name:    "service error",
-			assetID: uuid.New().String(),
-			payload: types.UpdateMediaAssetRequest{
-				AltText: new("updated alt text"),
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				stepID := uuid.New()
-				guideID := uuid.New()
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      stepID,
-						StoragePath: "screenshots/test.png",
-					}, nil).
-					Twice()
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(&models.Step{
-						ID:        stepID,
-						GuideID:   guideID,
-						SortOrder: "a0",
-					}, nil).
-					Once()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "updates the media asset", wantStatus: http.StatusOK},
+		{name: "rejects a malformed body", rawBody: "{invalid json}", wantStatus: http.StatusUnprocessableEntity, wantMessage: "invalid character"},
+		{name: "reports an actor who cannot edit the guide", authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusInternalServerError, wantMessage: constants.ErrGuideEditDenied.Error()},
+		{name: "returns a server error when the service fails", updateErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantMessage: assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			assetID := tt.assetID
-			path := "/api/v1/media-assets/" + assetID
-
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			maSvc := media_assetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
-			stepsSvc := stepsservice.NewStepsService(nil, mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil))
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, nil)
-			uc := usecases.NewMediaAssetsUseCase(mockAuthz, maSvc, stepsSvc, guidesSvc)
-			handler := handlersmediaassets.NewUpdateMediaAssetHandler(uc)
-
-			var req tests.HandlerTestRequest
-			if tt.rawBody != nil {
-				req = tests.NewRawHandlerRequest(t, http.MethodPatch, path, tt.rawBody)
-			} else {
-				req = tests.NewHandlerRequest(t, http.MethodPatch, path, tt.payload)
+			// GIVEN
+			fixture := newMediaAssetHandlerFixture(t)
+			target := newTestMediaAssetTarget()
+			payload := types.UpdateMediaAssetRequest{AltText: new("updated alt text")}
+			updated := *target.asset
+			updated.AltText = payload.AltText
+			if tc.rawBody == "" {
+				fixture.expectGetAsset(target.asset, nil)
+				fixture.expectParentLookup(target, "CanEditGuide", nil, nil, tc.authzErr)
 			}
-			req.Req.SetPathValue("id", assetID)
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus == http.StatusOK {
-					tests.AssertResponseContains(t, req.ReqCtx, "media_asset.alt_text", tt.expectedBody)
+			if tc.rawBody == "" && tc.authzErr == nil {
+				call := fixture.assets.On("Update", mock.Anything, tests.NewTestActor(), target.asset.ID.String(), &payload)
+				if tc.updateErr != nil {
+					call.Return(nil, tc.updateErr).Once()
 				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
+					call.Return(&updated, nil).Once()
 				}
 			}
+			path := "/api/v1/media-assets/" + target.asset.ID.String()
+			var request tests.HandlerTestRequest
+			if tc.rawBody != "" {
+				request = tests.NewRawHandlerRequest(t, http.MethodPatch, path, []byte(tc.rawBody))
+			} else {
+				request = tests.NewHandlerRequest(t, http.MethodPatch, path, payload)
+			}
+			request.Req.SetPathValue("id", target.asset.ID.String())
 
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			// WHEN
+			handlersmediaassets.NewUpdateMediaAssetHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)
+			if tc.wantMessage != "" {
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
+				return
+			}
+
+			var response types.UpdateMediaAssetResponse
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			require.NotNil(t, response.MediaAsset)
+			assert.Equal(t, target.asset.ID, response.MediaAsset.ID)
+			assert.Equal(t, payload.AltText, response.MediaAsset.AltText)
 		})
 	}
 }

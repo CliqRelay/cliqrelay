@@ -1,9 +1,8 @@
 package steps_test
 
 import (
+	"cmp"
 	"context"
-	"log/slog"
-	"os"
 	"testing"
 	"time"
 
@@ -13,150 +12,124 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/constants"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
-	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-func TestStepsService_CreateWithClientStepID(t *testing.T) {
+func (f *stepsFixture) clientRequest(clientStepID string) *types.CreateStepRequest {
+	return &types.CreateStepRequest{
+		GuideID:           f.guide.ID,
+		Type:              models.StepTypeInteraction,
+		Action:            new(models.StepActionClick),
+		ActionText:        new("Click Save"),
+		URL:               new("https://example.test/settings"),
+		InsertAfterStepID: new(uuid.NewString()),
+		ClientStepID:      new(clientStepID),
+	}
+}
+
+func (f *stepsFixture) stepCreatedFrom(request *types.CreateStepRequest) *models.Step {
+	return &models.Step{
+		ID:           uuid.New(),
+		GuideID:      request.GuideID,
+		Type:         request.Type,
+		Action:       request.Action,
+		ActionText:   request.ActionText,
+		URL:          request.URL,
+		ClientStepID: request.ClientStepID,
+		SortOrder:    "a0",
+	}
+}
+
+func TestStepsService_CreateWithClientStepID_ExistingStep(t *testing.T) {
 	t.Parallel()
 
-	guideID := uuid.New()
-	clientStepID := uuid.New().String()
-
-	request := func() *types.CreateStepRequest {
-		return &types.CreateStepRequest{
-			GuideID:           guideID,
-			Type:              models.StepTypeInteraction,
-			Action:            new(models.StepActionClick),
-			ActionText:        new("Click Save"),
-			URL:               new("https://example.test/settings"),
-			InsertAfterStepID: new(uuid.New().String()),
-			ClientStepID:      new(clientStepID),
-		}
-	}
-
-	matchingStep := func() *models.Step {
-		return &models.Step{
-			ID:           uuid.New(),
-			GuideID:      guideID,
-			Type:         models.StepTypeInteraction,
-			Action:       new(models.StepActionClick),
-			ActionText:   new("Click Save"),
-			URL:          new("https://example.test/settings"),
-			ClientStepID: new(clientStepID),
-			SortOrder:    "a0",
-		}
-	}
-
-	cases := []struct {
-		name      string
-		setup     func(*tests.MockStepsRepository, *tests.MockGuidesRepository)
-		wantErrIs error
-		wantStep  func(*testing.T, *models.Step)
+	testCases := []struct {
+		name       string
+		actionText string
+		otherGuide bool
+		wantErr    error
 	}{
-		{
-			name: "replays the existing step ignoring the insert anchor",
-			setup: func(stepsRepo *tests.MockStepsRepository, guidesRepo *tests.MockGuidesRepository) {
-				guidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{ID: guideID, Title: "Guide", Status: models.StatusDraft}, nil).
-					Once()
-				stepsRepo.On("GetByClientID", mock.Anything, clientStepID).
-					Return(matchingStep(), nil).
-					Once()
-			},
-			wantStep: func(t *testing.T, step *models.Step) {
-				assert.Equal(t, models.StepActionClick, *step.Action)
-			},
-		},
-		{
-			name: "conflicts when the payload changed",
-			setup: func(stepsRepo *tests.MockStepsRepository, guidesRepo *tests.MockGuidesRepository) {
-				guidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{ID: guideID, Title: "Guide", Status: models.StatusDraft}, nil).
-					Once()
-				existing := matchingStep()
-				existing.ActionText = new("Click Cancel")
-				stepsRepo.On("GetByClientID", mock.Anything, clientStepID).
-					Return(existing, nil).
-					Once()
-			},
-			wantErrIs: constants.ErrClientIDConflict,
-		},
-		{
-			name: "conflicts when the client id belongs to another guide",
-			setup: func(stepsRepo *tests.MockStepsRepository, guidesRepo *tests.MockGuidesRepository) {
-				guidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{ID: guideID, Title: "Guide", Status: models.StatusDraft}, nil).
-					Once()
-				existing := matchingStep()
-				existing.GuideID = uuid.New()
-				stepsRepo.On("GetByClientID", mock.Anything, clientStepID).
-					Return(existing, nil).
-					Once()
-			},
-			wantErrIs: constants.ErrClientIDConflict,
-		},
-		{
-			name: "returns the winner after losing the unique index race",
-			setup: func(stepsRepo *tests.MockStepsRepository, guidesRepo *tests.MockGuidesRepository) {
-				guidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{ID: guideID, Title: "Guide", Status: models.StatusDraft}, nil).
-					Once()
-				stepsRepo.On("GetByClientID", mock.Anything, clientStepID).
-					Return(nil, nil).
-					Once()
-				stepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(nil, constants.ErrDuplicateClientID).
-					Once()
-				stepsRepo.On("GetByClientID", mock.Anything, clientStepID).
-					Return(matchingStep(), nil).
-					Once()
-			},
-			wantStep: func(t *testing.T, step *models.Step) {
-				assert.Equal(t, guideID, step.GuideID)
-			},
-		},
+		{name: "replays the existing step ignoring the insert anchor"},
+		{name: "conflicts when the payload changed", actionText: "Click Cancel", wantErr: constants.ErrClientIDConflict},
+		{name: "conflicts when the client id belongs to another guide", otherGuide: true, wantErr: constants.ErrClientIDConflict},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			stepsRepo := new(tests.MockStepsRepository)
-			guidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(stepsRepo, guidesRepo)
-			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-			svc := stepsservice.NewStepsService(
-				testRedisClient(),
-				stepsRepo,
-				guidesRepo,
-				new(tests.MockPresignService),
-				new(tests.MockStorageService),
-				new(tests.MockMediaAssetsRepository),
-				"test-bucket",
-				logger,
-				(*interfaces.StepHooks)(nil),
-			)
-
-			step, err := svc.Create(context.Background(), request())
-
-			if tt.wantErrIs != nil {
-				require.Error(t, err)
-				assert.ErrorIs(t, err, tt.wantErrIs)
-				assert.Nil(t, step)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, step)
-				if tt.wantStep != nil {
-					tt.wantStep(t, step)
-				}
+			// GIVEN
+			fixture := newStepsFixture(t)
+			clientID := uuid.NewString()
+			request := fixture.clientRequest(clientID)
+			existing := fixture.stepCreatedFrom(request)
+			existing.ActionText = new(cmp.Or(tc.actionText, *request.ActionText))
+			if tc.otherGuide {
+				existing.GuideID = uuid.New()
 			}
+			fixture.expectGuide(fixture.guide, nil)
+			fixture.expectGetByClientID(clientID, existing, nil)
 
-			stepsRepo.AssertExpectations(t)
-			guidesRepo.AssertExpectations(t)
+			// WHEN
+			step, err := fixture.service.Create(context.Background(), fixture.actor, request)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			if tc.wantErr != nil {
+				assert.Nil(t, step)
+				return
+			}
+			assert.Same(t, existing, step)
+		})
+	}
+}
+
+func TestStepsService_CreateWithClientStepID_LostRace(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name    string
+		winner  bool
+		readErr error
+		wantErr error
+	}{
+		{name: "returns the winner", winner: true},
+		{name: "conflicts when the winner cannot be read back", wantErr: constants.ErrClientIDConflict},
+		{name: "propagates a failure reading the winner", readErr: assert.AnError, wantErr: assert.AnError},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newStepsFixture(t)
+			clientID := uuid.NewString()
+			request := fixture.clientRequest(clientID)
+			var winner *models.Step
+			if tc.winner {
+				winner = fixture.stepCreatedFrom(request)
+			}
+			fixture.expectGuide(fixture.guide, nil)
+			fixture.expectGetByClientID(clientID, nil, nil)
+			fixture.steps.On("Create", mock.Anything, &types.CreateStepDTO{
+				GuideID:           fixture.guide.ID,
+				Type:              request.Type,
+				Action:            request.Action,
+				ActionText:        request.ActionText,
+				URL:               request.URL,
+				InsertAfterStepID: request.InsertAfterStepID,
+				ClientStepID:      request.ClientStepID,
+			}).Return(nil, constants.ErrDuplicateClientID).Once()
+			fixture.expectGetByClientID(clientID, winner, tc.readErr)
+
+			// WHEN
+			step, err := fixture.service.Create(context.Background(), fixture.actor, request)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, winner, step)
 		})
 	}
 }
@@ -164,40 +137,15 @@ func TestStepsService_CreateWithClientStepID(t *testing.T) {
 func TestStepsService_CreateWithClientStepID_RejectsDeletedGuide(t *testing.T) {
 	t.Parallel()
 
-	guideID := uuid.New()
-	stepsRepo := new(tests.MockStepsRepository)
-	guidesRepo := new(tests.MockGuidesRepository)
-	guidesRepo.On("GetByID", mock.Anything, guideID.String()).
-		Return(&models.Guide{
-			ID:        guideID,
-			Title:     "Deleted guide",
-			Status:    models.StatusDeleted,
-			DeletedAt: new(time.Now()),
-		}, nil).
-		Once()
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-	svc := stepsservice.NewStepsService(
-		testRedisClient(),
-		stepsRepo,
-		guidesRepo,
-		new(tests.MockPresignService),
-		new(tests.MockStorageService),
-		new(tests.MockMediaAssetsRepository),
-		"test-bucket",
-		logger,
-		(*interfaces.StepHooks)(nil),
-	)
+	// GIVEN
+	fixture := newStepsFixture(t)
+	fixture.guide.DeletedAt = new(time.Now())
+	fixture.expectGuide(fixture.guide, nil)
 
-	step, err := svc.Create(context.Background(), &types.CreateStepRequest{
-		GuideID:      guideID,
-		Type:         models.StepTypeInteraction,
-		Action:       new(models.StepActionClick),
-		ClientStepID: new(uuid.New().String()),
-	})
+	// WHEN
+	step, err := fixture.service.Create(context.Background(), fixture.actor, fixture.clientRequest(uuid.NewString()))
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, constants.ErrGuideDeleted)
+	// THEN
+	require.ErrorIs(t, err, constants.ErrGuideDeleted)
 	assert.Nil(t, step)
-	stepsRepo.AssertExpectations(t)
-	guidesRepo.AssertExpectations(t)
 }
