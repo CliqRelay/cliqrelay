@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -465,7 +466,21 @@ func (s *StepsService) Duplicate(ctx context.Context, stepID string, req *types.
 		insertAfterStepID = &stepID
 	}
 
-	dto := &types.CreateStepDTO{
+	if anchorID := cmp.Or(insertBeforeStepID, insertAfterStepID); *anchorID != stepID {
+		if err := s.requireStepInGuide(ctx, *anchorID, original.GuideID); err != nil {
+			return nil, err
+		}
+	}
+
+	newStepID := uuid.New()
+	mediaAssets, err := s.copyStepMedia(ctx, original, newStepID)
+	if err != nil {
+		s.discardCopiedMedia(ctx, newStepID, mediaAssets)
+		return nil, err
+	}
+
+	newStep, err := s.stepsRepo.Create(ctx, &types.CreateStepDTO{
+		ID:                 newStepID,
 		GuideID:            original.GuideID,
 		Type:               original.Type,
 		Action:             original.Action,
@@ -476,18 +491,39 @@ func (s *StepsService) Duplicate(ctx context.Context, stepID string, req *types.
 		CanvasContent:      original.CanvasContent,
 		InsertBeforeStepID: insertBeforeStepID,
 		InsertAfterStepID:  insertAfterStepID,
-	}
-
-	newStep, err := s.stepsRepo.Create(ctx, dto)
+		MediaAssets:        mediaAssets,
+	})
 	if err != nil {
+		// Copies a commit may still reference are left to the orphaned uploads sweep.
+		if !errors.Is(err, constants.ErrCommitOutcomeUnknown) {
+			s.discardCopiedMedia(ctx, newStepID, mediaAssets)
+		}
 		return nil, err
 	}
 
 	s.recalculateGuideDuration(ctx, original.GuideID.String())
+	s.enrichMediaAssets(ctx, newStep)
 
-	var copyErrs []error
-	oldStepID := stepID
-	newStepID := newStep.ID.String()
+	return newStep, nil
+}
+
+func (s *StepsService) requireStepInGuide(ctx context.Context, stepID string, guideID uuid.UUID) error {
+	step, err := s.stepsRepo.GetByID(ctx, stepID)
+	if err != nil {
+		return err
+	}
+	if step == nil || step.GuideID != guideID {
+		return constants.ErrStepNotFound
+	}
+
+	return nil
+}
+
+// copyStepMedia copies the storage objects before anything is written to the database,
+// so a failed duplication persists nothing. On failure it also returns the attempted
+// copies, so they can be discarded.
+func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step, newStepID uuid.UUID) ([]*types.CreateMediaAssetDTO, error) {
+	mediaAssets := make([]*types.CreateMediaAssetDTO, 0, len(original.MediaAssets))
 
 	for _, asset := range original.MediaAssets {
 		if asset == nil || asset.StoragePath == "" {
@@ -496,44 +532,43 @@ func (s *StepsService) Duplicate(ctx context.Context, stepID string, req *types.
 
 		newStoragePath := strings.Replace(
 			asset.StoragePath,
-			"/steps/"+oldStepID+"/",
-			"/steps/"+newStepID+"/",
+			"/steps/"+original.ID.String()+"/",
+			"/steps/"+newStepID.String()+"/",
 			1,
 		)
-
-		if err := s.storageService.CopyObject(ctx, s.bucket, asset.StoragePath, newStoragePath); err != nil {
-			copyErrs = append(copyErrs, fmt.Errorf("%w: %s -> %s: %w", constants.ErrMediaAssetCopyFailed, asset.StoragePath, newStoragePath, err))
-			continue
+		if newStoragePath == asset.StoragePath {
+			return mediaAssets, fmt.Errorf("%w: %s is not stored under its step", constants.ErrMediaAssetCopyFailed, asset.StoragePath)
 		}
 
-		newThumbnail := asset.Thumbnail
-
-		if _, err := s.mediaAssetsRepo.Create(ctx, &types.CreateMediaAssetDTO{
-			StepID:      newStep.ID,
+		mediaAssets = append(mediaAssets, &types.CreateMediaAssetDTO{
+			StepID:      newStepID,
 			StoragePath: newStoragePath,
 			MimeType:    asset.MimeType,
 			AltText:     asset.AltText,
-			Thumbnail:   newThumbnail,
+			Thumbnail:   asset.Thumbnail,
 			Height:      asset.Height,
 			Width:       asset.Width,
 			ByteSize:    asset.ByteSize,
-		}); err != nil {
-			copyErrs = append(copyErrs, err)
+		})
+
+		if err := s.storageService.CopyObject(ctx, s.bucket, asset.StoragePath, newStoragePath); err != nil {
+			return mediaAssets, fmt.Errorf("%w: %s -> %s: %w", constants.ErrMediaAssetCopyFailed, asset.StoragePath, newStoragePath, err)
 		}
 	}
 
-	if len(copyErrs) > 0 {
-		return nil, errors.Join(copyErrs...)
+	return mediaAssets, nil
+}
+
+func (s *StepsService) discardCopiedMedia(ctx context.Context, stepID uuid.UUID, copies []*types.CreateMediaAssetDTO) {
+	ctx = context.WithoutCancel(ctx)
+	for _, dto := range copies {
+		if err := events.Publish(ctx, s.redisClient, events.TopicMediaAssets, events.EventTypeMediaAssetDeleted, &events.MediaAssetDeletePayload{
+			StepID:      stepID.String(),
+			StoragePath: dto.StoragePath,
+		}); err != nil {
+			s.logger.Error("publish discarded media copy", "err", err, "step_id", stepID, "storage_path", dto.StoragePath)
+		}
 	}
-
-	result, err := s.stepsRepo.GetByID(ctx, newStepID)
-	if err != nil {
-		return nil, err
-	}
-
-	s.enrichMediaAssets(ctx, result)
-
-	return result, nil
 }
 
 // recalculateGuideDuration refreshes the owning guide's synthetic duration after a
