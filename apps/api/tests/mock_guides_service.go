@@ -123,8 +123,8 @@ func (m *MockGuidesService) GetOrgCount(ctx context.Context, orgID string, viewe
 	return args.Get(0).(int), args.Error(1)
 }
 
-func (m *MockGuidesService) PermanentlyDelete(ctx context.Context, guideID string) (*models.Guide, error) {
-	args := m.Called(ctx, guideID)
+func (m *MockGuidesService) PermanentlyDelete(ctx context.Context, actor *authulamodels.Actor, guideID string) (*models.Guide, error) {
+	args := m.Called(ctx, actor, guideID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

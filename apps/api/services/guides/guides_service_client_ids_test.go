@@ -132,7 +132,7 @@ func TestGuidesService_CreateWithClientGuideID(t *testing.T) {
 
 			repo := new(tests.MockGuidesRepository)
 			tt.setup(repo)
-			svc := guidesservice.NewGuidesService(repo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(repo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 			actor := &authulamodels.Actor{ID: actorID}
 
 			guide, err := svc.Create(context.Background(), actor, teamID.String(), request())
@@ -170,7 +170,7 @@ func TestGuidesService_CreateWithClientGuideID_DeletedGuideReportsDeleted(t *tes
 			DeletedAt:     new(time.Now()),
 		}, nil).
 		Once()
-	svc := guidesservice.NewGuidesService(repo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+	svc := guidesservice.NewGuidesService(repo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 	_, err := svc.Create(context.Background(), &authulamodels.Actor{ID: "test-user-123"}, teamID.String(), &types.CreateGuideRequest{
 		TeamID:        teamID,

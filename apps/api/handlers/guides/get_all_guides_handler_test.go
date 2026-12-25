@@ -109,7 +109,7 @@ func TestGetAllGuidesHandler(t *testing.T) {
 			tt.setup(mockGuidesRepo)
 			mockAuthz := new(tests.MockAuthorizationService)
 			mockAuthz.On("GuideListFilter", mock.Anything, mock.Anything, mock.Anything).Return(&types.GuideFilter{}, nil)
-			svc := guidesservice.NewGuidesService(mockGuidesRepo, mockStarredRepo, nil, nil, (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockGuidesRepo, mockStarredRepo, nil, nil, (*interfaces.GuideHooks)(nil), nil)
 			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
 			handler := handlersguides.NewGetAllGuidesHandler(uc)
 

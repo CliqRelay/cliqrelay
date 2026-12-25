@@ -37,7 +37,7 @@ func TestGuidesService_BulkPermanentlyDelete_QueuesMarkedGuides(t *testing.T) {
 			repo := new(tests.MockGuidesRepository)
 			t.Cleanup(func() { repo.AssertExpectations(t) })
 			redisClient := tests.NewTestRedisClient(t)
-			service := guidesservice.NewGuidesService(repo, nil, nil, redisClient, nil)
+			service := guidesservice.NewGuidesService(repo, nil, nil, redisClient, nil, nil)
 			teamID, guideID, actorID := uuid.New(), uuid.New(), uuid.NewString()
 			ids := []uuid.UUID{guideID}
 			newlyMarked := []uuid.UUID{}
