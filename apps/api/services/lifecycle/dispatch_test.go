@@ -40,7 +40,7 @@ func TestDispatch(t *testing.T) {
 func TestDispatchWithin(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name          string
 		limit         time.Duration
 		cancelAfter   time.Duration
@@ -52,7 +52,7 @@ func TestDispatchWithin(t *testing.T) {
 		{name: "stops waiting for the preparation when the limit passes", limit: 20 * time.Millisecond, cancelAfter: time.Hour, stallsPrepare: true, wantErr: context.DeadlineExceeded},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
