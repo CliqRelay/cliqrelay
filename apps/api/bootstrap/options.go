@@ -34,6 +34,8 @@ type options struct {
 	stepHooks  *interfaces.StepHooks
 	mediaHooks *interfaces.MediaAssetHooks
 
+	guideExportHooks *interfaces.GuideExportHooks
+
 	authorizationService interfaces.AuthorizationService
 	exportService        interfaces.ExportService
 
@@ -129,6 +131,10 @@ func WithStepsHooks(hooks *interfaces.StepHooks) Option {
 
 func WithMediaAssetHooks(hooks *interfaces.MediaAssetHooks) Option {
 	return func(o *options) { o.mediaHooks = hooks }
+}
+
+func WithGuideExportHooks(hooks *interfaces.GuideExportHooks) Option {
+	return func(o *options) { o.guideExportHooks = hooks }
 }
 
 func WithAuthorizationService(svc interfaces.AuthorizationService) Option {
