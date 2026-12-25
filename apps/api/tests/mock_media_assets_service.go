@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/CliqRelay/cliqrelay/models"
@@ -13,8 +14,8 @@ type MockMediaAssetsService struct {
 	mock.Mock
 }
 
-func (m *MockMediaAssetsService) Create(ctx context.Context, req *types.CreateMediaAssetRequest) (*models.MediaAsset, error) {
-	args := m.Called(ctx, req)
+func (m *MockMediaAssetsService) Create(ctx context.Context, actor *authulamodels.Actor, req *types.CreateMediaAssetRequest) (*models.MediaAsset, error) {
+	args := m.Called(ctx, actor, req)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -37,16 +38,16 @@ func (m *MockMediaAssetsService) GetByStepID(ctx context.Context, stepID string)
 	return args.Get(0).([]*models.MediaAsset), args.Error(1)
 }
 
-func (m *MockMediaAssetsService) Update(ctx context.Context, mediaAssetID string, req *types.UpdateMediaAssetRequest) (*models.MediaAsset, error) {
-	args := m.Called(ctx, mediaAssetID, req)
+func (m *MockMediaAssetsService) Update(ctx context.Context, actor *authulamodels.Actor, mediaAssetID string, req *types.UpdateMediaAssetRequest) (*models.MediaAsset, error) {
+	args := m.Called(ctx, actor, mediaAssetID, req)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*models.MediaAsset), args.Error(1)
 }
 
-func (m *MockMediaAssetsService) Delete(ctx context.Context, mediaAssetID string) (*models.MediaAsset, error) {
-	args := m.Called(ctx, mediaAssetID)
+func (m *MockMediaAssetsService) Delete(ctx context.Context, actor *authulamodels.Actor, mediaAssetID string) (*models.MediaAsset, error) {
+	args := m.Called(ctx, actor, mediaAssetID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

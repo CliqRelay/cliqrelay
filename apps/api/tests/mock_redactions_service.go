@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/CliqRelay/cliqrelay/models"
@@ -13,8 +14,8 @@ type MockRedactionsService struct {
 	mock.Mock
 }
 
-func (m *MockRedactionsService) Apply(ctx context.Context, mediaAssetID string, req *types.ApplyRedactionsRequest) (*models.MediaAsset, error) {
-	args := m.Called(ctx, mediaAssetID, req)
+func (m *MockRedactionsService) Apply(ctx context.Context, actor *authulamodels.Actor, mediaAssetID string, req *types.ApplyRedactionsRequest) (*models.MediaAsset, error) {
+	args := m.Called(ctx, actor, mediaAssetID, req)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

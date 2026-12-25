@@ -1,0 +1,60 @@
+package tests
+
+import (
+	"context"
+	"sync"
+
+	"github.com/CliqRelay/cliqrelay/events"
+	"github.com/CliqRelay/cliqrelay/interfaces"
+	"github.com/CliqRelay/cliqrelay/types"
+)
+
+type HookEvent struct {
+	Name    events.HookEvent
+	Change  types.ChangeContext
+	Payload any
+}
+
+// HookRecorder registers an observer on every after hook. Set Err to make each observer fail.
+type HookRecorder struct {
+	Err error
+
+	mu     sync.Mutex
+	events []HookEvent
+}
+
+func (r *HookRecorder) Events() []HookEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]HookEvent(nil), r.events...)
+}
+
+func (r *HookRecorder) Names() []events.HookEvent {
+	recorded := r.Events()
+	names := make([]events.HookEvent, len(recorded))
+	for index, event := range recorded {
+		names[index] = event.Name
+	}
+	return names
+}
+
+func (r *HookRecorder) record(name events.HookEvent, change types.ChangeContext, payload any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, HookEvent{Name: name, Change: change, Payload: payload})
+	return r.Err
+}
+
+func recording[P any](r *HookRecorder, name events.HookEvent) func(context.Context, types.ChangeContext, P) error {
+	return func(_ context.Context, change types.ChangeContext, payload P) error {
+		return r.record(name, change, payload)
+	}
+}
+
+func (r *HookRecorder) MediaAssetHooks() *interfaces.MediaAssetHooks {
+	hooks := &interfaces.MediaAssetHooks{}
+	hooks.RegisterAfterCreate(recording[types.MediaAssetEvent](r, events.HookMediaAssetCreated))
+	hooks.RegisterAfterUpdate(recording[types.MediaAssetEvent](r, events.HookMediaAssetUpdated))
+	hooks.RegisterAfterDelete(recording[types.MediaAssetDeletedEvent](r, events.HookMediaAssetDeleted))
+	return hooks
+}

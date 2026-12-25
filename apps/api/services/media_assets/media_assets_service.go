@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/services/lifecycle"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
@@ -22,6 +24,7 @@ type MediaAssetsService struct {
 	redisClient     *redis.Client
 	logger          *slog.Logger
 	hooks           *interfaces.MediaAssetHooks
+	events          *lifecycle.MediaAssetEvents
 }
 
 func NewMediaAssetsService(
@@ -45,16 +48,8 @@ func NewMediaAssetsService(
 		redisClient:     redisClient,
 		logger:          logger,
 		hooks:           hooks,
+		events:          lifecycle.NewMediaAssetEvents(hooks, stepsRepo, guidesRepo, logger),
 	}
-}
-
-func runMediaAssetHooks(hooks []interfaces.MediaAssetHook, ctx context.Context, asset *models.MediaAsset) error {
-	for _, hook := range hooks {
-		if err := hook(ctx, asset); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func runCreateMediaAssetHooks(hooks []interfaces.CreateMediaAssetHook, ctx context.Context, req *types.CreateMediaAssetRequest) error {
@@ -84,7 +79,7 @@ func runDeleteMediaAssetHooks(hooks []interfaces.DeleteMediaAssetHook, ctx conte
 	return nil
 }
 
-func (s *MediaAssetsService) Create(ctx context.Context, req *types.CreateMediaAssetRequest) (*models.MediaAsset, error) {
+func (s *MediaAssetsService) Create(ctx context.Context, actor *authulamodels.Actor, req *types.CreateMediaAssetRequest) (*models.MediaAsset, error) {
 	step, err := s.stepsRepo.GetByID(ctx, req.StepID.String())
 	if err != nil {
 		return nil, err
@@ -111,9 +106,7 @@ func (s *MediaAssetsService) Create(ctx context.Context, req *types.CreateMediaA
 		return nil, err
 	}
 
-	if err := runMediaAssetHooks(s.hooks.AfterCreateHooks(), ctx, mediaAsset); err != nil {
-		return nil, err
-	}
+	s.events.Created(ctx, actor, step.GuideID, mediaAsset)
 
 	return mediaAsset, nil
 }
@@ -147,7 +140,7 @@ func (s *MediaAssetsService) GetByStepID(ctx context.Context, stepID string) ([]
 	return mediaAssets, nil
 }
 
-func (s *MediaAssetsService) Update(ctx context.Context, mediaAssetID string, req *types.UpdateMediaAssetRequest) (*models.MediaAsset, error) {
+func (s *MediaAssetsService) Update(ctx context.Context, actor *authulamodels.Actor, mediaAssetID string, req *types.UpdateMediaAssetRequest) (*models.MediaAsset, error) {
 	if strings.TrimSpace(mediaAssetID) == "" {
 		return nil, constants.ErrInvalidMediaAssetID
 	}
@@ -184,14 +177,14 @@ func (s *MediaAssetsService) Update(ctx context.Context, mediaAssetID string, re
 		return nil, constants.ErrMediaAssetNotFound
 	}
 
-	if err := runMediaAssetHooks(s.hooks.AfterUpdateHooks(), ctx, updated); err != nil {
-		return nil, err
+	if req.HasChanges() {
+		s.events.Updated(ctx, actor, updated)
 	}
 
 	return updated, nil
 }
 
-func (s *MediaAssetsService) Delete(ctx context.Context, mediaAssetID string) (*models.MediaAsset, error) {
+func (s *MediaAssetsService) Delete(ctx context.Context, actor *authulamodels.Actor, mediaAssetID string) (*models.MediaAsset, error) {
 	if strings.TrimSpace(mediaAssetID) == "" {
 		return nil, constants.ErrInvalidMediaAssetID
 	}
@@ -227,9 +220,7 @@ func (s *MediaAssetsService) Delete(ctx context.Context, mediaAssetID string) (*
 		s.logger.Error("publish event for asset", "err", err, "media_asset_id", mediaAssetID, "storage_path", deleted.StoragePath)
 	}
 
-	if err := runDeleteMediaAssetHooks(s.hooks.AfterDeleteHooks(), ctx, mediaAssetID); err != nil {
-		return nil, err
-	}
+	s.events.Deleted(ctx, actor, deleted)
 
 	return deleted, nil
 }
