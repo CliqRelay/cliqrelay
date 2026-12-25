@@ -7,6 +7,7 @@ import (
 	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
 
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -32,11 +33,11 @@ func NewMediaAssetEvents(
 }
 
 func (e *MediaAssetEvents) Created(ctx context.Context, actor *authulamodels.Actor, guideID uuid.UUID, assets ...*models.MediaAsset) {
-	e.changed(ctx, "media_asset.created", e.hooks.AfterCreateHooks(), actor, guideID, assets)
+	e.changed(ctx, events.HookMediaAssetCreated, e.hooks.AfterCreateHooks(), actor, guideID, assets)
 }
 
 func (e *MediaAssetEvents) Updated(ctx context.Context, actor *authulamodels.Actor, asset *models.MediaAsset) {
-	const name = "media_asset.updated"
+	const name = events.HookMediaAssetUpdated
 	hooks := e.hooks.AfterUpdateHooks()
 	if len(hooks) == 0 {
 		return
@@ -55,7 +56,7 @@ func (e *MediaAssetEvents) Deleted(ctx context.Context, actor *authulamodels.Act
 		return
 	}
 
-	guideID, ok := e.parentGuideID(ctx, "media_asset.deleted", asset)
+	guideID, ok := e.parentGuideID(ctx, events.HookMediaAssetDeleted, asset)
 	if !ok {
 		return
 	}
@@ -66,7 +67,7 @@ func (e *MediaAssetEvents) Deleted(ctx context.Context, actor *authulamodels.Act
 // DeletedInGuide is for callers that already know the guide, including cascades
 // where the parent step no longer exists.
 func (e *MediaAssetEvents) DeletedInGuide(ctx context.Context, actor *authulamodels.Actor, guideID uuid.UUID, assets ...*models.MediaAsset) {
-	const name = "media_asset.deleted"
+	const name = events.HookMediaAssetDeleted
 	hooks := e.hooks.AfterDeleteHooks()
 	if len(hooks) == 0 || len(assets) == 0 {
 		return
@@ -88,7 +89,7 @@ func (e *MediaAssetEvents) DeletedInGuide(ctx context.Context, actor *authulamod
 
 func (e *MediaAssetEvents) changed(
 	ctx context.Context,
-	name string,
+	name events.HookEvent,
 	hooks []interfaces.MediaAssetChangedHook,
 	actor *authulamodels.Actor,
 	guideID uuid.UUID,
@@ -112,7 +113,7 @@ func (e *MediaAssetEvents) changed(
 	}
 }
 
-func (e *MediaAssetEvents) parentGuideID(ctx context.Context, name string, asset *models.MediaAsset) (uuid.UUID, bool) {
+func (e *MediaAssetEvents) parentGuideID(ctx context.Context, name events.HookEvent, asset *models.MediaAsset) (uuid.UUID, bool) {
 	step, err := e.stepsRepo.GetByID(context.WithoutCancel(ctx), asset.StepID.String())
 	if err != nil || step == nil {
 		loggerOrDefault(e.logger).Error("after hook skipped: step not resolved", "event", name, "step_id", asset.StepID, "err", err)

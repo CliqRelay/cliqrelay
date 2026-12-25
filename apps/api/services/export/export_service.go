@@ -80,7 +80,7 @@ func (s *ExportService) RequestExport(ctx context.Context, actorID, guideID stri
 		return nil, fmt.Errorf("publish export event: %w", err)
 	}
 
-	s.emit(context.WithoutCancel(ctx), "guide_export.requested", s.hooks.AfterRequestedHooks(), actorID, export)
+	s.emit(context.WithoutCancel(ctx), events.HookGuideExportRequested, s.hooks.AfterRequestedHooks(), actorID, export)
 
 	return &export.ID, nil
 }
@@ -123,7 +123,7 @@ func (s *ExportService) GenerateExport(ctx context.Context, exportID uuid.UUID, 
 }
 
 func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, guideID uuid.UUID) error {
-	processing, err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusProcessing, "", "", "guide_export.processing", s.hooks.AfterProcessingHooks())
+	processing, err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusProcessing, "", "", events.HookGuideExportProcessing, s.hooks.AfterProcessingHooks())
 	if err != nil {
 		return fmt.Errorf("update status to processing: %w", err)
 	}
@@ -159,7 +159,7 @@ func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, gui
 		return fmt.Errorf("upload PDF: %w", err)
 	}
 
-	if _, err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusCompleted, storagePath, "", "guide_export.completed", s.hooks.AfterCompletedHooks()); err != nil {
+	if _, err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusCompleted, storagePath, "", events.HookGuideExportCompleted, s.hooks.AfterCompletedHooks()); err != nil {
 		return fmt.Errorf("update status to completed: %w", err)
 	}
 
@@ -167,7 +167,7 @@ func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, gui
 }
 
 func (s *ExportService) markFailed(ctx context.Context, exportID uuid.UUID, errMsg string) {
-	if _, uErr := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusFailed, "", errMsg, "guide_export.failed", s.hooks.AfterFailedHooks()); uErr != nil {
+	if _, uErr := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusFailed, "", errMsg, events.HookGuideExportFailed, s.hooks.AfterFailedHooks()); uErr != nil {
 		slog.Error("failed to mark export as failed", "export_id", exportID, "err", uErr)
 	}
 }
@@ -179,7 +179,7 @@ func (s *ExportService) updateStatus(
 	status cliqmodels.ExportStatus,
 	storagePath string,
 	errMsg string,
-	event string,
+	event events.HookEvent,
 	hooks []interfaces.GuideExportHook,
 ) (*cliqmodels.GuideExport, error) {
 	export, err := s.guideExportsRepo.UpdateStatus(ctx, exportID, status, storagePath, errMsg)
@@ -193,7 +193,7 @@ func (s *ExportService) updateStatus(
 }
 
 // emit waits at most hookWait for the hooks, including the guide lookup they need.
-func (s *ExportService) emit(ctx context.Context, event string, hooks []interfaces.GuideExportHook, actorID string, export *cliqmodels.GuideExport) {
+func (s *ExportService) emit(ctx context.Context, event events.HookEvent, hooks []interfaces.GuideExportHook, actorID string, export *cliqmodels.GuideExport) {
 	if len(hooks) == 0 {
 		return
 	}

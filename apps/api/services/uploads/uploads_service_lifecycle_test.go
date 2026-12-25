@@ -27,12 +27,12 @@ func TestUploadsService_ReplaceUpload_Hooks(t *testing.T) {
 		name       string
 		presignErr error
 		createErr  error
-		wantNames  []string
+		wantNames  []events.HookEvent
 		wantErr    error
 	}{
-		{name: "emits the removed and created assets", wantNames: []string{"media_asset.deleted", "media_asset.created"}},
-		{name: "emits the committed replacement even when presigning fails", presignErr: assert.AnError, wantNames: []string{"media_asset.deleted", "media_asset.created"}, wantErr: assert.AnError},
-		{name: "emits nothing when the transaction rolls back", createErr: constants.ErrStoragePathInUse, wantNames: []string{}, wantErr: constants.ErrStoragePathInUse},
+		{name: "emits the removed and created assets", wantNames: []events.HookEvent{events.HookMediaAssetDeleted, events.HookMediaAssetCreated}},
+		{name: "emits the committed replacement even when presigning fails", presignErr: assert.AnError, wantNames: []events.HookEvent{events.HookMediaAssetDeleted, events.HookMediaAssetCreated}, wantErr: assert.AnError},
+		{name: "emits nothing when the transaction rolls back", createErr: constants.ErrStoragePathInUse, wantNames: []events.HookEvent{}, wantErr: constants.ErrStoragePathInUse},
 	}
 
 	for _, tc := range cases {

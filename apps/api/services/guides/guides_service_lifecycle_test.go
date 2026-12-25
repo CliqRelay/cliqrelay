@@ -83,7 +83,7 @@ func TestGuidesService_Delete_EmitsIdentifiers(t *testing.T) {
 
 	// THEN
 	require.NoError(t, err)
-	assert.Equal(t, []tests.HookEvent{{Name: "guide.deleted", Change: fixture.change(), Payload: fixture.deletedEvent()}}, fixture.recorder.Events())
+	assert.Equal(t, []tests.HookEvent{{Name: events.HookGuideDeleted, Change: fixture.change(), Payload: fixture.deletedEvent()}}, fixture.recorder.Events())
 }
 
 func TestGuidesService_PermanentlyDelete_Hooks(t *testing.T) {
@@ -92,10 +92,10 @@ func TestGuidesService_PermanentlyDelete_Hooks(t *testing.T) {
 	cases := []struct {
 		name      string
 		marked    bool
-		wantNames []string
+		wantNames []events.HookEvent
 	}{
-		{name: "emits when this request marks the guide", marked: true, wantNames: []string{"guide.permanently_deleted"}},
-		{name: "does not emit when the guide was already marked", wantNames: []string{}},
+		{name: "emits when this request marks the guide", marked: true, wantNames: []events.HookEvent{events.HookGuidePermanentlyDeleted}},
+		{name: "does not emit when the guide was already marked", wantNames: []events.HookEvent{}},
 	}
 
 	for _, tc := range cases {
@@ -123,19 +123,19 @@ func TestGuidesService_Bulk_EmitsOnlyAffectedGuides(t *testing.T) {
 	cases := []struct {
 		name       string
 		method     string
-		eventName  string
+		eventName  events.HookEvent
 		affected   bool
 		act        func(*guidesLifecycleFixture) (int64, error)
 		wantResult int64
 	}{
 		{
-			name: "bulk delete", method: "BulkDelete", eventName: "guide.bulk_deleted", affected: true, wantResult: 1,
+			name: "bulk delete", method: "BulkDelete", eventName: events.HookGuideBulkDeleted, affected: true, wantResult: 1,
 			act: func(f *guidesLifecycleFixture) (int64, error) {
 				return f.service.BulkDelete(context.Background(), f.bulkInput, hookTestTeamID, f.actor.ID, false)
 			},
 		},
 		{
-			name: "bulk permanent delete", method: "BulkPermanentlyDelete", eventName: "guide.bulk_permanently_deleted", affected: true, wantResult: 1,
+			name: "bulk permanent delete", method: "BulkPermanentlyDelete", eventName: events.HookGuideBulkPermanentlyDeleted, affected: true, wantResult: 1,
 			act: func(f *guidesLifecycleFixture) (int64, error) {
 				return f.service.BulkPermanentlyDelete(context.Background(), f.bulkInput, hookTestTeamID, f.actor.ID, false)
 			},
@@ -191,10 +191,10 @@ func TestGuidesService_BulkPermanentlyDelete_RequeuesPendingPurges(t *testing.T)
 		name          string
 		newlyAffected bool
 		wantCount     int64
-		wantNames     []string
+		wantNames     []events.HookEvent
 	}{
-		{name: "requeues a pending purge without counting it again", wantNames: []string{}},
-		{name: "queues pending and newly marked guides", newlyAffected: true, wantCount: 1, wantNames: []string{"guide.bulk_permanently_deleted"}},
+		{name: "requeues a pending purge without counting it again", wantNames: []events.HookEvent{}},
+		{name: "queues pending and newly marked guides", newlyAffected: true, wantCount: 1, wantNames: []events.HookEvent{events.HookGuideBulkPermanentlyDeleted}},
 	}
 
 	for _, tc := range cases {
@@ -282,10 +282,10 @@ func TestGuidesService_BulkRestore_EmitsRestoredSnapshots(t *testing.T) {
 	// THEN
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), count)
-	events := fixture.recorder.Events()
-	require.Len(t, events, 1)
-	assert.Equal(t, fixture.change(), events[0].Change)
-	restored, ok := events[0].Payload.([]types.GuideSnapshot)
+	recorded := fixture.recorder.Events()
+	require.Len(t, recorded, 1)
+	assert.Equal(t, fixture.change(), recorded[0].Change)
+	restored, ok := recorded[0].Payload.([]types.GuideSnapshot)
 	require.True(t, ok)
 	require.Len(t, restored, 1)
 	assert.Equal(t, fixture.guide.ID, restored[0].ID)
@@ -299,13 +299,13 @@ func TestGuidesService_Update_Hooks(t *testing.T) {
 		req       *types.UpdateGuideRequest
 		updateErr error
 		hookErr   error
-		wantNames []string
+		wantNames []events.HookEvent
 		wantErr   error
 	}{
-		{name: "emits the committed guide", req: &types.UpdateGuideRequest{Title: new("New")}, wantNames: []string{"guide.updated"}},
-		{name: "succeeds when the observer fails", req: &types.UpdateGuideRequest{Title: new("New")}, hookErr: assert.AnError, wantNames: []string{"guide.updated"}},
-		{name: "does not emit when the request changes nothing", req: &types.UpdateGuideRequest{}, wantNames: []string{}},
-		{name: "does not emit when the write fails", req: &types.UpdateGuideRequest{Title: new("New")}, updateErr: assert.AnError, wantNames: []string{}, wantErr: assert.AnError},
+		{name: "emits the committed guide", req: &types.UpdateGuideRequest{Title: new("New")}, wantNames: []events.HookEvent{events.HookGuideUpdated}},
+		{name: "succeeds when the observer fails", req: &types.UpdateGuideRequest{Title: new("New")}, hookErr: assert.AnError, wantNames: []events.HookEvent{events.HookGuideUpdated}},
+		{name: "does not emit when the request changes nothing", req: &types.UpdateGuideRequest{}, wantNames: []events.HookEvent{}},
+		{name: "does not emit when the write fails", req: &types.UpdateGuideRequest{Title: new("New")}, updateErr: assert.AnError, wantNames: []events.HookEvent{}, wantErr: assert.AnError},
 	}
 
 	for _, tc := range cases {
@@ -352,7 +352,7 @@ func TestGuidesService_CreateDemoGuide_EmitsGuideAndStepEvents(t *testing.T) {
 	// THEN
 	require.NoError(t, err)
 	assert.Equal(t, fixture.guide.ID.String(), guideID)
-	assert.Equal(t, []string{"guide.created", "step.created", "step.created", "step.created", "step.created", "step.created"}, fixture.recorder.Names())
+	assert.Equal(t, []events.HookEvent{events.HookGuideCreated, events.HookStepCreated, events.HookStepCreated, events.HookStepCreated, events.HookStepCreated, events.HookStepCreated}, fixture.recorder.Names())
 	for _, event := range fixture.recorder.Events() {
 		assert.Equal(t, fixture.change(), event.Change)
 	}

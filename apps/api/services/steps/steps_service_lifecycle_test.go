@@ -107,8 +107,8 @@ func TestStepsService_Delete_EmitsStepAndCascadedMedia(t *testing.T) {
 	// THEN
 	require.NoError(t, err)
 	assert.Equal(t, []tests.HookEvent{
-		{Name: "step.deleted", Change: fixture.change(), Payload: types.StepDeletedEvent{StepID: fixture.step.ID, GuideID: fixture.guide.ID, TeamID: fixture.guide.TeamID}},
-		{Name: "media_asset.deleted", Change: fixture.change(), Payload: fixture.mediaDeletedEvent()},
+		{Name: events.HookStepDeleted, Change: fixture.change(), Payload: types.StepDeletedEvent{StepID: fixture.step.ID, GuideID: fixture.guide.ID, TeamID: fixture.guide.TeamID}},
+		{Name: events.HookMediaAssetDeleted, Change: fixture.change(), Payload: fixture.mediaDeletedEvent()},
 	}, fixture.recorder.Events())
 }
 
@@ -196,7 +196,7 @@ func TestStepsService_Update_EmitsMediaRemovedByTheChange(t *testing.T) {
 
 	// THEN
 	require.NoError(t, err)
-	assert.Equal(t, []string{"step.updated", "media_asset.deleted"}, fixture.recorder.Names())
+	assert.Equal(t, []events.HookEvent{events.HookStepUpdated, events.HookMediaAssetDeleted}, fixture.recorder.Names())
 	event, ok := fixture.recorder.Events()[0].Payload.(types.StepEvent)
 	require.True(t, ok)
 	assert.Equal(t, types.GuideRef{ID: fixture.guide.ID, Title: fixture.guide.Title}, event.Guide)
@@ -224,7 +224,7 @@ func TestStepsService_Update_EmitsCommittedStepWhenMediaCleanupFails(t *testing.
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
-	assert.Equal(t, []string{"step.updated"}, fixture.recorder.Names())
+	assert.Equal(t, []events.HookEvent{events.HookStepUpdated}, fixture.recorder.Names())
 }
 
 func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
@@ -268,7 +268,7 @@ func TestStepsService_Duplicate_EmitsDuplicateAndCopiedMedia(t *testing.T) {
 			require.Len(t, created.MediaAssets, 1)
 			assert.Equal(t, []string{created.MediaAssets[0].StoragePath}, fixture.copiedTo)
 			assert.NotEqual(t, fixture.asset.StoragePath, created.MediaAssets[0].StoragePath)
-			assert.Equal(t, []string{"step.duplicated", "media_asset.created"}, fixture.recorder.Names())
+			assert.Equal(t, []events.HookEvent{events.HookStepDuplicated, events.HookMediaAssetCreated}, fixture.recorder.Names())
 			event, ok := fixture.recorder.Events()[0].Payload.(types.StepEvent)
 			require.True(t, ok)
 			require.Len(t, event.Step.MediaAssets, 1)
@@ -284,11 +284,11 @@ func TestStepsService_Reorder_Hooks(t *testing.T) {
 		name         string
 		targetInList bool
 		spelling     func(uuid.UUID) string
-		wantNames    []string
+		wantNames    []events.HookEvent
 	}{
-		{name: "emits the order committed by the reorder with media", targetInList: true, spelling: uuid.UUID.String, wantNames: []string{"step.reordered"}},
-		{name: "emits for a target spelled without hyphens", targetInList: true, spelling: func(id uuid.UUID) string { return strings.ReplaceAll(id.String(), "-", "") }, wantNames: []string{"step.reordered"}},
-		{name: "does not emit when the target is not in the guide", spelling: uuid.UUID.String, wantNames: []string{}},
+		{name: "emits the order committed by the reorder with media", targetInList: true, spelling: uuid.UUID.String, wantNames: []events.HookEvent{events.HookStepReordered}},
+		{name: "emits for a target spelled without hyphens", targetInList: true, spelling: func(id uuid.UUID) string { return strings.ReplaceAll(id.String(), "-", "") }, wantNames: []events.HookEvent{events.HookStepReordered}},
+		{name: "does not emit when the target is not in the guide", spelling: uuid.UUID.String, wantNames: []events.HookEvent{}},
 	}
 
 	for _, tc := range cases {

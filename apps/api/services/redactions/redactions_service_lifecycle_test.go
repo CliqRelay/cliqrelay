@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -22,12 +23,12 @@ func TestRedactionsService_Apply_Hooks(t *testing.T) {
 		name       string
 		updateErr  error
 		presignErr error
-		wantNames  []string
+		wantNames  []events.HookEvent
 		wantErr    error
 	}{
-		{name: "emits the redacted asset", wantNames: []string{"media_asset.updated"}},
-		{name: "emits the committed redaction even when presigning fails", presignErr: assert.AnError, wantNames: []string{"media_asset.updated"}, wantErr: assert.AnError},
-		{name: "emits nothing when the redaction is not saved", updateErr: assert.AnError, wantNames: []string{}, wantErr: assert.AnError},
+		{name: "emits the redacted asset", wantNames: []events.HookEvent{events.HookMediaAssetUpdated}},
+		{name: "emits the committed redaction even when presigning fails", presignErr: assert.AnError, wantNames: []events.HookEvent{events.HookMediaAssetUpdated}, wantErr: assert.AnError},
+		{name: "emits nothing when the redaction is not saved", updateErr: assert.AnError, wantNames: []events.HookEvent{}, wantErr: assert.AnError},
 	}
 
 	for _, tc := range cases {

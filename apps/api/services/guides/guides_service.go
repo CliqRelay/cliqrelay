@@ -88,7 +88,7 @@ func runBulkRestoreGuideHooks(hooks []interfaces.BulkRestoreGuideHook, ctx conte
 	return nil
 }
 
-func emitGuideChanged(ctx context.Context, event string, hooks []interfaces.GuideChangedHook, actor *authulamodels.Actor, guide *models.Guide) {
+func emitGuideChanged(ctx context.Context, event events.HookEvent, hooks []interfaces.GuideChangedHook, actor *authulamodels.Actor, guide *models.Guide) {
 	change := lifecycle.NewChangeContext(actor, guide.TeamID)
 	snapshot := lifecycle.GuideSnapshot(guide)
 	lifecycle.Dispatch(ctx, nil, event, hooks, func(ctx context.Context, hook interfaces.GuideChangedHook) error {
@@ -96,7 +96,7 @@ func emitGuideChanged(ctx context.Context, event string, hooks []interfaces.Guid
 	})
 }
 
-func emitGuideDeleted(ctx context.Context, event string, hooks []interfaces.GuideDeletedHook, actor *authulamodels.Actor, guide *models.Guide) {
+func emitGuideDeleted(ctx context.Context, event events.HookEvent, hooks []interfaces.GuideDeletedHook, actor *authulamodels.Actor, guide *models.Guide) {
 	change := lifecycle.NewChangeContext(actor, guide.TeamID)
 	deleted := types.GuideDeletedEvent{GuideID: guide.ID, TeamID: guide.TeamID}
 	lifecycle.Dispatch(ctx, nil, event, hooks, func(ctx context.Context, hook interfaces.GuideDeletedHook) error {
@@ -104,7 +104,7 @@ func emitGuideDeleted(ctx context.Context, event string, hooks []interfaces.Guid
 	})
 }
 
-func emitGuidesDeleted(ctx context.Context, event string, hooks []interfaces.GuidesDeletedHook, change types.ChangeContext, guideIDs []uuid.UUID) {
+func emitGuidesDeleted(ctx context.Context, event events.HookEvent, hooks []interfaces.GuidesDeletedHook, change types.ChangeContext, guideIDs []uuid.UUID) {
 	if len(guideIDs) == 0 {
 		return
 	}
@@ -127,7 +127,7 @@ func emitGuidesRestored(ctx context.Context, hooks []interfaces.GuidesRestoredHo
 	for index, guide := range guides {
 		restored[index] = lifecycle.GuideSnapshot(guide)
 	}
-	lifecycle.Dispatch(ctx, nil, "guide.bulk_restored", hooks, func(ctx context.Context, hook interfaces.GuidesRestoredHook) error {
+	lifecycle.Dispatch(ctx, nil, events.HookGuideBulkRestored, hooks, func(ctx context.Context, hook interfaces.GuidesRestoredHook) error {
 		return hook(ctx, change, restored)
 	})
 }
@@ -175,7 +175,7 @@ func (s *GuidesService) Create(ctx context.Context, actor *authulamodels.Actor, 
 		return nil, err
 	}
 
-	emitGuideChanged(ctx, "guide.created", s.hooks.AfterCreateHooks(), actor, guideCreated)
+	emitGuideChanged(ctx, events.HookGuideCreated, s.hooks.AfterCreateHooks(), actor, guideCreated)
 
 	return guideCreated, nil
 }
@@ -256,7 +256,7 @@ func (s *GuidesService) CreateDemoGuide(ctx context.Context, actor *authulamodel
 		return "", err
 	}
 
-	emitGuideChanged(ctx, "guide.created", s.hooks.AfterCreateHooks(), actor, guide)
+	emitGuideChanged(ctx, events.HookGuideCreated, s.hooks.AfterCreateHooks(), actor, guide)
 
 	guideID := guide.ID.String()
 	clickAction := models.StepActionClick
@@ -434,7 +434,7 @@ func (s *GuidesService) Update(ctx context.Context, actor *authulamodels.Actor, 
 	}
 
 	if updated != nil && req.HasChanges() {
-		emitGuideChanged(ctx, "guide.updated", s.hooks.AfterUpdateHooks(), actor, updated)
+		emitGuideChanged(ctx, events.HookGuideUpdated, s.hooks.AfterUpdateHooks(), actor, updated)
 	}
 
 	return updated, nil
@@ -466,7 +466,7 @@ func (s *GuidesService) Delete(ctx context.Context, actor *authulamodels.Actor, 
 		return nil, constants.ErrGuideNotFound
 	}
 
-	emitGuideDeleted(ctx, "guide.deleted", s.hooks.AfterDeleteHooks(), actor, deleted)
+	emitGuideDeleted(ctx, events.HookGuideDeleted, s.hooks.AfterDeleteHooks(), actor, deleted)
 
 	return deleted, nil
 }
@@ -519,7 +519,7 @@ func (s *GuidesService) Publish(ctx context.Context, actor *authulamodels.Actor,
 		return nil, constants.ErrGuideNotFound
 	}
 
-	emitGuideChanged(ctx, "guide.published", s.hooks.AfterPublishHooks(), actor, published)
+	emitGuideChanged(ctx, events.HookGuidePublished, s.hooks.AfterPublishHooks(), actor, published)
 
 	return published, nil
 }
@@ -554,7 +554,7 @@ func (s *GuidesService) Unpublish(ctx context.Context, actor *authulamodels.Acto
 		return nil, constants.ErrGuideNotFound
 	}
 
-	emitGuideChanged(ctx, "guide.unpublished", s.hooks.AfterUnpublishHooks(), actor, unpublished)
+	emitGuideChanged(ctx, events.HookGuideUnpublished, s.hooks.AfterUnpublishHooks(), actor, unpublished)
 
 	return unpublished, nil
 }
@@ -589,7 +589,7 @@ func (s *GuidesService) Archive(ctx context.Context, actor *authulamodels.Actor,
 		return nil, constants.ErrGuideNotFound
 	}
 
-	emitGuideChanged(ctx, "guide.archived", s.hooks.AfterArchiveHooks(), actor, archived)
+	emitGuideChanged(ctx, events.HookGuideArchived, s.hooks.AfterArchiveHooks(), actor, archived)
 
 	return archived, nil
 }
@@ -624,7 +624,7 @@ func (s *GuidesService) Unarchive(ctx context.Context, actor *authulamodels.Acto
 		return nil, constants.ErrGuideNotFound
 	}
 
-	emitGuideChanged(ctx, "guide.unarchived", s.hooks.AfterUnarchiveHooks(), actor, unarchived)
+	emitGuideChanged(ctx, events.HookGuideUnarchived, s.hooks.AfterUnarchiveHooks(), actor, unarchived)
 
 	return unarchived, nil
 }
@@ -674,7 +674,7 @@ func (s *GuidesService) Restore(ctx context.Context, actor *authulamodels.Actor,
 		return nil, err
 	}
 
-	emitGuideChanged(ctx, "guide.restored", s.hooks.AfterRestoreHooks(), actor, restored)
+	emitGuideChanged(ctx, events.HookGuideRestored, s.hooks.AfterRestoreHooks(), actor, restored)
 
 	return restored, nil
 }
@@ -748,7 +748,7 @@ func (s *GuidesService) PermanentlyDelete(ctx context.Context, actor *authulamod
 	}
 
 	if newlyMarked {
-		emitGuideDeleted(ctx, "guide.permanently_deleted", s.hooks.AfterPermanentDeleteHooks(), actor, deleted)
+		emitGuideDeleted(ctx, events.HookGuidePermanentlyDeleted, s.hooks.AfterPermanentDeleteHooks(), actor, deleted)
 	}
 
 	return deleted, nil
@@ -782,7 +782,7 @@ func (s *GuidesService) BulkDelete(ctx context.Context, guideIDs []string, teamI
 	}
 
 	change := types.ChangeContext{ActorID: actorID, TeamID: parsedTeamID}
-	emitGuidesDeleted(ctx, "guide.bulk_deleted", s.hooks.AfterBulkDeleteHooks(), change, deletedIDs)
+	emitGuidesDeleted(ctx, events.HookGuideBulkDeleted, s.hooks.AfterBulkDeleteHooks(), change, deletedIDs)
 
 	return int64(len(deletedIDs)), nil
 }
@@ -872,7 +872,7 @@ func (s *GuidesService) BulkPermanentlyDelete(ctx context.Context, guideIDs []st
 	}
 
 	change := types.ChangeContext{ActorID: actorID, TeamID: parsedTeamID}
-	emitGuidesDeleted(ctx, "guide.bulk_permanently_deleted", s.hooks.AfterBulkPermanentDeleteHooks(), change, purgedIDs)
+	emitGuidesDeleted(ctx, events.HookGuideBulkPermanentlyDeleted, s.hooks.AfterBulkPermanentDeleteHooks(), change, purgedIDs)
 
 	return int64(len(purgedIDs)), nil
 }

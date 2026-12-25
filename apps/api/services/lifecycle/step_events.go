@@ -7,6 +7,7 @@ import (
 	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
 
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -30,19 +31,19 @@ func NewStepEvents(
 }
 
 func (e *StepEvents) Created(ctx context.Context, actor *authulamodels.Actor, guideID uuid.UUID, steps ...*models.Step) {
-	e.changed(ctx, "step.created", e.hooks.AfterCreateHooks(), actor, guideID, steps)
+	e.changed(ctx, events.HookStepCreated, e.hooks.AfterCreateHooks(), actor, guideID, steps)
 }
 
 func (e *StepEvents) Updated(ctx context.Context, actor *authulamodels.Actor, step *models.Step) {
-	e.changed(ctx, "step.updated", e.hooks.AfterUpdateHooks(), actor, step.GuideID, []*models.Step{step})
+	e.changed(ctx, events.HookStepUpdated, e.hooks.AfterUpdateHooks(), actor, step.GuideID, []*models.Step{step})
 }
 
 func (e *StepEvents) Duplicated(ctx context.Context, actor *authulamodels.Actor, step *models.Step) {
-	e.changed(ctx, "step.duplicated", e.hooks.AfterDuplicateHooks(), actor, step.GuideID, []*models.Step{step})
+	e.changed(ctx, events.HookStepDuplicated, e.hooks.AfterDuplicateHooks(), actor, step.GuideID, []*models.Step{step})
 }
 
 func (e *StepEvents) Deleted(ctx context.Context, actor *authulamodels.Actor, step *models.Step) {
-	const name = "step.deleted"
+	const name = events.HookStepDeleted
 	hooks := e.hooks.AfterDeleteHooks()
 	if len(hooks) == 0 {
 		return
@@ -62,7 +63,7 @@ func (e *StepEvents) Deleted(ctx context.Context, actor *authulamodels.Actor, st
 
 // Reordered takes the steps read by the reorder transaction, so a later edit cannot be attributed to this actor.
 func (e *StepEvents) Reordered(ctx context.Context, actor *authulamodels.Actor, guideID uuid.UUID, steps []*models.Step) {
-	const name = "step.reordered"
+	const name = events.HookStepReordered
 	hooks := e.hooks.AfterReorderHooks()
 	if len(hooks) == 0 {
 		return
@@ -85,7 +86,7 @@ func (e *StepEvents) Reordered(ctx context.Context, actor *authulamodels.Actor, 
 
 func (e *StepEvents) changed(
 	ctx context.Context,
-	name string,
+	name events.HookEvent,
 	hooks []interfaces.StepChangedHook,
 	actor *authulamodels.Actor,
 	guideID uuid.UUID,

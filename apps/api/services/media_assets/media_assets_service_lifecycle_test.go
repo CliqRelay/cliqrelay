@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/models"
 	mediaassetsservice "github.com/CliqRelay/cliqrelay/services/media_assets"
 	"github.com/CliqRelay/cliqrelay/tests"
@@ -44,7 +45,7 @@ func TestMediaAssetsService_Mutations_EmitParentIdentifiers(t *testing.T) {
 				_, err := svc.Create(context.Background(), actor, &types.CreateMediaAssetRequest{StepID: step.ID})
 				return err
 			},
-			want: tests.HookEvent{Name: "media_asset.created", Payload: changed},
+			want: tests.HookEvent{Name: events.HookMediaAssetCreated, Payload: changed},
 		},
 		{
 			name: "update",
@@ -56,7 +57,7 @@ func TestMediaAssetsService_Mutations_EmitParentIdentifiers(t *testing.T) {
 				_, err := svc.Update(context.Background(), actor, asset.ID.String(), &types.UpdateMediaAssetRequest{AltText: new("alt")})
 				return err
 			},
-			want: tests.HookEvent{Name: "media_asset.updated", Payload: changed},
+			want: tests.HookEvent{Name: events.HookMediaAssetUpdated, Payload: changed},
 		},
 		{
 			name: "delete",
@@ -68,7 +69,7 @@ func TestMediaAssetsService_Mutations_EmitParentIdentifiers(t *testing.T) {
 				_, err := svc.Delete(context.Background(), actor, asset.ID.String())
 				return err
 			},
-			want: tests.HookEvent{Name: "media_asset.deleted", Payload: types.MediaAssetDeletedEvent{MediaAssetID: asset.ID, StepID: step.ID, GuideID: guide.ID, TeamID: guide.TeamID}},
+			want: tests.HookEvent{Name: events.HookMediaAssetDeleted, Payload: types.MediaAssetDeletedEvent{MediaAssetID: asset.ID, StepID: step.ID, GuideID: guide.ID, TeamID: guide.TeamID}},
 		},
 	}
 

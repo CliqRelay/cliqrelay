@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/infra"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
@@ -50,5 +51,5 @@ func TestBuildServices_OneRegistrationCoversDirectAndCascadedChanges(t *testing.
 	// THEN
 	require.NoError(t, deleteAssetErr)
 	require.NoError(t, deleteStepErr)
-	assert.Equal(t, []string{"media_asset.deleted", "media_asset.deleted"}, recorder.Names())
+	assert.Equal(t, []events.HookEvent{events.HookMediaAssetDeleted, events.HookMediaAssetDeleted}, recorder.Names())
 }

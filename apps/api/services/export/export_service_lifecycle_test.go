@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/tests"
@@ -70,10 +71,10 @@ func TestExportService_RequestExport_Hooks(t *testing.T) {
 
 	// THEN
 	require.NoError(t, err)
-	events := fixture.recorder.Events()
-	require.Len(t, events, 1)
-	assert.Equal(t, "guide_export.requested", events[0].Name)
-	assert.Equal(t, types.ChangeContext{ActorID: "user-1", TeamID: fixture.guide.TeamID}, events[0].Change)
+	recorded := fixture.recorder.Events()
+	require.Len(t, recorded, 1)
+	assert.Equal(t, events.HookGuideExportRequested, recorded[0].Name)
+	assert.Equal(t, types.ChangeContext{ActorID: "user-1", TeamID: fixture.guide.TeamID}, recorded[0].Change)
 }
 
 func TestExportService_RequestExport_KeepsTheExportWhenQueueingFails(t *testing.T) {
@@ -106,7 +107,7 @@ func TestExportService_GenerateExport_WorkerTransitionsHaveNoActor(t *testing.T)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
-	assert.Equal(t, []string{"guide_export.processing", "guide_export.failed"}, fixture.recorder.Names())
+	assert.Equal(t, []events.HookEvent{events.HookGuideExportProcessing, events.HookGuideExportFailed}, fixture.recorder.Names())
 	for _, event := range fixture.recorder.Events() {
 		assert.Equal(t, types.ChangeContext{TeamID: fixture.guide.TeamID}, event.Change)
 	}
@@ -233,11 +234,11 @@ func TestExportService_GenerateExport_EmitsProcessingOnlyWhenTheStatusChanges(t 
 	cases := []struct {
 		name      string
 		previous  models.ExportStatus
-		wantNames []string
+		wantNames []events.HookEvent
 	}{
-		{name: "announces a first attempt", previous: models.ExportStatusPending, wantNames: []string{"guide_export.processing", "guide_export.failed"}},
-		{name: "announces a retry of a failed export", previous: models.ExportStatusFailed, wantNames: []string{"guide_export.processing", "guide_export.failed"}},
-		{name: "stays quiet when the export is already processing", previous: models.ExportStatusProcessing, wantNames: []string{"guide_export.failed"}},
+		{name: "announces a first attempt", previous: models.ExportStatusPending, wantNames: []events.HookEvent{events.HookGuideExportProcessing, events.HookGuideExportFailed}},
+		{name: "announces a retry of a failed export", previous: models.ExportStatusFailed, wantNames: []events.HookEvent{events.HookGuideExportProcessing, events.HookGuideExportFailed}},
+		{name: "stays quiet when the export is already processing", previous: models.ExportStatusProcessing, wantNames: []events.HookEvent{events.HookGuideExportFailed}},
 	}
 
 	for _, tc := range cases {
