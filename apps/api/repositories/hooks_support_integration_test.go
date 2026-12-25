@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -20,99 +21,221 @@ import (
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-func TestBunGuidesRepository_BulkOperationsReturnAffectedGuides(t *testing.T) {
+type bulkGuidesFixture struct {
+	*guidesRepositoryFixture
+	userID    string
+	guide     *models.Guide
+	requested []uuid.UUID
+}
+
+func newBulkGuidesFixture(t *testing.T) *bulkGuidesFixture {
+	t.Helper()
+
+	base := newGuidesRepositoryFixture(t)
+	userID := insertTestUser(context.Background(), base.tx, t)
+	guide := seedGuide(t, base.tx, userID, "Affected")
+
+	return &bulkGuidesFixture{guidesRepositoryFixture: base, userID: userID, guide: guide, requested: []uuid.UUID{guide.ID, uuid.New()}}
+}
+
+func (f *bulkGuidesFixture) trash(t *testing.T) {
+	t.Helper()
+
+	_, err := f.repo.BulkDelete(context.Background(), f.requested, f.guide.TeamID, f.userID, false)
+	require.NoError(t, err)
+}
+
+func (f *bulkGuidesFixture) markForPurge(t *testing.T) {
+	t.Helper()
+
+	_, err := f.repo.BulkPermanentlyDelete(context.Background(), f.requested, f.guide.TeamID, f.userID, false)
+	require.NoError(t, err)
+}
+
+func TestBunGuidesRepository_BulkDelete_ReturnsAffectedGuides(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name           string
+		alreadyTrashed bool
+		wantAffected   bool
+	}{
+		{name: "returns the guides it deleted", wantAffected: true},
+		{name: "returns nothing for a guide already in the trash", alreadyTrashed: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newBulkGuidesFixture(t)
+			if tc.alreadyTrashed {
+				fixture.trash(t)
+			}
+
+			// WHEN
+			deleted, err := fixture.repo.BulkDelete(context.Background(), fixture.requested, fixture.guide.TeamID, fixture.userID, false)
+
+			// THEN
+			require.NoError(t, err)
+			if !tc.wantAffected {
+				assert.Empty(t, deleted)
+				return
+			}
+			assert.Equal(t, []uuid.UUID{fixture.guide.ID}, deleted)
+		})
+	}
+}
+
+func TestBunGuidesRepository_BulkRestore_ReturnsRestoredGuides(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	ctx := context.Background()
-	tx, err := guidesDB.Begin()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	repo := guides.NewBunGuidesRepository(tx)
-	userID := insertTestUser(ctx, tx, t)
-	guide := seedGuide(t, tx, userID, "Affected")
-	requested := []uuid.UUID{guide.ID, uuid.New()}
+	fixture := newBulkGuidesFixture(t)
+	fixture.trash(t)
 
 	// WHEN
-	deleted, deleteErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
-	deletedAgain, deleteAgainErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
-	restored, restoreErr := repo.BulkRestore(ctx, requested, guide.TeamID, userID, false)
-	_, redeleteErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
-	purged, purgeErr := repo.BulkPermanentlyDelete(ctx, requested, guide.TeamID, userID, false)
-	purgedAgain, purgeAgainErr := repo.BulkPermanentlyDelete(ctx, requested, guide.TeamID, userID, false)
+	restored, err := fixture.repo.BulkRestore(context.Background(), fixture.requested, fixture.guide.TeamID, fixture.userID, false)
 
 	// THEN
-	require.NoError(t, deleteErr)
-	require.NoError(t, deleteAgainErr)
-	require.NoError(t, restoreErr)
-	require.NoError(t, redeleteErr)
-	require.NoError(t, purgeErr)
-	require.NoError(t, purgeAgainErr)
-	assert.Equal(t, []uuid.UUID{guide.ID}, deleted)
-	assert.Empty(t, deletedAgain)
+	require.NoError(t, err)
 	require.Len(t, restored, 1)
-	assert.Equal(t, guide.ID, restored[0].ID)
-	assert.Equal(t, guide.TeamID, restored[0].TeamID)
+	assert.Equal(t, fixture.guide.ID, restored[0].ID)
+	assert.Equal(t, fixture.guide.TeamID, restored[0].TeamID)
 	assert.Equal(t, "Affected", restored[0].Title)
 	assert.Equal(t, models.StatusDraft, restored[0].Status)
-	assert.Equal(t, []uuid.UUID{guide.ID}, purged)
-	assert.Empty(t, purgedAgain)
+}
+
+func TestBunGuidesRepository_BulkPermanentlyDelete_ReturnsNewlyMarkedGuides(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name          string
+		alreadyMarked bool
+		wantMarked    bool
+	}{
+		{name: "returns the guides it marked", wantMarked: true},
+		{name: "returns nothing for a guide already marked", alreadyMarked: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newBulkGuidesFixture(t)
+			fixture.trash(t)
+			if tc.alreadyMarked {
+				fixture.markForPurge(t)
+			}
+
+			// WHEN
+			marked, err := fixture.repo.BulkPermanentlyDelete(context.Background(), fixture.requested, fixture.guide.TeamID, fixture.userID, false)
+
+			// THEN
+			require.NoError(t, err)
+			if !tc.wantMarked {
+				assert.Empty(t, marked)
+				return
+			}
+			assert.Equal(t, []uuid.UUID{fixture.guide.ID}, marked)
+		})
+	}
 }
 
 func TestBunGuidesRepository_GetMarkedForPurge(t *testing.T) {
 	t.Parallel()
 
-	// GIVEN
-	ctx := context.Background()
-	tx, err := guidesDB.Begin()
+	testCases := []struct {
+		name      string
+		marked    bool
+		otherUser bool
+		otherTeam bool
+		wantFound bool
+	}{
+		{name: "returns the marked guides", marked: true, wantFound: true},
+		{name: "ignores a trashed guide that is not marked"},
+		{name: "hides another user's guides", marked: true, otherUser: true},
+		{name: "hides another team's guides", marked: true, otherTeam: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newBulkGuidesFixture(t)
+			fixture.trash(t)
+			if tc.marked {
+				fixture.markForPurge(t)
+			}
+			teamID, userID := fixture.guide.TeamID, fixture.userID
+			if tc.otherUser {
+				userID = uuid.NewString()
+			}
+			if tc.otherTeam {
+				teamID = uuid.New()
+			}
+
+			// WHEN
+			found, err := fixture.repo.GetMarkedForPurge(context.Background(), fixture.requested, teamID, userID, false)
+
+			// THEN
+			require.NoError(t, err)
+			if !tc.wantFound {
+				assert.Empty(t, found)
+				return
+			}
+			assert.Equal(t, []uuid.UUID{fixture.guide.ID}, found)
+		})
+	}
+}
+
+type stepsRepositoryFixture struct {
+	tx    bun.Tx
+	repo  *steps.BunStepsRepository
+	guide *models.Guide
+}
+
+func newStepsRepositoryFixture(t *testing.T) *stepsRepositoryFixture {
+	t.Helper()
+
+	tx, err := stepsDB.Begin()
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	repo := guides.NewBunGuidesRepository(tx)
-	userID := insertTestUser(ctx, tx, t)
-	guide := seedGuide(t, tx, userID, "Pending purge")
-	requested := []uuid.UUID{guide.ID, uuid.New()}
-	_, deleteErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
+	t.Cleanup(func() { assert.NoError(t, tx.Rollback()) })
 
-	// WHEN
-	beforeMark, beforeMarkErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, userID, false)
-	_, markErr := repo.BulkPermanentlyDelete(ctx, requested, guide.TeamID, userID, false)
-	marked, markedErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, userID, false)
-	otherUser, otherUserErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, uuid.NewString(), false)
-	otherTeam, otherTeamErr := repo.GetMarkedForPurge(ctx, requested, uuid.New(), userID, false)
+	return &stepsRepositoryFixture{tx: tx, repo: steps.NewBunStepsRepository(tx), guide: seedGuide(t, tx, "", "Guide")}
+}
 
-	// THEN
-	require.NoError(t, deleteErr)
-	require.NoError(t, beforeMarkErr)
-	require.NoError(t, markErr)
-	require.NoError(t, markedErr)
-	require.NoError(t, otherUserErr)
-	require.NoError(t, otherTeamErr)
-	assert.Empty(t, beforeMark)
-	assert.Equal(t, []uuid.UUID{guide.ID}, marked)
-	assert.Empty(t, otherUser)
-	assert.Empty(t, otherTeam)
+func (f *stepsRepositoryFixture) stepWithMedia(stepID uuid.UUID, storagePaths ...string) *types.CreateStepDTO {
+	media := make([]*types.CreateMediaAssetDTO, len(storagePaths))
+	for index, path := range storagePaths {
+		media[index] = &types.CreateMediaAssetDTO{StoragePath: path}
+	}
+	return &types.CreateStepDTO{ID: stepID, GuideID: f.guide.ID, Type: models.StepTypeInteraction, MediaAssets: media}
+}
+
+func storagePaths(assets []*models.MediaAsset) []string {
+	paths := make([]string, len(assets))
+	for index, asset := range assets {
+		paths[index] = asset.StoragePath
+	}
+	return paths
 }
 
 func TestBunStepsRepository_Reorder_ReturnsMedia(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	ctx := context.Background()
-	tx, err := stepsDB.Begin()
+	fixture := newStepsRepositoryFixture(t)
+	first, err := fixture.repo.Create(context.Background(), fixture.stepWithMedia(uuid.New()))
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	repo := steps.NewBunStepsRepository(tx)
-	guide := seedGuide(t, tx, "", "Guide")
-	first, err := repo.Create(ctx, &types.CreateStepDTO{GuideID: guide.ID, Type: models.StepTypeInteraction})
-	require.NoError(t, err)
-	second, err := repo.Create(ctx, &types.CreateStepDTO{
-		ID: uuid.New(), GuideID: guide.ID, Type: models.StepTypeInteraction,
-		MediaAssets: []*types.CreateMediaAssetDTO{{StoragePath: "uploads/reorder/a.webp"}},
-	})
+	second, err := fixture.repo.Create(context.Background(), fixture.stepWithMedia(uuid.New(), "uploads/reorder/a.webp"))
 	require.NoError(t, err)
 
 	// WHEN
-	reordered, err := repo.Reorder(ctx, guide.ID.String(), second.ID.String(), nil, new(first.ID.String()))
+	reordered, err := fixture.repo.Reorder(context.Background(), fixture.guide.ID.String(), second.ID.String(), nil, new(first.ID.String()))
 
 	// THEN
 	require.NoError(t, err)
@@ -126,112 +249,156 @@ func TestBunStepsRepository_Reorder_ReturnsMedia(t *testing.T) {
 func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name         string
-		storagePaths []string
-		wantErr      bool
-	}{
-		{name: "inserts the step and its media together", storagePaths: []string{"uploads/atomic/a.webp", "uploads/atomic/b.webp"}},
-		{name: "persists nothing when a media insert fails", storagePaths: []string{"uploads/atomic/dup.webp", "uploads/atomic/dup.webp"}, wantErr: true},
-	}
+	// GIVEN
+	fixture := newStepsRepositoryFixture(t)
+	stepID := uuid.New()
+	paths := []string{"uploads/atomic/a.webp", "uploads/atomic/b.webp"}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	// WHEN
+	created, err := fixture.repo.Create(context.Background(), fixture.stepWithMedia(stepID, paths...))
 
-			// GIVEN
-			ctx := context.Background()
-			tx, err := stepsDB.Begin()
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = tx.Rollback() })
-			repo := steps.NewBunStepsRepository(tx)
-			guide := seedGuide(t, tx, "", "Guide")
-			stepID := uuid.New()
-			media := make([]*types.CreateMediaAssetDTO, len(tc.storagePaths))
-			for index, path := range tc.storagePaths {
-				media[index] = &types.CreateMediaAssetDTO{StoragePath: path}
-			}
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, stepID, created.ID)
+	assert.ElementsMatch(t, paths, storagePaths(created.MediaAssets))
+	stored, err := fixture.repo.GetByID(context.Background(), stepID.String())
+	require.NoError(t, err)
+	require.NotNil(t, stored)
+	assert.ElementsMatch(t, paths, storagePaths(stored.MediaAssets))
+}
 
-			// WHEN
-			created, createErr := repo.Create(ctx, &types.CreateStepDTO{ID: stepID, GuideID: guide.ID, Type: models.StepTypeInteraction, MediaAssets: media})
-			stored, getErr := repo.GetByID(ctx, stepID.String())
+func TestBunStepsRepository_Create_PersistsNothingWhenAMediaInsertFails(t *testing.T) {
+	t.Parallel()
 
-			// THEN
-			require.NoError(t, getErr)
-			if tc.wantErr {
-				require.Error(t, createErr)
-				assert.NotErrorIs(t, createErr, constants.ErrDuplicateClientID)
-				assert.NotErrorIs(t, createErr, constants.ErrCommitOutcomeUnknown)
-				assert.Nil(t, stored)
-				return
-			}
-			require.NoError(t, createErr)
-			assert.Equal(t, stepID, created.ID)
-			assert.Len(t, created.MediaAssets, 2)
-			require.NotNil(t, stored)
-			assert.Len(t, stored.MediaAssets, 2)
-		})
-	}
+	// GIVEN
+	fixture := newStepsRepositoryFixture(t)
+	stepID := uuid.New()
+
+	// WHEN
+	created, err := fixture.repo.Create(context.Background(), fixture.stepWithMedia(stepID, "uploads/atomic/dup.webp", "uploads/atomic/dup.webp"))
+
+	// THEN
+	require.ErrorContains(t, err, "duplicate key")
+	assert.NotErrorIs(t, err, constants.ErrDuplicateClientID)
+	assert.NotErrorIs(t, err, constants.ErrCommitOutcomeUnknown)
+	assert.Nil(t, created)
+	stored, err := fixture.repo.GetByID(context.Background(), stepID.String())
+	require.NoError(t, err)
+	assert.Nil(t, stored)
+}
+
+type guideExportsRepositoryFixture struct {
+	repo   *guideexports.BunGuideExportsRepository
+	userID string
+	guide  *models.Guide
+	export *models.GuideExport
+}
+
+func newGuideExportsRepositoryFixture(t *testing.T) *guideExportsRepositoryFixture {
+	t.Helper()
+
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, tx.Rollback()) })
+	repo := guideexports.NewBunGuideExportsRepository(tx)
+	userID := insertTestUser(context.Background(), tx, t)
+	guide := seedGuide(t, tx, userID, "Exported")
+	export, err := repo.Create(context.Background(), guide.ID, userID, models.ExportGuideFormatPDF)
+	require.NoError(t, err)
+
+	return &guideExportsRepositoryFixture{repo: repo, userID: userID, guide: guide, export: export}
+}
+
+func (f *guideExportsRepositoryFixture) setStatus(t *testing.T, status models.ExportStatus, storagePath string) {
+	t.Helper()
+
+	_, err := f.repo.UpdateStatus(context.Background(), f.export.ID, status, storagePath, "")
+	require.NoError(t, err)
 }
 
 func TestBunGuideExportsRepository_UpdateStatus(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	ctx := context.Background()
-	tx, err := guidesDB.Begin()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	repo := guideexports.NewBunGuideExportsRepository(tx)
-	userID := insertTestUser(ctx, tx, t)
-	guide := seedGuide(t, tx, userID, "Exported")
-	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
-	require.NoError(t, err)
+	fixture := newGuideExportsRepositoryFixture(t)
 
 	// WHEN
-	updated, updateErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusCompleted, "exports/a.pdf", "")
-	missing, missingErr := repo.UpdateStatus(ctx, uuid.New(), models.ExportStatusFailed, "", "boom")
+	updated, err := fixture.repo.UpdateStatus(context.Background(), fixture.export.ID, models.ExportStatusCompleted, "exports/a.pdf", "")
 
 	// THEN
-	require.NoError(t, updateErr)
+	require.NoError(t, err)
 	require.NotNil(t, updated)
-	assert.Equal(t, guide.ID, updated.GuideID)
-	assert.Equal(t, userID, updated.UserID)
+	assert.Equal(t, fixture.guide.ID, updated.GuideID)
+	assert.Equal(t, fixture.userID, updated.UserID)
 	assert.Equal(t, models.ExportStatusCompleted, updated.Status)
-	require.NotNil(t, updated.StoragePath)
-	assert.Equal(t, "exports/a.pdf", *updated.StoragePath)
-	require.NoError(t, missingErr)
-	assert.Nil(t, missing)
+	assert.Equal(t, new("exports/a.pdf"), updated.StoragePath)
+}
+
+func TestBunGuideExportsRepository_UpdateStatus_MissingExport(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newGuideExportsRepositoryFixture(t)
+
+	// WHEN
+	updated, err := fixture.repo.UpdateStatus(context.Background(), uuid.New(), models.ExportStatusFailed, "", "boom")
+
+	// THEN
+	require.NoError(t, err)
+	assert.Nil(t, updated)
 }
 
 func TestBunGuideExportsRepository_UpdateStatus_CompletedIsTerminal(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	ctx := context.Background()
-	tx, err := guidesDB.Begin()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	repo := guideexports.NewBunGuideExportsRepository(tx)
-	userID := insertTestUser(ctx, tx, t)
-	guide := seedGuide(t, tx, userID, "Exported")
-	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
-	require.NoError(t, err)
-	_, err = repo.UpdateStatus(ctx, export.ID, models.ExportStatusCompleted, "exports/a.pdf", "")
-	require.NoError(t, err)
+	fixture := newGuideExportsRepositoryFixture(t)
+	fixture.setStatus(t, models.ExportStatusCompleted, "exports/a.pdf")
 
 	// WHEN
-	reprocessed, updateErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
-	stored, getErr := repo.GetByID(ctx, export.ID, userID)
+	reprocessed, err := fixture.repo.UpdateStatus(context.Background(), fixture.export.ID, models.ExportStatusProcessing, "", "")
 
 	// THEN
-	require.NoError(t, updateErr)
-	require.NoError(t, getErr)
+	require.NoError(t, err)
 	assert.Nil(t, reprocessed)
+	stored, err := fixture.repo.GetByID(context.Background(), fixture.export.ID, fixture.userID)
+	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, models.ExportStatusCompleted, stored.Status)
-	require.NotNil(t, stored.StoragePath)
-	assert.Equal(t, "exports/a.pdf", *stored.StoragePath)
+	assert.Equal(t, new("exports/a.pdf"), stored.StoragePath)
+}
+
+func TestBunGuideExportsRepository_UpdateStatus_ReportsThePreviousStatus(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name       string
+		processing bool
+		want       models.ExportStatus
+	}{
+		{name: "reports pending on the first attempt", want: models.ExportStatusPending},
+		{name: "reports processing when the status does not change", processing: true, want: models.ExportStatusProcessing},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newGuideExportsRepositoryFixture(t)
+			if tc.processing {
+				fixture.setStatus(t, models.ExportStatusProcessing, "")
+			}
+
+			// WHEN
+			updated, err := fixture.repo.UpdateStatus(context.Background(), fixture.export.ID, models.ExportStatusProcessing, "", "")
+
+			// THEN
+			require.NoError(t, err)
+			require.NotNil(t, updated)
+			assert.Equal(t, tc.want, updated.PreviousStatus)
+		})
+	}
 }
 
 func TestBunGuidesRepository_PermanentlyDelete_MarksOnlyOnce(t *testing.T) {
@@ -240,7 +407,10 @@ func TestBunGuidesRepository_PermanentlyDelete_MarksOnlyOnce(t *testing.T) {
 	// GIVEN
 	ctx := context.Background()
 	guide := seedGuide(t, guidesDB, "", "Purged concurrently")
-	t.Cleanup(func() { _, _ = guidesDB.NewRaw("DELETE FROM guides WHERE id = ?", guide.ID).Exec(ctx) })
+	t.Cleanup(func() {
+		_, err := guidesDB.NewRaw("DELETE FROM guides WHERE id = ?", guide.ID).Exec(ctx)
+		assert.NoError(t, err)
+	})
 	repo := guides.NewBunGuidesRepository(guidesDB)
 	_, err := repo.Delete(ctx, guide.ID.String())
 	require.NoError(t, err)
@@ -275,65 +445,63 @@ func TestBunGuidesRepository_PermanentlyDelete_MarksOnlyOnce(t *testing.T) {
 	assert.Equal(t, 1, firstMarks)
 }
 
-func TestBunGuidesRepository_PurgeAndRestore(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	ctx := context.Background()
-	tx, err := guidesDB.Begin()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	repo := guides.NewBunGuidesRepository(tx)
-	userID := insertTestUser(ctx, tx, t)
-	marked := seedGuide(t, tx, userID, "Marked")
-	restoredEarlier := seedGuide(t, tx, userID, "Restored while marked")
-	_, err = repo.Delete(ctx, marked.ID.String())
-	require.NoError(t, err)
-	_, _, err = repo.PermanentlyDelete(ctx, marked.ID.String())
-	require.NoError(t, err)
-	_, err = tx.NewRaw("UPDATE guides SET purge_requested_at = NOW() WHERE id = ?", restoredEarlier.ID).Exec(ctx)
-	require.NoError(t, err)
-
-	// WHEN
-	single, singleErr := repo.Restore(ctx, marked.ID.String())
-	bulk, bulkErr := repo.BulkRestore(ctx, []uuid.UUID{marked.ID}, marked.TeamID, userID, false)
-	pending, pendingErr := repo.GetPendingPurge(ctx)
-
-	// THEN
-	require.NoError(t, singleErr)
-	require.NoError(t, bulkErr)
-	require.NoError(t, pendingErr)
-	assert.Nil(t, single)
-	assert.Empty(t, bulk)
-	assert.Contains(t, pending, marked.ID)
-	assert.NotContains(t, pending, restoredEarlier.ID)
+type purgeFixture struct {
+	*bulkGuidesFixture
 }
 
-func TestBunGuideExportsRepository_UpdateStatus_ReportsThePreviousStatus(t *testing.T) {
+func newMarkedForPurgeFixture(t *testing.T) *purgeFixture {
+	t.Helper()
+
+	fixture := &purgeFixture{bulkGuidesFixture: newBulkGuidesFixture(t)}
+	fixture.trash(t)
+	fixture.markForPurge(t)
+
+	return fixture
+}
+
+func TestBunGuidesRepository_Restore_RefusesAGuideMarkedForPurge(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	ctx := context.Background()
-	tx, err := guidesDB.Begin()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	repo := guideexports.NewBunGuideExportsRepository(tx)
-	userID := insertTestUser(ctx, tx, t)
-	guide := seedGuide(t, tx, userID, "Exported")
-	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
-	require.NoError(t, err)
+	fixture := newMarkedForPurgeFixture(t)
 
 	// WHEN
-	first, firstErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
-	again, againErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
+	restored, err := fixture.repo.Restore(context.Background(), fixture.guide.ID.String())
 
 	// THEN
-	require.NoError(t, firstErr)
-	require.NoError(t, againErr)
-	require.NotNil(t, first)
-	require.NotNil(t, again)
-	assert.Equal(t, models.ExportStatusPending, first.PreviousStatus)
-	assert.Equal(t, models.ExportStatusProcessing, again.PreviousStatus)
+	require.NoError(t, err)
+	assert.Nil(t, restored)
+}
+
+func TestBunGuidesRepository_BulkRestore_SkipsAGuideMarkedForPurge(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newMarkedForPurgeFixture(t)
+
+	// WHEN
+	restored, err := fixture.repo.BulkRestore(context.Background(), fixture.requested, fixture.guide.TeamID, fixture.userID, false)
+
+	// THEN
+	require.NoError(t, err)
+	assert.Empty(t, restored)
+}
+
+func TestBunGuidesRepository_GetPendingPurge_SkipsRestoredGuides(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newMarkedForPurgeFixture(t)
+	restoredWhileMarked := seedGuide(t, fixture.tx, fixture.userID, "Restored while marked")
+	fixture.setColumn(t, restoredWhileMarked.ID, "purge_requested_at", time.Now())
+
+	// WHEN
+	pending, err := fixture.repo.GetPendingPurge(context.Background())
+
+	// THEN
+	require.NoError(t, err)
+	assert.Contains(t, pending, fixture.guide.ID)
+	assert.NotContains(t, pending, restoredWhileMarked.ID)
 }
 
 type cancelAfterMediaInsert struct{ cancel context.CancelFunc }
@@ -353,7 +521,10 @@ func TestBunStepsRepository_Create_ReportsAnUnknownCommitOutcome(t *testing.T) {
 
 	// GIVEN
 	guide := seedGuide(t, stepsDB, "", "Commit fails")
-	t.Cleanup(func() { _, _ = stepsDB.NewRaw("DELETE FROM guides WHERE id = ?", guide.ID).Exec(context.Background()) })
+	t.Cleanup(func() {
+		_, err := stepsDB.NewRaw("DELETE FROM guides WHERE id = ?", guide.ID).Exec(context.Background())
+		assert.NoError(t, err)
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	db := bun.NewDB(stepsDB.DB, pgdialect.New())
