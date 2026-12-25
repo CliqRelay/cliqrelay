@@ -1,288 +1,118 @@
 package steps_test
 
 import (
-	"log/slog"
 	"net/http"
-	"os"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/constants"
 	handlerssteps "github.com/CliqRelay/cliqrelay/handlers/steps"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
-	"github.com/CliqRelay/cliqrelay/usecases"
 )
 
 func TestUpdateStepHandler(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name           string
-		stepID         string
-		payload        any
-		rawBody        []byte
-		setup          func(*tests.MockStepsRepository, *tests.MockGuidesRepository)
-		expectedStatus int
-		expectedBody   string
-		responseKey    string
+	action := types.UpdateStepRequest{Action: new(models.StepActionNavigation)}
+
+	testCases := []struct {
+		name      string
+		payload   types.UpdateStepRequest
+		stepErr   error
+		authzErr  error
+		updateErr error
+		wantErr   error
 	}{
-		{
-			name:   "success",
-			stepID: uuid.New().String(),
-			payload: types.UpdateStepRequest{
-				Action: new(models.StepActionNavigation),
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				guideID := uuid.New()
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Twice()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockStepsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Action:    new(models.StepActionNavigation),
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedBody:   "navigation",
-		},
-		{
-			name:   "updates canvas content",
-			stepID: uuid.New().String(),
-			payload: types.UpdateStepRequest{
-				Type: new(models.StepType(models.StepTypeCanvas)),
-				CanvasContent: &models.StepCanvasContent{
-					Type: models.StepCanvasTypeCallout,
-				},
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				guideID := uuid.New()
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Twice()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockStepsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Type:      models.StepTypeCanvas,
-						CanvasContent: &models.StepCanvasContent{
-							Type: models.StepCanvasTypeCallout,
-						},
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedBody:   "canvas",
-			responseKey:    "step.type",
-		},
-		{
-			name:   "updates code canvas content",
-			stepID: uuid.New().String(),
-			payload: types.UpdateStepRequest{
-				Type: new(models.StepType(models.StepTypeCanvas)),
-				CanvasContent: &models.StepCanvasContent{
-					Type:     models.StepCanvasTypeCode,
-					Language: new("bash"),
-					Code:     new("pnpm install"),
-					Caption:  new("install.sh"),
-				},
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				guideID := uuid.New()
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Type:      models.StepTypeCanvas,
-						CanvasContent: &models.StepCanvasContent{
-							Type: models.StepCanvasTypeTip,
-						},
-					}, nil).
-					Twice()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockStepsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Type:      models.StepTypeCanvas,
-						CanvasContent: &models.StepCanvasContent{
-							Type:     models.StepCanvasTypeCode,
-							Language: new("bash"),
-							Code:     new("pnpm install"),
-							Caption:  new("install.sh"),
-						},
-					}, nil).
-					Once()
-			},
-			expectedStatus: http.StatusOK,
-			expectedBody:   "canvas",
-			responseKey:    "step.type",
-		},
-		{
-			name:           "invalid JSON body",
-			stepID:         uuid.New().String(),
-			rawBody:        []byte("{invalid json}"),
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "invalid character",
-		},
-		{
-			name:   "validation error",
-			stepID: uuid.New().String(),
-			payload: types.UpdateStepRequest{
-				Action: new(models.StepAction("invalid_action")),
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "failed on the 'oneof' tag",
-		},
-		{
-			name:   "canvas step with action rejected",
-			stepID: uuid.New().String(),
-			payload: types.UpdateStepRequest{
-				Type:   new(models.StepType(models.StepTypeCanvas)),
-				Action: new(models.StepActionClick),
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "action is not applicable for canvas steps",
-		},
-		{
-			name:   "interaction step with canvas_content rejected",
-			stepID: uuid.New().String(),
-			payload: types.UpdateStepRequest{
-				Type: new(models.StepType(models.StepTypeInteraction)),
-				CanvasContent: &models.StepCanvasContent{
-					Type: models.StepCanvasTypeCallout,
-				},
-			},
-			setup:          func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {},
-			expectedStatus: http.StatusUnprocessableEntity,
-			expectedBody:   "canvas_content is not applicable for interaction steps",
-		},
-		{
-			name:   "service error",
-			stepID: uuid.New().String(),
-			payload: types.UpdateStepRequest{
-				Action: new(models.StepActionClick),
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				guideID := uuid.New()
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   guideID,
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Twice()
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).
-					Return(&models.Guide{
-						ID:        guideID,
-						CreatorID: new("test-user-123"),
-						Title:     "Test Guide",
-						Status:    models.StatusDraft,
-					}, nil).
-					Once()
-				mockStepsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			expectedStatus: http.StatusInternalServerError,
-			expectedBody:   assert.AnError.Error(),
-		},
+		{name: "updates the action", payload: action},
+		{name: "updates to a callout canvas", payload: types.UpdateStepRequest{Type: new(models.StepTypeCanvas), CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCallout}}},
+		{name: "updates code canvas content", payload: types.UpdateStepRequest{Type: new(models.StepTypeCanvas), CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCode, Language: new("bash"), Code: new("pnpm install"), Caption: new("install.sh")}}},
+		{name: "reports a missing step", payload: action, stepErr: constants.ErrStepNotFound, wantErr: constants.ErrStepNotFound},
+		{name: "reports an actor who cannot edit the guide", payload: action, authzErr: constants.ErrGuideEditDenied, wantErr: constants.ErrGuideEditDenied},
+		{name: "reports an update failure", payload: action, updateErr: assert.AnError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			stepID := tt.stepID
-			path := "/api/v1/steps/" + stepID
-
-			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockStepsRepo, mockGuidesRepo)
-			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			mockAuthz := new(tests.MockAuthorizationService)
-			mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, nil, nil)
-			uc := usecases.NewStepsUseCase(mockAuthz, svc, guidesSvc)
-			handler := handlerssteps.NewUpdateStepHandler(uc)
-
-			var req tests.HandlerTestRequest
-			if tt.rawBody != nil {
-				req = tests.NewRawHandlerRequest(t, http.MethodPatch, path, tt.rawBody)
-			} else {
-				req = tests.NewHandlerRequest(t, http.MethodPatch, path, tt.payload)
+			// GIVEN
+			fixture := newStepHandlerFixture(t)
+			guide := newTestGuide()
+			step := newTestStep(guide.ID)
+			updated := *step
+			if tc.payload.Type != nil {
+				updated.Type = *tc.payload.Type
 			}
-			req.Req.SetPathValue("id", stepID)
-			handler.Handle()(req.W, req.Req)
-
-			tests.AssertResponseStatus(t, req.ReqCtx, tt.expectedStatus)
-
-			if tt.expectedBody != "" {
-				if tt.expectedStatus == http.StatusOK {
-					key := tt.responseKey
-					if key == "" {
-						key = "step.action"
-					}
-					tests.AssertResponseContains(t, req.ReqCtx, key, tt.expectedBody)
+			updated.Action, updated.CanvasContent = tc.payload.Action, tc.payload.CanvasContent
+			fixture.expectStepAccess("CanEditGuide", step, guide, tc.stepErr, tc.authzErr)
+			if tc.stepErr == nil && tc.authzErr == nil {
+				call := fixture.steps.On("Update", mock.Anything, tests.NewTestActor(), step.ID.String(), &tc.payload)
+				if tc.updateErr != nil {
+					call.Return(nil, tc.updateErr).Once()
 				} else {
-					tests.AssertResponseMessage(t, req.ReqCtx, tt.expectedBody)
+					call.Return(&updated, nil).Once()
 				}
 			}
+			request := tests.NewHandlerRequest(t, http.MethodPatch, "/api/v1/steps/"+step.ID.String(), tc.payload)
+			request.Req.SetPathValue("id", step.ID.String())
 
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			// WHEN
+			handlerssteps.NewUpdateStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			if tc.wantErr != nil {
+				require.Equal(t, http.StatusInternalServerError, request.ReqCtx.ResponseStatus)
+				tests.AssertResponseMessage(t, request.ReqCtx, tc.wantErr.Error())
+				return
+			}
+
+			require.Equal(t, http.StatusOK, request.ReqCtx.ResponseStatus)
+			var response types.UpdateStepResponse
+			tests.DecodeResponsePayload(t, request.ReqCtx, &response)
+			require.NotNil(t, response.Step)
+			assert.Equal(t, updated.Type, response.Step.Type)
+			assert.Equal(t, updated.Action, response.Step.Action)
+			assert.Equal(t, updated.CanvasContent, response.Step.CanvasContent)
+		})
+	}
+}
+
+func TestUpdateStepHandler_InvalidRequest(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name        string
+		body        string
+		wantMessage string
+	}{
+		{name: "rejects a malformed body", body: "{invalid json}", wantMessage: "invalid character"},
+		{name: "rejects an unknown action", body: `{"action":"invalid_action"}`, wantMessage: "failed on the 'oneof' tag"},
+		{name: "rejects an action on a canvas step", body: `{"type":"canvas","action":"click"}`, wantMessage: "action is not applicable for canvas steps"},
+		{name: "rejects canvas content on an interaction step", body: `{"type":"interaction","canvas_content":{"type":"callout"}}`, wantMessage: "canvas_content is not applicable for interaction steps"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newStepHandlerFixture(t)
+			stepID := uuid.NewString()
+			request := tests.NewRawHandlerRequest(t, http.MethodPatch, "/api/v1/steps/"+stepID, []byte(tc.body))
+			request.Req.SetPathValue("id", stepID)
+
+			// WHEN
+			handlerssteps.NewUpdateStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+			// THEN
+			require.Equal(t, http.StatusUnprocessableEntity, request.ReqCtx.ResponseStatus)
+			tests.AssertResponseMessage(t, request.ReqCtx, tc.wantMessage)
 		})
 	}
 }
