@@ -62,21 +62,46 @@ func (r *BunGuideExportsRepository) GetByID(ctx context.Context, id uuid.UUID, u
 
 // UpdateStatus returns nil when the export is missing or already completed.
 func (r *BunGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status models.ExportStatus, storagePath string, errMsg string) (*models.GuideExport, error) {
-	export := &models.GuideExport{
-		ID:           id,
-		Status:       status,
-		StoragePath:  &storagePath,
-		ErrorMessage: &errMsg,
+	var updated *models.GuideExport
+
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var previous models.ExportStatus
+		err := tx.NewSelect().
+			Model((*models.GuideExport)(nil)).
+			Column("status").
+			Where("id = ?", id).
+			For("UPDATE").
+			Scan(ctx, &previous)
+		if errors.Is(err, sql.ErrNoRows) || previous == models.ExportStatusCompleted {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		export := &models.GuideExport{
+			ID:           id,
+			Status:       status,
+			StoragePath:  &storagePath,
+			ErrorMessage: &errMsg,
+		}
+		query := tx.NewUpdate().
+			Model(export).
+			Column("status", "storage_path", "error_message").
+			WherePK().
+			Returning("*")
+
+		updated, err = dbutil.ExecReturningOne(ctx, query, export)
+		if updated != nil {
+			updated.PreviousStatus = previous
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	query := r.db.NewUpdate().
-		Model(export).
-		Column("status", "storage_path", "error_message").
-		WherePK().
-		Where("status != ?", models.ExportStatusCompleted).
-		Returning("*")
-
-	return dbutil.ExecReturningOne(ctx, query, export)
+	return updated, nil
 }
 
 func (r *BunGuideExportsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {

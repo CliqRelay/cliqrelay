@@ -23,7 +23,7 @@ type GuidesRepository interface {
 	Archive(ctx context.Context, id string) (*models.Guide, error)
 	Unarchive(ctx context.Context, id string) (*models.Guide, error)
 	Restore(ctx context.Context, id string) (*models.Guide, error)
-	PermanentlyDelete(ctx context.Context, id string) (*models.Guide, error)
+	PermanentlyDelete(ctx context.Context, id string) (*models.Guide, bool, error)
 	HardDelete(ctx context.Context, id string) error
 	UpdateDuration(ctx context.Context, id string, durationSeconds int) (*models.Guide, error)
 	GetCount(ctx context.Context, filter *types.GuideFilter) (int, error)

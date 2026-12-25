@@ -734,7 +734,7 @@ func (s *GuidesService) PermanentlyDelete(ctx context.Context, actor *authulamod
 		return nil, constants.ErrGuideNotFound
 	}
 
-	deleted, err := s.guidesRepo.PermanentlyDelete(ctx, guideID)
+	deleted, newlyMarked, err := s.guidesRepo.PermanentlyDelete(ctx, guideID)
 	if err != nil {
 		return nil, err
 	}
@@ -747,7 +747,7 @@ func (s *GuidesService) PermanentlyDelete(ctx context.Context, actor *authulamod
 		slog.Error("failed to publish purge event", "guide_id", guideID, "err", err)
 	}
 
-	if existing.PurgeRequestedAt == nil {
+	if newlyMarked {
 		emitGuideDeleted(ctx, "guide.permanently_deleted", s.hooks.AfterPermanentDeleteHooks(), actor, deleted)
 	}
 

@@ -3,7 +3,6 @@ package guides_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
@@ -91,12 +90,12 @@ func TestGuidesService_PermanentlyDelete_Hooks(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name             string
-		alreadyRequested bool
-		wantNames        []string
+		name      string
+		marked    bool
+		wantNames []string
 	}{
-		{name: "emits once the purge is requested", wantNames: []string{"guide.permanently_deleted"}},
-		{name: "does not emit again for a retried request", alreadyRequested: true, wantNames: []string{}},
+		{name: "emits when this request marks the guide", marked: true, wantNames: []string{"guide.permanently_deleted"}},
+		{name: "does not emit when the guide was already marked", wantNames: []string{}},
 	}
 
 	for _, tc := range cases {
@@ -105,11 +104,8 @@ func TestGuidesService_PermanentlyDelete_Hooks(t *testing.T) {
 
 			// GIVEN
 			fixture := newGuidesLifecycleFixture(t)
-			if tc.alreadyRequested {
-				fixture.guide.PurgeRequestedAt = new(time.Now())
-			}
 			fixture.expectGetByID(fixture.guide)
-			fixture.guides.On("PermanentlyDelete", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Once()
+			fixture.guides.On("PermanentlyDelete", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, tc.marked, nil).Once()
 
 			// WHEN
 			_, err := fixture.service.PermanentlyDelete(context.Background(), fixture.actor, fixture.guide.ID.String())

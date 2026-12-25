@@ -361,10 +361,19 @@ func (r *BunGuidesRepository) Unarchive(ctx context.Context, id string) (*models
 	})
 }
 
-func (r *BunGuidesRepository) PermanentlyDelete(ctx context.Context, id string) (*models.Guide, error) {
-	return r.updateOne(ctx, id, "deleted_at IS NOT NULL", func(q *bun.UpdateQuery) {
+// PermanentlyDelete also reports whether this call was the one that marked the guide for purge.
+func (r *BunGuidesRepository) PermanentlyDelete(ctx context.Context, id string) (*models.Guide, bool, error) {
+	mark := func(q *bun.UpdateQuery) {
 		q.Set("purge_requested_at = ?", time.Now().UTC())
-	})
+	}
+
+	guide, err := r.updateOne(ctx, id, "deleted_at IS NOT NULL AND purge_requested_at IS NULL", mark)
+	if err != nil || guide != nil {
+		return guide, guide != nil, err
+	}
+
+	guide, err = r.updateOne(ctx, id, "deleted_at IS NOT NULL", mark)
+	return guide, false, err
 }
 
 func (r *BunGuidesRepository) GetCount(ctx context.Context, filter *types.GuideFilter) (int, error) {
@@ -434,6 +443,7 @@ func (r *BunGuidesRepository) BulkRestore(ctx context.Context, ids []uuid.UUID, 
 		Where("id IN (?)", bun.List(ids)).
 		Where("team_id = ?", teamID).
 		Where("deleted_at IS NOT NULL").
+		Where("purge_requested_at IS NULL").
 		Where("(creator_id = ? OR (? AND visibility IN (?)))", actorID, isAdmin, bun.List([]string{string(models.VisibilityTeam), string(models.VisibilityPublic)}))
 
 	restored := make([]*models.Guide, 0)
@@ -488,6 +498,7 @@ func (r *BunGuidesRepository) GetPendingPurge(ctx context.Context) ([]uuid.UUID,
 	err := r.db.NewSelect().
 		Model((*models.Guide)(nil)).
 		Column("id").
+		Where("deleted_at IS NOT NULL").
 		Where("purge_requested_at IS NOT NULL OR deleted_at < NOW() - INTERVAL '30 days'").
 		Order("deleted_at ASC").
 		Limit(1000).
@@ -504,7 +515,7 @@ func (r *BunGuidesRepository) HardDelete(ctx context.Context, id string) error {
 }
 
 func (r *BunGuidesRepository) Restore(ctx context.Context, id string) (*models.Guide, error) {
-	return r.updateOne(ctx, id, "deleted_at IS NOT NULL", func(q *bun.UpdateQuery) {
+	return r.updateOne(ctx, id, "deleted_at IS NOT NULL AND purge_requested_at IS NULL", func(q *bun.UpdateQuery) {
 		q.Set("status = ?", models.StatusDraft).
 			Set("restored_at = ?", time.Now()).
 			Set("published_at = NULL").

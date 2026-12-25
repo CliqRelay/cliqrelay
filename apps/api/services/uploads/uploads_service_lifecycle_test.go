@@ -120,3 +120,40 @@ func TestUploadsService_ReplaceUpload_QueuesCleanupBeforeRunningHooks(t *testing
 	require.NoError(t, queueErr)
 	assert.Equal(t, int64(1), queued)
 }
+
+func TestUploadsService_ReplaceUpload_QueuesCleanupWhenTheRequestIsCancelled(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New()}
+	step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
+	path := fmt.Sprintf("uploads/guides/%s/steps/%s/2.webp", guide.ID, step.ID)
+	removed := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: "old.webp"}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	guides := new(tests.MockGuidesRepository)
+	steps := new(tests.MockStepsRepository)
+	steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
+	media := new(tests.MockMediaAssetsRepository)
+	media.On("LockStepForUpdate", mock.Anything, step.ID).Return(nil).Once()
+	media.On("DeleteByStepID", mock.Anything, step.ID.String()).Return([]*models.MediaAsset{removed}, nil).Once()
+	media.On("Create", mock.Anything, mock.Anything).
+		Run(func(mock.Arguments) { cancel() }).
+		Return(&models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: path}, nil).Once()
+	presign := new(tests.MockPresignService)
+	presign.On("GetURL", mock.Anything, "bucket", path).Return("https://cdn/asset", nil).Once()
+	redisClient := tests.NewTestRedisClient(t)
+	service := uploadsservice.NewUploadsService(guides, steps, media, presign, redisClient, nil, "bucket", nil)
+
+	// WHEN
+	_, err := service.ReplaceUpload(ctx, &authulamodels.Actor{ID: "user-1"}, &types.ReplaceUploadDTO{
+		StepID: step.ID.String(), StoragePath: path, MimeType: new(constants.StepUploadContentType), FileSize: new(1024),
+	})
+
+	// THEN
+	require.NoError(t, err)
+	queued, err := redisClient.XLen(context.Background(), events.TopicMediaAssets).Result()
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), queued)
+}

@@ -226,3 +226,42 @@ func TestExportService_RequestExport_StalledHookStillReturnsTheExport(t *testing
 		t.Fatal("request is still waiting for the stalled hook")
 	}
 }
+
+func TestExportService_GenerateExport_EmitsProcessingOnlyWhenTheStatusChanges(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		previous  models.ExportStatus
+		wantNames []string
+	}{
+		{name: "announces a first attempt", previous: models.ExportStatusPending, wantNames: []string{"guide_export.processing", "guide_export.failed"}},
+		{name: "announces a retry of a failed export", previous: models.ExportStatusFailed, wantNames: []string{"guide_export.processing", "guide_export.failed"}},
+		{name: "stays quiet when the export is already processing", previous: models.ExportStatusProcessing, wantNames: []string{"guide_export.failed"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newExportLifecycleFixture(t, nil)
+			processing, failed := *fixture.export, *fixture.export
+			processing.PreviousStatus = tc.previous
+			failed.PreviousStatus = models.ExportStatusProcessing
+			fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusProcessing, "", "").Return(&processing, nil).Once()
+			fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
+			fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusFailed, "", mock.Anything).
+				Run(func(mock.Arguments) { failed.Status = models.ExportStatusFailed }).
+				Return(&failed, nil).Once()
+			processing.Status = models.ExportStatusProcessing
+
+			// WHEN
+			err := fixture.service.GenerateExport(context.Background(), fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
+
+			// THEN
+			require.ErrorIs(t, err, assert.AnError)
+			assert.Equal(t, tc.wantNames, fixture.recorder.Names())
+		})
+	}
+}

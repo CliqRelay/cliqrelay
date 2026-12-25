@@ -2,6 +2,7 @@ package steps_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -952,6 +953,7 @@ func TestStepsService_Duplicate(t *testing.T) {
 		wantCreate     bool
 		wantInsertSide string
 		wantErr        error
+		wantKept       bool
 	}{
 		{name: "duplicates a step without media", stepID: stepID.String(), source: newSourceStep(), wantCreate: true, wantInsertSide: "after"},
 		{name: "copies media into the new step in the same write", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), wantCopied: []string{firstPath, secondPath}, wantCreate: true, wantInsertSide: "after"},
@@ -962,6 +964,7 @@ func TestStepsService_Duplicate(t *testing.T) {
 		{name: "returns not found for a missing step", stepID: stepID.String(), wantErr: constants.ErrStepNotFound},
 		{name: "persists nothing when a copy fails", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), copyErrors: map[string]error{secondPath: assert.AnError}, wantCopied: []string{firstPath, secondPath}, wantErr: constants.ErrMediaAssetCopyFailed},
 		{name: "returns the error when the write fails", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: assert.AnError, wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: assert.AnError},
+		{name: "keeps the copies when the write may have committed", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: fmt.Errorf("%w: %w", constants.ErrCommitOutcomeUnknown, assert.AnError), wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: constants.ErrCommitOutcomeUnknown, wantKept: true},
 	}
 
 	for _, tt := range cases {
@@ -1014,7 +1017,11 @@ func TestStepsService_Duplicate(t *testing.T) {
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				assert.Nil(t, step)
-				assert.Equal(t, copiedTo, queuedCopyDiscards(t, redisClient))
+				if tt.wantKept {
+					assert.Empty(t, queuedCopyDiscards(t, redisClient))
+				} else {
+					assert.Equal(t, copiedTo, queuedCopyDiscards(t, redisClient))
+				}
 			} else {
 				require.NoError(t, err)
 				require.NotNil(t, step)

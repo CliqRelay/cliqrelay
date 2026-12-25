@@ -186,7 +186,7 @@ func (s *ExportService) updateStatus(
 	if err != nil {
 		return nil, err
 	}
-	if export != nil {
+	if export != nil && export.PreviousStatus != status {
 		s.emit(ctx, event, hooks, "", export)
 	}
 	return export, nil

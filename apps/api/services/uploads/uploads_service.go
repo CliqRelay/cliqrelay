@@ -141,11 +141,13 @@ func (s *UploadsService) ReplaceUpload(ctx context.Context, actor *authulamodels
 		return nil, fmt.Errorf("failed to replace media asset: %w", err)
 	}
 
+	// The rows are already gone, so a cancelled request must not lose the cleanup.
+	cleanupCtx := context.WithoutCancel(ctx)
 	for _, asset := range removed {
 		if asset.StoragePath == created.StoragePath {
 			continue
 		}
-		if err := events.Publish(ctx, s.redisClient, events.TopicMediaAssets, events.EventTypeMediaAssetDeleted, &events.MediaAssetDeletePayload{
+		if err := events.Publish(cleanupCtx, s.redisClient, events.TopicMediaAssets, events.EventTypeMediaAssetDeleted, &events.MediaAssetDeletePayload{
 			StepID:      dto.StepID,
 			StoragePath: asset.StoragePath,
 		}); err != nil {

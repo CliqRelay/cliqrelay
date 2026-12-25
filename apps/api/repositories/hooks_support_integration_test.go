@@ -2,11 +2,15 @@ package repositories_test
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/models"
@@ -157,6 +161,7 @@ func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 			if tc.wantErr {
 				require.Error(t, createErr)
 				assert.NotErrorIs(t, createErr, constants.ErrDuplicateClientID)
+				assert.NotErrorIs(t, createErr, constants.ErrCommitOutcomeUnknown)
 				assert.Nil(t, stored)
 				return
 			}
@@ -227,4 +232,141 @@ func TestBunGuideExportsRepository_UpdateStatus_CompletedIsTerminal(t *testing.T
 	assert.Equal(t, models.ExportStatusCompleted, stored.Status)
 	require.NotNil(t, stored.StoragePath)
 	assert.Equal(t, "exports/a.pdf", *stored.StoragePath)
+}
+
+func TestBunGuidesRepository_PermanentlyDelete_MarksOnlyOnce(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	guide := seedGuide(t, guidesDB, "", "Purged concurrently")
+	t.Cleanup(func() { _, _ = guidesDB.NewRaw("DELETE FROM guides WHERE id = ?", guide.ID).Exec(ctx) })
+	repo := guides.NewBunGuidesRepository(guidesDB)
+	_, err := repo.Delete(ctx, guide.ID.String())
+	require.NoError(t, err)
+
+	const callers = 5
+	var wg sync.WaitGroup
+	results := make(chan bool, callers)
+	errs := make(chan error, callers)
+
+	// WHEN
+	for range callers {
+		wg.Go(func() {
+			_, marked, err := repo.PermanentlyDelete(ctx, guide.ID.String())
+			results <- marked
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+
+	// THEN
+	for err := range errs {
+		require.NoError(t, err)
+	}
+	firstMarks := 0
+	for marked := range results {
+		if marked {
+			firstMarks++
+		}
+	}
+	assert.Equal(t, 1, firstMarks)
+}
+
+func TestBunGuidesRepository_PurgeAndRestore(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guides.NewBunGuidesRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	marked := seedGuide(t, tx, userID, "Marked")
+	restoredEarlier := seedGuide(t, tx, userID, "Restored while marked")
+	_, err = repo.Delete(ctx, marked.ID.String())
+	require.NoError(t, err)
+	_, _, err = repo.PermanentlyDelete(ctx, marked.ID.String())
+	require.NoError(t, err)
+	_, err = tx.NewRaw("UPDATE guides SET purge_requested_at = NOW() WHERE id = ?", restoredEarlier.ID).Exec(ctx)
+	require.NoError(t, err)
+
+	// WHEN
+	single, singleErr := repo.Restore(ctx, marked.ID.String())
+	bulk, bulkErr := repo.BulkRestore(ctx, []uuid.UUID{marked.ID}, marked.TeamID, userID, false)
+	pending, pendingErr := repo.GetPendingPurge(ctx)
+
+	// THEN
+	require.NoError(t, singleErr)
+	require.NoError(t, bulkErr)
+	require.NoError(t, pendingErr)
+	assert.Nil(t, single)
+	assert.Empty(t, bulk)
+	assert.Contains(t, pending, marked.ID)
+	assert.NotContains(t, pending, restoredEarlier.ID)
+}
+
+func TestBunGuideExportsRepository_UpdateStatus_ReportsThePreviousStatus(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guideexports.NewBunGuideExportsRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Exported")
+	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
+	require.NoError(t, err)
+
+	// WHEN
+	first, firstErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
+	again, againErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
+
+	// THEN
+	require.NoError(t, firstErr)
+	require.NoError(t, againErr)
+	require.NotNil(t, first)
+	require.NotNil(t, again)
+	assert.Equal(t, models.ExportStatusPending, first.PreviousStatus)
+	assert.Equal(t, models.ExportStatusProcessing, again.PreviousStatus)
+}
+
+type cancelAfterMediaInsert struct{ cancel context.CancelFunc }
+
+func (h cancelAfterMediaInsert) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	return ctx
+}
+
+func (h cancelAfterMediaInsert) AfterQuery(_ context.Context, event *bun.QueryEvent) {
+	if strings.HasPrefix(event.Query, `INSERT INTO "media_assets"`) {
+		h.cancel()
+	}
+}
+
+func TestBunStepsRepository_Create_ReportsAnUnknownCommitOutcome(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	guide := seedGuide(t, stepsDB, "", "Commit fails")
+	t.Cleanup(func() { _, _ = stepsDB.NewRaw("DELETE FROM guides WHERE id = ?", guide.ID).Exec(context.Background()) })
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	db := bun.NewDB(stepsDB.DB, pgdialect.New())
+	db.AddQueryHook(cancelAfterMediaInsert{cancel: cancel})
+	repo := steps.NewBunStepsRepository(db)
+
+	// WHEN
+	created, err := repo.Create(ctx, &types.CreateStepDTO{
+		GuideID: guide.ID, Type: models.StepTypeInteraction,
+		MediaAssets: []*types.CreateMediaAssetDTO{{StoragePath: "uploads/unknown/" + uuid.NewString() + ".webp"}},
+	})
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrCommitOutcomeUnknown)
+	assert.Nil(t, created)
 }

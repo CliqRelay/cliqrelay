@@ -48,6 +48,9 @@ func (r *BunStepsRepository) Create(ctx context.Context, dto *types.CreateStepDT
 		ClientStepID:  dto.ClientStepID,
 	}
 
+	// A failure after every write succeeded comes from the commit, which may have been applied.
+	commitAttempted := false
+
 	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var sortOrder string
 
@@ -184,10 +187,14 @@ func (r *BunStepsRepository) Create(ctx context.Context, dto *types.CreateStepDT
 			step.MediaAssets = append(step.MediaAssets, mediaAsset)
 		}
 
+		commitAttempted = true
 		return nil
 	})
 
 	if err != nil {
+		if commitAttempted {
+			return nil, fmt.Errorf("%w: %w", constants.ErrCommitOutcomeUnknown, err)
+		}
 		if isClientStepIDConflict(err) {
 			return nil, constants.ErrDuplicateClientID
 		}

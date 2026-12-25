@@ -421,6 +421,8 @@ func (s *StepsService) Delete(ctx context.Context, actor *authulamodels.Actor, s
 }
 
 func (s *StepsService) publishMediaAssetsDeleted(ctx context.Context, stepID string, mediaAssets []*models.MediaAsset) {
+	// The rows are already gone, so a cancelled request must not lose the cleanup.
+	ctx = context.WithoutCancel(ctx)
 	for _, asset := range mediaAssets {
 		if err := events.Publish(ctx, s.redisClient, events.TopicMediaAssets, events.EventTypeMediaAssetDeleted, &events.MediaAssetDeletePayload{
 			StepID:      stepID,
@@ -508,7 +510,10 @@ func (s *StepsService) Duplicate(ctx context.Context, actor *authulamodels.Actor
 		MediaAssets:        mediaAssets,
 	})
 	if err != nil {
-		s.discardCopiedMedia(ctx, newStepID, mediaAssets)
+		// Copies a commit may still reference are left to the orphaned uploads sweep.
+		if !errors.Is(err, constants.ErrCommitOutcomeUnknown) {
+			s.discardCopiedMedia(ctx, newStepID, mediaAssets)
+		}
 		return nil, err
 	}
 
@@ -570,8 +575,6 @@ func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step,
 	return mediaAssets, nil
 }
 
-// discardCopiedMedia queues the copies for deletion. The worker keeps any that turn out
-// to be referenced, which covers a write that committed but reported an error.
 func (s *StepsService) discardCopiedMedia(ctx context.Context, stepID uuid.UUID, copies []*types.CreateMediaAssetDTO) {
 	ctx = context.WithoutCancel(ctx)
 	for _, dto := range copies {

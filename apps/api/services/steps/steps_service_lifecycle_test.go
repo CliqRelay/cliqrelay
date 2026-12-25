@@ -137,6 +137,28 @@ func TestStepsService_Delete_QueuesCleanupBeforeHooks(t *testing.T) {
 	assert.Equal(t, int64(1), queued)
 }
 
+func TestStepsService_Delete_QueuesCleanupWhenTheRequestIsCancelled(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsLifecycleFixture(t)
+	fixture.stubGuide()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
+	fixture.media.On("GetByStepID", mock.Anything, fixture.step.ID.String()).Return([]*models.MediaAsset{fixture.asset}, nil).Once()
+	fixture.steps.On("Delete", mock.Anything, fixture.step.ID.String()).Run(func(mock.Arguments) { cancel() }).Return(nil).Once()
+
+	// WHEN
+	err := fixture.service.Delete(ctx, fixture.actor, fixture.step.ID.String())
+
+	// THEN
+	require.NoError(t, err)
+	queued, err := fixture.redis.XLen(context.Background(), events.TopicMediaAssets).Result()
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), queued)
+}
+
 func TestStepsService_Delete_FailedWriteEmitsNothing(t *testing.T) {
 	t.Parallel()
 
