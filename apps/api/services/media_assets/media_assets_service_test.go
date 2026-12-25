@@ -113,7 +113,7 @@ func TestMediaAssetsService_Create(t *testing.T) {
 			ctx := context.Background()
 			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
 
-			mediaAsset, err := svc.Create(ctx, tt.req)
+			mediaAsset, err := svc.Create(ctx, nil, tt.req)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -397,7 +397,7 @@ func TestMediaAssetsService_Update(t *testing.T) {
 			ctx := context.Background()
 			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
 
-			mediaAsset, err := svc.Update(ctx, tt.mediaAssetID, tt.req)
+			mediaAsset, err := svc.Update(ctx, nil, tt.mediaAssetID, tt.req)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -501,7 +501,7 @@ func TestMediaAssetsService_Delete(t *testing.T) {
 			ctx := context.Background()
 			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
 
-			mediaAsset, err := svc.Delete(ctx, tt.mediaAssetID)
+			mediaAsset, err := svc.Delete(ctx, nil, tt.mediaAssetID)
 
 			if tt.wantErr {
 				assert.Error(t, err)

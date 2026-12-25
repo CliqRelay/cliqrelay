@@ -160,7 +160,7 @@ func (uc *UploadsUseCase) ReplaceUpload(ctx context.Context, actor *authulamodel
 		return nil, err
 	}
 
-	return uc.uploadsService.ReplaceUpload(ctx, &types.ReplaceUploadDTO{
+	return uc.uploadsService.ReplaceUpload(ctx, actor, &types.ReplaceUploadDTO{
 		StepID:      req.StepID,
 		StoragePath: req.StoragePath,
 		FileSize:    req.FileSize,
