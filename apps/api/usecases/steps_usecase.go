@@ -42,7 +42,7 @@ func (uc *StepsUseCase) Create(ctx context.Context, actor *authulamodels.Actor, 
 		return nil, constants.ErrGuideDeleted
 	}
 
-	return uc.stepsService.Create(ctx, req)
+	return uc.stepsService.Create(ctx, actor, req)
 }
 
 func (uc *StepsUseCase) CreateBatch(ctx context.Context, actor *authulamodels.Actor, req *types.CreateStepsRequest) ([]*models.Step, error) {
@@ -59,7 +59,7 @@ func (uc *StepsUseCase) CreateBatch(ctx context.Context, actor *authulamodels.Ac
 		return nil, constants.ErrGuideDeleted
 	}
 
-	return uc.stepsService.CreateBatch(ctx, req)
+	return uc.stepsService.CreateBatch(ctx, actor, req)
 }
 
 func (uc *StepsUseCase) ListByGuide(ctx context.Context, actor *authulamodels.Actor, params *types.ListStepsParams) (*types.StepsPage, error) {
@@ -111,7 +111,7 @@ func (uc *StepsUseCase) Update(ctx context.Context, actor *authulamodels.Actor, 
 		return nil, err
 	}
 
-	return uc.stepsService.Update(ctx, stepID, req)
+	return uc.stepsService.Update(ctx, actor, stepID, req)
 }
 
 func (uc *StepsUseCase) Delete(ctx context.Context, actor *authulamodels.Actor, stepID string) error {
@@ -130,7 +130,7 @@ func (uc *StepsUseCase) Delete(ctx context.Context, actor *authulamodels.Actor, 
 		return err
 	}
 
-	return uc.stepsService.Delete(ctx, stepID)
+	return uc.stepsService.Delete(ctx, actor, stepID)
 }
 
 func (uc *StepsUseCase) Reorder(ctx context.Context, actor *authulamodels.Actor, req *types.ReorderStepsRequest) ([]*models.Step, error) {
@@ -143,7 +143,7 @@ func (uc *StepsUseCase) Reorder(ctx context.Context, actor *authulamodels.Actor,
 		return nil, err
 	}
 
-	return uc.stepsService.Reorder(ctx, req.GuideID.String(), req.TargetStepID, req.PrevStepID, req.NextStepID)
+	return uc.stepsService.Reorder(ctx, actor, req.GuideID.String(), req.TargetStepID, req.PrevStepID, req.NextStepID)
 }
 
 func (uc *StepsUseCase) Duplicate(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {
@@ -162,5 +162,5 @@ func (uc *StepsUseCase) Duplicate(ctx context.Context, actor *authulamodels.Acto
 		return nil, err
 	}
 
-	return uc.stepsService.Duplicate(ctx, stepID, req)
+	return uc.stepsService.Duplicate(ctx, actor, stepID, req)
 }

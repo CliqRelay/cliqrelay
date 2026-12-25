@@ -65,10 +65,10 @@ func TestStepsService_Create_Hooks(t *testing.T) {
 			hooks := &interfaces.StepHooks{}
 			tt.setup(mockGuidesRepo, mockStepsRepo, hooks)
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, hooks)
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, hooks, nil)
 
 			// Act
-			step, err := svc.Create(context.Background(), &types.CreateStepRequest{GuideID: uuid.New()})
+			step, err := svc.Create(context.Background(), nil, &types.CreateStepRequest{GuideID: uuid.New()})
 
 			// Assert
 			if tt.wantErr {
