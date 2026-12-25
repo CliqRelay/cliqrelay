@@ -4,14 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/interfaces"
-	"github.com/CliqRelay/cliqrelay/models"
-	mediaassetsservice "github.com/CliqRelay/cliqrelay/services/media_assets"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
@@ -19,63 +16,53 @@ import (
 func TestMediaAssetsService_Create_Hooks(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name    string
-		setup   func(*tests.MockMediaAssetsRepository, *tests.MockStepsRepository, *interfaces.MediaAssetHooks)
-		wantErr bool
+	testCases := []struct {
+		name      string
+		beforeErr error
+		afterErr  error
+		wantOrder []string
+		wantErr   error
 	}{
-		{
-			name: "runs registered before create hook and creates the asset",
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, hooks *interfaces.MediaAssetHooks) {
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{ID: uuid.New(), GuideID: uuid.New()}, nil).
-					Once()
-				hooks.RegisterBeforeCreate(func(_ context.Context, _ *types.CreateMediaAssetRequest) error {
-					return nil
-				})
-				mockMediaAssetsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{ID: uuid.New(), StepID: uuid.New()}, nil).
-					Once()
-			},
-		},
-		{
-			name: "returns before create hook error",
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, hooks *interfaces.MediaAssetHooks) {
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{ID: uuid.New(), GuideID: uuid.New()}, nil).
-					Once()
-				hooks.RegisterBeforeCreate(func(_ context.Context, _ *types.CreateMediaAssetRequest) error {
-					return assert.AnError
-				})
-			},
-			wantErr: true,
-		},
+		{name: "runs the hooks around the write", wantOrder: []string{"before", "create", "after"}},
+		{name: "does not create when the before hook fails", beforeErr: assert.AnError, wantOrder: []string{"before"}, wantErr: assert.AnError},
+		{name: "succeeds when the after hook fails", afterErr: assert.AnError, wantOrder: []string{"before", "create", "after"}},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// Arrange
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
+			// GIVEN
 			hooks := &interfaces.MediaAssetHooks{}
-			tt.setup(mockMediaAssetsRepo, mockStepsRepo, hooks)
-			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, new(tests.MockGuidesRepository), tests.NewTestRedisClient(t), nil, hooks)
-
-			// Act
-			asset, err := svc.Create(context.Background(), nil, &types.CreateMediaAssetRequest{StepID: uuid.New()})
-
-			// Assert
-			if tt.wantErr {
-				assert.ErrorIs(t, err, assert.AnError)
-				assert.Nil(t, asset)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, asset)
+			fixture := newMediaAssetsFixtureWith(t, tests.NewTestRedisClient(t), hooks)
+			var order []string
+			hooks.RegisterBeforeCreate(func(context.Context, *types.CreateMediaAssetRequest) error {
+				order = append(order, "before")
+				return tc.beforeErr
+			})
+			hooks.RegisterAfterCreate(func(context.Context, types.ChangeContext, types.MediaAssetEvent) error {
+				order = append(order, "after")
+				return tc.afterErr
+			})
+			fixture.expectGetStep(fixture.step, nil)
+			if tc.beforeErr == nil {
+				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID}).
+					Run(func(mock.Arguments) { order = append(order, "create") }).
+					Return(fixture.asset, nil).Once()
+				fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Once()
 			}
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
+
+			// WHEN
+			mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID})
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.wantOrder, order)
+			if tc.wantErr != nil {
+				assert.Nil(t, mediaAsset)
+				return
+			}
+			assert.Same(t, fixture.asset, mediaAsset)
 		})
 	}
 }

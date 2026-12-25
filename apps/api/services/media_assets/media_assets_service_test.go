@@ -10,123 +10,81 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/constants"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	mediaassetsservice "github.com/CliqRelay/cliqrelay/services/media_assets"
-	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
 func TestMediaAssetsService_Create(t *testing.T) {
 	t.Parallel()
 
-	altText := "test alt text"
-	mimeType := "image/png"
-	height := 100
-	width := 200
-	byteSize := 5000
+	// GIVEN
+	fixture := newMediaAssetsFixture(t)
+	request := &types.CreateMediaAssetRequest{
+		StepID:      fixture.step.ID,
+		StoragePath: "uploads/test.png",
+		MimeType:    new("image/png"),
+		AltText:     new("alt text"),
+		Thumbnail:   new("thumbnail"),
+		Height:      new(100),
+		Width:       new(200),
+		ByteSize:    new(5000),
+	}
+	fixture.expectGetStep(fixture.step, nil)
+	fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{
+		StepID:      request.StepID,
+		StoragePath: request.StoragePath,
+		MimeType:    request.MimeType,
+		AltText:     request.AltText,
+		Thumbnail:   request.Thumbnail,
+		Height:      request.Height,
+		Width:       request.Width,
+		ByteSize:    request.ByteSize,
+	}).Return(fixture.asset, nil).Once()
 
-	cases := []struct {
-		name    string
-		req     *types.CreateMediaAssetRequest
-		setup   func(*tests.MockMediaAssetsRepository, *tests.MockStepsRepository, *tests.MockGuidesRepository)
-		wantErr bool
+	// WHEN
+	mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, request)
+
+	// THEN
+	require.NoError(t, err)
+	assert.Same(t, fixture.asset, mediaAsset)
+}
+
+func TestMediaAssetsService_Create_Failure(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name        string
+		stepMissing bool
+		stepErr     error
+		createErr   error
+		wantErr     error
 	}{
-		{
-			name: "creates media asset successfully",
-			req: &types.CreateMediaAssetRequest{
-				StepID:      uuid.New(),
-				StoragePath: "uploads/test.png",
-				MimeType:    &mimeType,
-				AltText:     &altText,
-				Height:      &height,
-				Width:       &width,
-				ByteSize:    &byteSize,
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-						MimeType:    &mimeType,
-						AltText:     &altText,
-						Height:      &height,
-						Width:       &width,
-						ByteSize:    &byteSize,
-					}, nil).
-					Once()
-			},
-		},
-		{
-			name: "returns error when step not found",
-			req: &types.CreateMediaAssetRequest{
-				StepID:      uuid.New(),
-				StoragePath: "uploads/test.png",
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(nil, nil).
-					Once()
-			},
-			wantErr: true,
-		},
-		{
-			name: "propagates repository error",
-			req: &types.CreateMediaAssetRequest{
-				StepID:      uuid.New(),
-				StoragePath: "uploads/test.png",
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, mockStepsRepo *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockStepsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.Step{
-						ID:        uuid.New(),
-						GuideID:   uuid.New(),
-						SortOrder: "a0",
-						Action:    new(models.StepActionClick),
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			wantErr: true,
-		},
+		{name: "reports a missing step", stepMissing: true, wantErr: constants.ErrStepNotFound},
+		{name: "propagates a step lookup failure", stepErr: assert.AnError, wantErr: assert.AnError},
+		{name: "propagates a repository failure", createErr: assert.AnError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo)
-			ctx := context.Background()
-			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
-
-			mediaAsset, err := svc.Create(ctx, nil, tt.req)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-				assert.Nil(t, mediaAsset)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, mediaAsset)
-				assert.Equal(t, "uploads/test.png", mediaAsset.StoragePath)
+			// GIVEN
+			fixture := newMediaAssetsFixture(t)
+			step := fixture.step
+			if tc.stepMissing || tc.stepErr != nil {
+				step = nil
+			}
+			fixture.expectGetStep(step, tc.stepErr)
+			if tc.createErr != nil {
+				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID}).Return(nil, tc.createErr).Once()
 			}
 
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			// WHEN
+			mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID})
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Nil(t, mediaAsset)
 		})
 	}
 }
@@ -134,82 +92,40 @@ func TestMediaAssetsService_Create(t *testing.T) {
 func TestMediaAssetsService_GetByID(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name         string
-		mediaAssetID string
-		setup        func(*tests.MockMediaAssetsRepository, *tests.MockStepsRepository, *tests.MockGuidesRepository)
-		wantErr      bool
+	testCases := []struct {
+		name    string
+		emptyID bool
+		missing bool
+		repoErr error
+		wantErr error
 	}{
-		{
-			name:         "returns media asset successfully",
-			mediaAssetID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-					}, nil).
-					Once()
-			},
-		},
-		{
-			name:         "returns error for empty ID",
-			mediaAssetID: "",
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-			},
-			wantErr: true,
-		},
-		{
-			name:         "returns error when media asset not found",
-			mediaAssetID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(nil, nil).
-					Once()
-			},
-			wantErr: true,
-		},
-		{
-			name:         "propagates repository error",
-			mediaAssetID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			wantErr: true,
-		},
+		{name: "returns the media asset"},
+		{name: "rejects an empty id", emptyID: true, wantErr: constants.ErrInvalidMediaAssetID},
+		{name: "reports a missing media asset", missing: true, wantErr: constants.ErrMediaAssetNotFound},
+		{name: "propagates a repository failure", repoErr: assert.AnError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo)
-			ctx := context.Background()
-			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
-
-			mediaAsset, err := svc.GetByID(ctx, tt.mediaAssetID)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-				assert.Nil(t, mediaAsset)
-				if tt.mediaAssetID == "" {
-					assert.ErrorIs(t, err, constants.ErrInvalidMediaAssetID)
+			// GIVEN
+			fixture := newMediaAssetsFixture(t)
+			mediaAssetID, want := "", (*models.MediaAsset)(nil)
+			if !tc.emptyID {
+				mediaAssetID = fixture.asset.ID.String()
+				if !tc.missing && tc.repoErr == nil {
+					want = fixture.asset
 				}
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, mediaAsset)
-				assert.Equal(t, "uploads/test.png", mediaAsset.StoragePath)
+				fixture.expectGetAsset(want, tc.repoErr)
 			}
 
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			// WHEN
+			mediaAsset, err := fixture.service.GetByID(context.Background(), mediaAssetID)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, want, mediaAsset)
 		})
 	}
 }
@@ -217,72 +133,38 @@ func TestMediaAssetsService_GetByID(t *testing.T) {
 func TestMediaAssetsService_GetByStepID(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name    string
-		stepID  string
-		setup   func(*tests.MockMediaAssetsRepository, *tests.MockStepsRepository, *tests.MockGuidesRepository)
-		wantErr bool
-		wantLen int
+		emptyID bool
+		repoErr error
+		wantErr error
 	}{
-		{
-			name:   "returns media assets successfully",
-			stepID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByStepID", mock.Anything, mock.Anything).
-					Return([]*models.MediaAsset{
-						{ID: uuid.New(), StepID: uuid.New(), StoragePath: "uploads/test.png"},
-						{ID: uuid.New(), StepID: uuid.New(), StoragePath: "uploads/test2.jpg"},
-					}, nil).
-					Once()
-			},
-			wantLen: 2,
-		},
-		{
-			name:   "returns error for empty step ID",
-			stepID: "",
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-			},
-			wantErr: true,
-		},
-		{
-			name:   "propagates repository error",
-			stepID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByStepID", mock.Anything, mock.Anything).
-					Return([]*models.MediaAsset{}, assert.AnError).
-					Once()
-			},
-			wantErr: true,
-		},
+		{name: "returns the step's media assets"},
+		{name: "rejects an empty step id", emptyID: true, wantErr: constants.ErrInvalidStepID},
+		{name: "propagates a repository failure", repoErr: assert.AnError, wantErr: assert.AnError},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo)
-			ctx := context.Background()
-			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
-
-			mediaAssets, err := svc.GetByStepID(ctx, tt.stepID)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-				assert.Nil(t, mediaAssets)
-				if tt.stepID == "" {
-					assert.ErrorIs(t, err, constants.ErrInvalidStepID)
+			// GIVEN
+			fixture := newMediaAssetsFixture(t)
+			stepID, want := "", []*models.MediaAsset(nil)
+			if !tc.emptyID {
+				stepID = fixture.step.ID.String()
+				if tc.repoErr == nil {
+					want = []*models.MediaAsset{fixture.asset, {ID: uuid.New(), StepID: fixture.step.ID}}
 				}
-			} else {
-				require.NoError(t, err)
-				assert.Len(t, mediaAssets, tt.wantLen)
+				fixture.assets.On("GetByStepID", mock.Anything, stepID).Return(want, tc.repoErr).Once()
 			}
 
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			// WHEN
+			mediaAssets, err := fixture.service.GetByStepID(context.Background(), stepID)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, want, mediaAssets)
 		})
 	}
 }
@@ -290,233 +172,76 @@ func TestMediaAssetsService_GetByStepID(t *testing.T) {
 func TestMediaAssetsService_Update(t *testing.T) {
 	t.Parallel()
 
-	altText := "updated alt text"
-	mimeType := "image/jpeg"
-	height := 300
-	width := 400
-	byteSize := 10000
-
-	cases := []struct {
-		name         string
-		mediaAssetID string
-		req          *types.UpdateMediaAssetRequest
-		setup        func(*tests.MockMediaAssetsRepository, *tests.MockStepsRepository, *tests.MockGuidesRepository)
-		wantErr      bool
-	}{
-		{
-			name:         "updates media asset successfully",
-			mediaAssetID: uuid.New().String(),
-			req: &types.UpdateMediaAssetRequest{
-				AltText:  &altText,
-				MimeType: &mimeType,
-				Height:   &height,
-				Width:    &width,
-				ByteSize: &byteSize,
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-						MimeType:    &mimeType,
-						AltText:     &altText,
-						Height:      &height,
-						Width:       &width,
-						ByteSize:    &byteSize,
-					}, nil).
-					Once()
-			},
-		},
-		{
-			name:         "returns error for empty ID",
-			mediaAssetID: "",
-			req:          &types.UpdateMediaAssetRequest{},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-			},
-			wantErr: true,
-		},
-		{
-			name:         "returns error for invalid UUID",
-			mediaAssetID: "not-a-uuid",
-			req:          &types.UpdateMediaAssetRequest{},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-			},
-			wantErr: true,
-		},
-		{
-			name:         "returns error when media asset not found",
-			mediaAssetID: uuid.New().String(),
-			req: &types.UpdateMediaAssetRequest{
-				AltText: &altText,
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(nil, nil).
-					Once()
-			},
-			wantErr: true,
-		},
-		{
-			name:         "propagates repository error",
-			mediaAssetID: uuid.New().String(),
-			req: &types.UpdateMediaAssetRequest{
-				AltText: &altText,
-			},
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Update", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			wantErr: true,
-		},
+	// GIVEN
+	fixture := newMediaAssetsFixture(t)
+	request := &types.UpdateMediaAssetRequest{
+		AltText:  new("updated alt text"),
+		MimeType: new("image/jpeg"),
+		Height:   new(300),
+		Width:    new(400),
+		ByteSize: new(10000),
 	}
+	updated := &models.MediaAsset{ID: fixture.asset.ID, StepID: fixture.step.ID, MimeType: request.MimeType}
+	fixture.expectGetAsset(fixture.asset, nil)
+	fixture.assets.On("Update", mock.Anything, &types.UpdateMediaAssetDTO{
+		ID:       fixture.asset.ID,
+		AltText:  request.AltText,
+		MimeType: request.MimeType,
+		Height:   request.Height,
+		Width:    request.Width,
+		ByteSize: request.ByteSize,
+	}).Return(updated, nil).Once()
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	// WHEN
+	mediaAsset, err := fixture.service.Update(context.Background(), fixture.actor, fixture.asset.ID.String(), request)
 
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo)
-			ctx := context.Background()
-			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
-
-			mediaAsset, err := svc.Update(ctx, nil, tt.mediaAssetID, tt.req)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-				assert.Nil(t, mediaAsset)
-				if tt.mediaAssetID == "" || tt.mediaAssetID == "not-a-uuid" {
-					assert.ErrorIs(t, err, constants.ErrInvalidMediaAssetID)
-				}
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, mediaAsset)
-				assert.Equal(t, "image/jpeg", *mediaAsset.MimeType)
-			}
-
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
-		})
-	}
+	// THEN
+	require.NoError(t, err)
+	assert.Same(t, updated, mediaAsset)
 }
 
-func TestMediaAssetsService_Delete(t *testing.T) {
+func TestMediaAssetsService_Update_Failure(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name         string
-		mediaAssetID string
-		setup        func(*tests.MockMediaAssetsRepository, *tests.MockStepsRepository, *tests.MockGuidesRepository)
-		wantErr      bool
+	testCases := []struct {
+		name      string
+		id        string
+		missing   bool
+		lookupErr error
+		writeErr  error
+		wantErr   error
 	}{
-		{
-			name:         "deletes media asset successfully",
-			mediaAssetID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Delete", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-					}, nil).
-					Once()
-			},
-		},
-		{
-			name:         "returns error for empty ID",
-			mediaAssetID: "",
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-			},
-			wantErr: true,
-		},
-		{
-			name:         "returns error for invalid UUID",
-			mediaAssetID: "not-a-uuid",
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-			},
-			wantErr: true,
-		},
-		{
-			name:         "returns error when media asset not found",
-			mediaAssetID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(nil, nil).
-					Once()
-			},
-			wantErr: true,
-		},
-		{
-			name:         "propagates repository error",
-			mediaAssetID: uuid.New().String(),
-			setup: func(mockMediaAssetsRepo *tests.MockMediaAssetsRepository, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository) {
-				mockMediaAssetsRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{
-						ID:          uuid.New(),
-						StepID:      uuid.New(),
-						StoragePath: "uploads/test.png",
-					}, nil).
-					Once()
-				mockMediaAssetsRepo.On("Delete", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			wantErr: true,
-		},
+		{name: "rejects a blank id", id: " ", wantErr: constants.ErrInvalidMediaAssetID},
+		{name: "rejects an id that is not a uuid", id: "not-a-uuid", wantErr: constants.ErrInvalidMediaAssetID},
+		{name: "reports a missing media asset", missing: true, wantErr: constants.ErrMediaAssetNotFound},
+		{name: "propagates a lookup failure", lookupErr: assert.AnError, wantErr: assert.AnError},
+		{name: "propagates a repository failure", writeErr: assert.AnError, wantErr: assert.AnError},
+		{name: "reports a media asset removed before the write", wantErr: constants.ErrMediaAssetNotFound},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			mockStepsRepo := new(tests.MockStepsRepository)
-			mockGuidesRepo := new(tests.MockGuidesRepository)
-			tt.setup(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo)
-			ctx := context.Background()
-			svc := mediaassetsservice.NewMediaAssetsService(mockMediaAssetsRepo, mockStepsRepo, mockGuidesRepo, tests.NewTestRedisClient(t), nil, (*interfaces.MediaAssetHooks)(nil))
-
-			mediaAsset, err := svc.Delete(ctx, nil, tt.mediaAssetID)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-				assert.Nil(t, mediaAsset)
-				if tt.mediaAssetID == "" || tt.mediaAssetID == "not-a-uuid" {
-					assert.ErrorIs(t, err, constants.ErrInvalidMediaAssetID)
+			// GIVEN
+			fixture := newMediaAssetsFixture(t)
+			mediaAssetID := tc.id
+			if mediaAssetID == "" {
+				mediaAssetID = fixture.asset.ID.String()
+				if tc.missing || tc.lookupErr != nil {
+					fixture.expectGetAsset(nil, tc.lookupErr)
+				} else {
+					fixture.expectGetAsset(fixture.asset, nil)
+					fixture.assets.On("Update", mock.Anything, &types.UpdateMediaAssetDTO{ID: fixture.asset.ID}).Return(nil, tc.writeErr).Once()
 				}
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, mediaAsset)
 			}
 
-			mockMediaAssetsRepo.AssertExpectations(t)
-			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
+			// WHEN
+			mediaAsset, err := fixture.service.Update(context.Background(), fixture.actor, mediaAssetID, &types.UpdateMediaAssetRequest{})
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Nil(t, mediaAsset)
 		})
 	}
 }

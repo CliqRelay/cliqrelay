@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -19,7 +18,7 @@ import (
 func TestRedactionsService_Apply_Hooks(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name       string
 		updateErr  error
 		presignErr error
@@ -31,19 +30,18 @@ func TestRedactionsService_Apply_Hooks(t *testing.T) {
 		{name: "emits nothing when the redaction is not saved", updateErr: assert.AnError, wantNames: []events.HookEvent{}, wantErr: assert.AnError},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			fixture := newRedactionsServiceFixture(t)
-			guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New()}
-			steps := new(tests.MockStepsRepository)
-			steps.On("GetByID", mock.Anything, fixture.asset.StepID.String()).Return(&models.Step{ID: fixture.asset.StepID, GuideID: guide.ID}, nil)
-			guides := new(tests.MockGuidesRepository)
-			guides.On("GetByID", mock.Anything, guide.ID.String()).Return(guide, nil)
 			recorder := &tests.HookRecorder{}
-			fixture.service = NewRedactionsService(fixture.repo, steps, guides, fixture.storage, fixture.presign, testBucket, nil, recorder.MediaAssetHooks())
+			fixture := newRedactionsServiceFixtureWith(t, recorder.MediaAssetHooks())
+			if tc.updateErr == nil {
+				guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New()}
+				fixture.steps.On("GetByID", mock.Anything, fixture.asset.StepID.String()).Return(&models.Step{ID: fixture.asset.StepID, GuideID: guide.ID}, nil).Once()
+				fixture.guides.On("GetByID", mock.Anything, guide.ID.String()).Return(guide, nil).Once()
+			}
 			fixture.expectGetByID()
 			fixture.expectLockByIDForUpdate()
 			fixture.expectGetObject()
@@ -60,7 +58,7 @@ func TestRedactionsService_Apply_Hooks(t *testing.T) {
 			}
 
 			// WHEN
-			_, err := fixture.service.Apply(context.Background(), &authulamodels.Actor{ID: "user-1"}, fixture.asset.ID.String(), &types.ApplyRedactionsRequest{
+			_, err := fixture.service.Apply(context.Background(), tests.NewTestActor(), fixture.asset.ID.String(), &types.ApplyRedactionsRequest{
 				Boxes: []models.RedactionBox{{X: 0.25, Y: 0.25, Width: 0.5, Height: 0.5}},
 			})
 
