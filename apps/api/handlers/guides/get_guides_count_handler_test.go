@@ -129,7 +129,7 @@ func TestGetGuidesCountHandler(t *testing.T) {
 			mockGuidesRepo := new(tests.MockGuidesRepository)
 			mockAuthz := new(tests.MockAuthorizationService)
 			tt.setup(mockGuidesRepo, mockAuthz)
-			svc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockGuidesRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil), nil)
 			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
 			handler := handlersguides.NewGetGuidesCountHandler(uc)
 

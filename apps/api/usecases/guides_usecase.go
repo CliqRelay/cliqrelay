@@ -238,7 +238,7 @@ func (uc *GuidesUseCase) PermanentlyDelete(ctx context.Context, actor *authulamo
 		return nil, err
 	}
 
-	return uc.guidesService.PermanentlyDelete(ctx, guideID)
+	return uc.guidesService.PermanentlyDelete(ctx, actor, guideID)
 }
 
 func (uc *GuidesUseCase) BulkAction(ctx context.Context, actor *authulamodels.Actor, action string, req *types.BulkGuidesRequest) error {

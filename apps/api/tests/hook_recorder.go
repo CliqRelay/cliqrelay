@@ -51,6 +51,23 @@ func recording[P any](r *HookRecorder, name events.HookEvent) func(context.Conte
 	}
 }
 
+func (r *HookRecorder) GuideHooks() *interfaces.GuideHooks {
+	hooks := &interfaces.GuideHooks{}
+	hooks.RegisterAfterCreate(recording[types.GuideSnapshot](r, events.HookGuideCreated))
+	hooks.RegisterAfterUpdate(recording[types.GuideSnapshot](r, events.HookGuideUpdated))
+	hooks.RegisterAfterPublish(recording[types.GuideSnapshot](r, events.HookGuidePublished))
+	hooks.RegisterAfterUnpublish(recording[types.GuideSnapshot](r, events.HookGuideUnpublished))
+	hooks.RegisterAfterArchive(recording[types.GuideSnapshot](r, events.HookGuideArchived))
+	hooks.RegisterAfterUnarchive(recording[types.GuideSnapshot](r, events.HookGuideUnarchived))
+	hooks.RegisterAfterRestore(recording[types.GuideSnapshot](r, events.HookGuideRestored))
+	hooks.RegisterAfterDelete(recording[types.GuideDeletedEvent](r, events.HookGuideDeleted))
+	hooks.RegisterAfterPermanentDelete(recording[types.GuideDeletedEvent](r, events.HookGuidePermanentlyDeleted))
+	hooks.RegisterAfterBulkDelete(recording[[]types.GuideDeletedEvent](r, events.HookGuideBulkDeleted))
+	hooks.RegisterAfterBulkPermanentDelete(recording[[]types.GuideDeletedEvent](r, events.HookGuideBulkPermanentlyDeleted))
+	hooks.RegisterAfterBulkRestore(recording[[]types.GuideSnapshot](r, events.HookGuideBulkRestored))
+	return hooks
+}
+
 func (r *HookRecorder) StepHooks() *interfaces.StepHooks {
 	hooks := &interfaces.StepHooks{}
 	hooks.RegisterAfterCreate(recording[types.StepEvent](r, events.HookStepCreated))
