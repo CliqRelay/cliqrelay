@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -411,10 +412,10 @@ func (s *StepsService) Delete(ctx context.Context, actor *authulamodels.Actor, s
 
 	s.recalculateGuideDuration(ctx, guideID)
 
+	s.publishMediaAssetsDeleted(ctx, stepID, mediaAssets)
+
 	s.events.Deleted(ctx, actor, step)
 	s.mediaEvents.DeletedInGuide(ctx, actor, step.GuideID, mediaAssets...)
-
-	s.publishMediaAssetsDeleted(ctx, stepID, mediaAssets)
 
 	return nil
 }
@@ -435,13 +436,18 @@ func (s *StepsService) Reorder(ctx context.Context, actor *authulamodels.Actor, 
 		return nil, constants.ErrInvalidGuideID
 	}
 
-	steps, err := s.stepsRepo.Reorder(ctx, guideID, targetStepID, prevStepID, nextStepID)
+	targetID, err := uuid.Parse(targetStepID)
+	if err != nil {
+		return nil, constants.ErrInvalidStepID
+	}
+
+	steps, err := s.stepsRepo.Reorder(ctx, guideID, targetID.String(), prevStepID, nextStepID)
 	if err != nil {
 		return nil, err
 	}
 
 	targetIndex := slices.IndexFunc(steps, func(step *models.Step) bool {
-		return strings.EqualFold(step.ID.String(), targetStepID)
+		return step.ID == targetID
 	})
 	if targetIndex >= 0 {
 		s.events.Reordered(ctx, actor, steps[targetIndex].GuideID, steps)
@@ -474,9 +480,16 @@ func (s *StepsService) Duplicate(ctx context.Context, actor *authulamodels.Actor
 		insertAfterStepID = &stepID
 	}
 
+	if anchorID := cmp.Or(insertBeforeStepID, insertAfterStepID); *anchorID != stepID {
+		if err := s.requireStepInGuide(ctx, *anchorID, original.GuideID); err != nil {
+			return nil, err
+		}
+	}
+
 	newStepID := uuid.New()
 	mediaAssets, err := s.copyStepMedia(ctx, original, newStepID)
 	if err != nil {
+		s.discardCopiedMedia(ctx, newStepID, mediaAssets)
 		return nil, err
 	}
 
@@ -495,6 +508,7 @@ func (s *StepsService) Duplicate(ctx context.Context, actor *authulamodels.Actor
 		MediaAssets:        mediaAssets,
 	})
 	if err != nil {
+		s.discardCopiedMedia(ctx, newStepID, mediaAssets)
 		return nil, err
 	}
 
@@ -507,8 +521,21 @@ func (s *StepsService) Duplicate(ctx context.Context, actor *authulamodels.Actor
 	return newStep, nil
 }
 
+func (s *StepsService) requireStepInGuide(ctx context.Context, stepID string, guideID uuid.UUID) error {
+	step, err := s.stepsRepo.GetByID(ctx, stepID)
+	if err != nil {
+		return err
+	}
+	if step == nil || step.GuideID != guideID {
+		return constants.ErrStepNotFound
+	}
+
+	return nil
+}
+
 // copyStepMedia copies the storage objects before anything is written to the database,
-// so a failed duplication persists nothing. The orphaned uploads sweep removes the copies.
+// so a failed duplication persists nothing. On failure it also returns the attempted
+// copies, so they can be discarded.
 func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step, newStepID uuid.UUID) ([]*types.CreateMediaAssetDTO, error) {
 	mediaAssets := make([]*types.CreateMediaAssetDTO, 0, len(original.MediaAssets))
 
@@ -524,10 +551,6 @@ func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step,
 			1,
 		)
 
-		if err := s.storageService.CopyObject(ctx, s.bucket, asset.StoragePath, newStoragePath); err != nil {
-			return nil, fmt.Errorf("%w: %s -> %s: %w", constants.ErrMediaAssetCopyFailed, asset.StoragePath, newStoragePath, err)
-		}
-
 		mediaAssets = append(mediaAssets, &types.CreateMediaAssetDTO{
 			StepID:      newStepID,
 			StoragePath: newStoragePath,
@@ -538,9 +561,24 @@ func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step,
 			Width:       asset.Width,
 			ByteSize:    asset.ByteSize,
 		})
+
+		if err := s.storageService.CopyObject(ctx, s.bucket, asset.StoragePath, newStoragePath); err != nil {
+			return mediaAssets, fmt.Errorf("%w: %s -> %s: %w", constants.ErrMediaAssetCopyFailed, asset.StoragePath, newStoragePath, err)
+		}
 	}
 
 	return mediaAssets, nil
+}
+
+// discardCopiedMedia queues the copies for deletion. The worker keeps any that turn out
+// to be referenced, which covers a write that committed but reported an error.
+func (s *StepsService) discardCopiedMedia(ctx context.Context, stepID uuid.UUID, copies []*types.CreateMediaAssetDTO) {
+	assets := make([]*models.MediaAsset, len(copies))
+	for index, dto := range copies {
+		assets[index] = dto.NewMediaAsset()
+	}
+
+	s.publishMediaAssetsDeleted(context.WithoutCancel(ctx), stepID.String(), assets)
 }
 
 // recalculateGuideDuration refreshes the owning guide's synthetic duration after a

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -16,6 +17,9 @@ import (
 	"github.com/CliqRelay/cliqrelay/types"
 	"github.com/CliqRelay/cliqrelay/utils"
 )
+
+// workerHookWait stays below the worker's shutdown timeout.
+const workerHookWait = 5 * time.Second
 
 type ExportService struct {
 	guideExportsRepo interfaces.GuideExportsRepository
@@ -74,7 +78,7 @@ func (s *ExportService) RequestExport(ctx context.Context, actorID, guideID stri
 		return nil, fmt.Errorf("publish export event: %w", err)
 	}
 
-	s.emit(ctx, "guide_export.requested", s.hooks.AfterRequestedHooks(), actorID, export)
+	s.emit(ctx, "guide_export.requested", s.hooks.AfterRequestedHooks(), actorID, export, 0)
 
 	return &export.ID, nil
 }
@@ -117,8 +121,12 @@ func (s *ExportService) GenerateExport(ctx context.Context, exportID uuid.UUID, 
 }
 
 func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, guideID uuid.UUID) error {
-	if err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusProcessing, "", "", "guide_export.processing", s.hooks.AfterProcessingHooks()); err != nil {
+	processing, err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusProcessing, "", "", "guide_export.processing", s.hooks.AfterProcessingHooks())
+	if err != nil {
 		return fmt.Errorf("update status to processing: %w", err)
+	}
+	if processing == nil {
+		return nil
 	}
 
 	guide, err := s.guidesRepo.GetByID(ctx, guideID.String())
@@ -149,7 +157,7 @@ func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, gui
 		return fmt.Errorf("upload PDF: %w", err)
 	}
 
-	if err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusCompleted, storagePath, "", "guide_export.completed", s.hooks.AfterCompletedHooks()); err != nil {
+	if _, err := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusCompleted, storagePath, "", "guide_export.completed", s.hooks.AfterCompletedHooks()); err != nil {
 		return fmt.Errorf("update status to completed: %w", err)
 	}
 
@@ -157,7 +165,7 @@ func (s *ExportService) GeneratePDF(ctx context.Context, exportID uuid.UUID, gui
 }
 
 func (s *ExportService) markFailed(ctx context.Context, exportID uuid.UUID, errMsg string) {
-	if uErr := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusFailed, "", errMsg, "guide_export.failed", s.hooks.AfterFailedHooks()); uErr != nil {
+	if _, uErr := s.updateStatus(ctx, exportID, cliqmodels.ExportStatusFailed, "", errMsg, "guide_export.failed", s.hooks.AfterFailedHooks()); uErr != nil {
 		slog.Error("failed to mark export as failed", "export_id", exportID, "err", uErr)
 	}
 }
@@ -171,18 +179,19 @@ func (s *ExportService) updateStatus(
 	errMsg string,
 	event string,
 	hooks []interfaces.GuideExportHook,
-) error {
+) (*cliqmodels.GuideExport, error) {
 	export, err := s.guideExportsRepo.UpdateStatus(ctx, exportID, status, storagePath, errMsg)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if export != nil {
-		s.emit(ctx, event, hooks, "", export)
+		s.emit(ctx, event, hooks, "", export, workerHookWait)
 	}
-	return nil
+	return export, nil
 }
 
-func (s *ExportService) emit(ctx context.Context, event string, hooks []interfaces.GuideExportHook, actorID string, export *cliqmodels.GuideExport) {
+// emit waits for the hooks to return unless wait limits it.
+func (s *ExportService) emit(ctx context.Context, event string, hooks []interfaces.GuideExportHook, actorID string, export *cliqmodels.GuideExport, wait time.Duration) {
 	if len(hooks) == 0 {
 		return
 	}
@@ -194,7 +203,12 @@ func (s *ExportService) emit(ctx context.Context, event string, hooks []interfac
 
 	change := types.ChangeContext{ActorID: actorID, TeamID: guide.TeamID}
 	payload := types.GuideExportEvent{Export: lifecycle.GuideExportSnapshot(export), Guide: lifecycle.GuideRef(guide)}
-	lifecycle.Dispatch(ctx, nil, event, hooks, func(ctx context.Context, hook interfaces.GuideExportHook) error {
+	invoke := func(ctx context.Context, hook interfaces.GuideExportHook) error {
 		return hook(ctx, change, payload)
-	})
+	}
+	if wait > 0 {
+		lifecycle.DispatchWithin(ctx, wait, nil, event, hooks, invoke)
+		return
+	}
+	lifecycle.Dispatch(ctx, nil, event, hooks, invoke)
 }

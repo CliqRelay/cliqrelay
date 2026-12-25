@@ -60,6 +60,7 @@ func (r *BunGuideExportsRepository) GetByID(ctx context.Context, id uuid.UUID, u
 	return export, nil
 }
 
+// UpdateStatus returns nil when the export is missing or already completed.
 func (r *BunGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status models.ExportStatus, storagePath string, errMsg string) (*models.GuideExport, error) {
 	export := &models.GuideExport{
 		ID:           id,
@@ -72,6 +73,7 @@ func (r *BunGuideExportsRepository) UpdateStatus(ctx context.Context, id uuid.UU
 		Model(export).
 		Column("status", "storage_path", "error_message").
 		WherePK().
+		Where("status != ?", models.ExportStatusCompleted).
 		Returning("*")
 
 	return dbutil.ExecReturningOne(ctx, query, export)

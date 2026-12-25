@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -13,7 +14,29 @@ import (
 // Dispatch runs after hooks for an already committed change, so neither a hook error
 // nor a cancelled request may affect the outcome of the operation.
 func Dispatch[H any](ctx context.Context, logger *slog.Logger, event string, hooks []H, invoke func(context.Context, H) error) {
-	ctx = context.WithoutCancel(ctx)
+	invokeAll(context.WithoutCancel(ctx), logger, event, hooks, invoke)
+}
+
+// DispatchWithin is Dispatch for a caller that must not be held up by its hooks. They are
+// cancelled, and no longer waited for, once the limit passes or ctx is cancelled.
+func DispatchWithin[H any](ctx context.Context, limit time.Duration, logger *slog.Logger, event string, hooks []H, invoke func(context.Context, H) error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		invokeAll(ctx, logger, event, hooks, invoke)
+	}()
+
+	select {
+	case <-done:
+	case <-ctx.Done():
+		loggerOrDefault(logger).Error("stopped waiting for after hooks", "event", event, "err", ctx.Err())
+	}
+}
+
+func invokeAll[H any](ctx context.Context, logger *slog.Logger, event string, hooks []H, invoke func(context.Context, H) error) {
 	for _, hook := range hooks {
 		if err := invoke(ctx, hook); err != nil {
 			loggerOrDefault(logger).Error("after hook failed", "event", event, "err", err)

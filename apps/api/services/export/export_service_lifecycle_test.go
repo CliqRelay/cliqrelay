@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -107,5 +109,39 @@ func TestExportService_GenerateExport_WorkerTransitionsHaveNoActor(t *testing.T)
 	assert.Equal(t, []string{"guide_export.processing", "guide_export.failed"}, fixture.recorder.Names())
 	for _, event := range fixture.recorder.Events() {
 		assert.Equal(t, types.ChangeContext{TeamID: fixture.guide.TeamID}, event.Change)
+	}
+}
+
+func TestExportService_GenerateExport_StalledHookDoesNotHoldACancelledWorker(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportLifecycleFixture(t, nil)
+	fixture.expectStatus(models.ExportStatusProcessing)
+	fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
+	fixture.expectStatus(models.ExportStatusFailed)
+	ctx, cancel := context.WithCancel(context.Background())
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	hooks := &interfaces.GuideExportHooks{}
+	hooks.RegisterAfterProcessing(func(context.Context, types.ChangeContext, types.GuideExportEvent) error {
+		cancel()
+		<-release
+		return nil
+	})
+	service := NewExportService(fixture.exports, fixture.guides, fixture.steps, nil, nil, nil, "bucket", hooks)
+	done := make(chan error, 1)
+
+	// WHEN
+	go func() {
+		done <- service.GenerateExport(ctx, fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
+	}()
+
+	// THEN
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, assert.AnError)
+	case <-time.After(2 * time.Second):
+		t.Fatal("export is still waiting for the stalled hook")
 	}
 }

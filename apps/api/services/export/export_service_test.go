@@ -52,11 +52,22 @@ func TestExportService_GeneratePDF(t *testing.T) {
 				steps *tests.MockStepsRepository,
 				storage *tests.MockStorageService,
 			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
+				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
 				guides.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
 				steps.On("GetByGuideID", mock.Anything, guideID.String()).Return([]*models.Step{}, nil).Once()
 				storage.On("PutObject", mock.Anything, bucket, storagePath, mock.Anything, "application/pdf").Return(nil).Once()
 				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusCompleted, storagePath, "").Return(nil, nil).Once()
+			},
+		},
+		{
+			name: "does not regenerate an export that can no longer be processed",
+			setup: func(
+				exports *tests.MockGuideExportsRepository,
+				_ *tests.MockGuidesRepository,
+				_ *tests.MockStepsRepository,
+				_ *tests.MockStorageService,
+			) {
+				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
 			},
 		},
 		{
@@ -67,7 +78,7 @@ func TestExportService_GeneratePDF(t *testing.T) {
 				_ *tests.MockStepsRepository,
 				_ *tests.MockStorageService,
 			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
+				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
 				guides.On("GetByID", mock.Anything, guideID.String()).Return(nil, nil).Once()
 				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusFailed, "", mock.Anything).Return(nil, nil).Once()
 			},
@@ -81,7 +92,7 @@ func TestExportService_GeneratePDF(t *testing.T) {
 				_ *tests.MockStepsRepository,
 				_ *tests.MockStorageService,
 			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
+				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
 				guides.On("GetByID", mock.Anything, guideID.String()).Return(nil, assert.AnError).Once()
 				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusFailed, "", mock.Anything).Return(nil, nil).Once()
 			},
@@ -95,7 +106,7 @@ func TestExportService_GeneratePDF(t *testing.T) {
 				steps *tests.MockStepsRepository,
 				_ *tests.MockStorageService,
 			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
+				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
 				guides.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
 				steps.On("GetByGuideID", mock.Anything, guideID.String()).Return([]*models.Step{}, assert.AnError).Once()
 				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusFailed, "", mock.Anything).Return(nil, nil).Once()
@@ -118,7 +129,7 @@ func TestExportService_GeneratePDF(t *testing.T) {
 						MediaAssets: []*models.MediaAsset{{StoragePath: "uploads/shot.png"}},
 					},
 				}
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
+				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
 				guides.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
 				steps.On("GetByGuideID", mock.Anything, guideID.String()).Return(stepsWithMedia, nil).Once()
 				storage.On("GetObject", mock.Anything, bucket, "uploads/shot.png").

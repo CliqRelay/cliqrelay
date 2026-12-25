@@ -4,14 +4,18 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"testing"
 
 	authulamodels "github.com/Authula/authula/models"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/CliqRelay/cliqrelay/events"
+	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
 	"github.com/CliqRelay/cliqrelay/tests"
@@ -29,6 +33,9 @@ type stepsLifecycleFixture struct {
 	step     *models.Step
 	asset    *models.MediaAsset
 	copiedTo []string
+
+	redis      *redis.Client
+	mediaHooks *interfaces.MediaAssetHooks
 }
 
 func newStepsLifecycleFixture(t *testing.T) *stepsLifecycleFixture {
@@ -56,9 +63,11 @@ func newStepsLifecycleFixture(t *testing.T) *stepsLifecycleFixture {
 		}).
 		Return(nil).
 		Maybe()
+	fixture.redis = tests.NewTestRedisClient(t)
+	fixture.mediaHooks = fixture.recorder.MediaAssetHooks()
 	fixture.service = stepsservice.NewStepsService(
-		tests.NewTestRedisClient(t), fixture.steps, fixture.guides, presign, storage, fixture.media, "test-bucket",
-		slog.New(slog.DiscardHandler), fixture.recorder.StepHooks(), fixture.recorder.MediaAssetHooks(),
+		fixture.redis, fixture.steps, fixture.guides, presign, storage, fixture.media, "test-bucket",
+		slog.New(slog.DiscardHandler), fixture.recorder.StepHooks(), fixture.mediaHooks,
 	)
 
 	t.Cleanup(func() {
@@ -101,6 +110,31 @@ func TestStepsService_Delete_EmitsStepAndCascadedMedia(t *testing.T) {
 		{Name: "step.deleted", Change: fixture.change(), Payload: types.StepDeletedEvent{StepID: fixture.step.ID, GuideID: fixture.guide.ID, TeamID: fixture.guide.TeamID}},
 		{Name: "media_asset.deleted", Change: fixture.change(), Payload: fixture.mediaDeletedEvent()},
 	}, fixture.recorder.Events())
+}
+
+func TestStepsService_Delete_QueuesCleanupBeforeHooks(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsLifecycleFixture(t)
+	fixture.stubGuide()
+	fixture.steps.On("GetByID", mock.Anything, fixture.step.ID.String()).Return(fixture.step, nil).Once()
+	fixture.media.On("GetByStepID", mock.Anything, fixture.step.ID.String()).Return([]*models.MediaAsset{fixture.asset}, nil).Once()
+	fixture.steps.On("Delete", mock.Anything, fixture.step.ID.String()).Return(nil).Once()
+	var queued int64
+	var queueErr error
+	fixture.mediaHooks.RegisterAfterDelete(func(ctx context.Context, _ types.ChangeContext, _ types.MediaAssetDeletedEvent) error {
+		queued, queueErr = fixture.redis.XLen(ctx, events.TopicMediaAssets).Result()
+		return nil
+	})
+
+	// WHEN
+	err := fixture.service.Delete(context.Background(), fixture.actor, fixture.step.ID.String())
+
+	// THEN
+	require.NoError(t, err)
+	require.NoError(t, queueErr)
+	assert.Equal(t, int64(1), queued)
 }
 
 func TestStepsService_Delete_FailedWriteEmitsNothing(t *testing.T) {
@@ -227,10 +261,12 @@ func TestStepsService_Reorder_Hooks(t *testing.T) {
 	cases := []struct {
 		name         string
 		targetInList bool
+		spelling     func(uuid.UUID) string
 		wantNames    []string
 	}{
-		{name: "emits the order committed by the reorder with media", targetInList: true, wantNames: []string{"step.reordered"}},
-		{name: "does not emit when the target is not in the guide", wantNames: []string{}},
+		{name: "emits the order committed by the reorder with media", targetInList: true, spelling: uuid.UUID.String, wantNames: []string{"step.reordered"}},
+		{name: "emits for a target spelled without hyphens", targetInList: true, spelling: func(id uuid.UUID) string { return strings.ReplaceAll(id.String(), "-", "") }, wantNames: []string{"step.reordered"}},
+		{name: "does not emit when the target is not in the guide", spelling: uuid.UUID.String, wantNames: []string{}},
 	}
 
 	for _, tc := range cases {
@@ -250,7 +286,7 @@ func TestStepsService_Reorder_Hooks(t *testing.T) {
 				Once()
 
 			// WHEN
-			reordered, err := fixture.service.Reorder(context.Background(), fixture.actor, fixture.guide.ID.String(), targetID.String(), nil, nil)
+			reordered, err := fixture.service.Reorder(context.Background(), fixture.actor, fixture.guide.ID.String(), tc.spelling(targetID), nil, nil)
 
 			// THEN
 			require.NoError(t, err)

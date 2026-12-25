@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/constants"
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
@@ -23,6 +24,26 @@ import (
 
 func testRedisClient() *redis.Client {
 	return redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+}
+
+func queuedMediaDeletions(t *testing.T, redisClient *redis.Client) []string {
+	t.Helper()
+
+	entries, err := redisClient.XRange(context.Background(), events.TopicMediaAssets, "-", "+").Result()
+	require.NoError(t, err)
+
+	var storagePaths []string
+	for _, entry := range entries {
+		raw, ok := entry.Values["payload"].(string)
+		require.True(t, ok)
+		event, err := events.ReadEvent([]byte(raw))
+		require.NoError(t, err)
+		var payload events.MediaAssetDeletePayload
+		require.NoError(t, event.UnmarshalPayload(&payload))
+		storagePaths = append(storagePaths, payload.StoragePath)
+	}
+
+	return storagePaths
 }
 
 func TestStepsService_Create(t *testing.T) {
@@ -835,6 +856,14 @@ func TestStepsService_Reorder(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:         "rejects a malformed target step ID",
+			guideID:      uuid.New().String(),
+			targetStepID: "not-a-uuid",
+			setup: func(_ *testing.T, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository, _ *tests.MockPresignService) {
+			},
+			wantErr: true,
+		},
+		{
 			name:         "propagates repository error",
 			guideID:      uuid.New().String(),
 			targetStepID: uuid.New().String(),
@@ -908,11 +937,14 @@ func TestStepsService_Duplicate(t *testing.T) {
 		return step
 	}
 
+	anchorID := uuid.New()
+
 	cases := []struct {
 		name           string
 		stepID         string
 		req            *types.DuplicateStepRequest
 		source         *models.Step
+		anchor         *models.Step
 		copyErrors     map[string]error
 		createErr      error
 		wantCopied     []string
@@ -922,7 +954,9 @@ func TestStepsService_Duplicate(t *testing.T) {
 	}{
 		{name: "duplicates a step without media", stepID: stepID.String(), source: newSourceStep(), wantCreate: true, wantInsertSide: "after"},
 		{name: "copies media into the new step in the same write", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), wantCopied: []string{firstPath, secondPath}, wantCreate: true, wantInsertSide: "after"},
-		{name: "honours a custom insert position", stepID: stepID.String(), req: &types.DuplicateStepRequest{InsertBeforeStepID: new(uuid.New().String())}, source: newSourceStep(), wantCreate: true, wantInsertSide: "before"},
+		{name: "honours a custom insert position", stepID: stepID.String(), req: &types.DuplicateStepRequest{InsertBeforeStepID: new(anchorID.String())}, source: newSourceStep(), anchor: &models.Step{ID: anchorID, GuideID: guideID}, wantCreate: true, wantInsertSide: "before"},
+		{name: "copies nothing for a missing anchor", stepID: stepID.String(), req: &types.DuplicateStepRequest{InsertAfterStepID: new(anchorID.String())}, source: newSourceStep(firstPath), wantErr: constants.ErrStepNotFound},
+		{name: "copies nothing for an anchor in another guide", stepID: stepID.String(), req: &types.DuplicateStepRequest{InsertBeforeStepID: new(anchorID.String())}, source: newSourceStep(firstPath), anchor: &models.Step{ID: anchorID, GuideID: uuid.New()}, wantErr: constants.ErrStepNotFound},
 		{name: "rejects an empty step id", stepID: "", wantErr: constants.ErrInvalidStepID},
 		{name: "returns not found for a missing step", stepID: stepID.String(), wantErr: constants.ErrStepNotFound},
 		{name: "persists nothing when a copy fails", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), copyErrors: map[string]error{secondPath: assert.AnError}, wantCopied: []string{firstPath, secondPath}, wantErr: constants.ErrMediaAssetCopyFailed},
@@ -941,6 +975,10 @@ func TestStepsService_Duplicate(t *testing.T) {
 			if tt.stepID != "" {
 				mockStepsRepo.On("GetByID", mock.Anything, tt.stepID).Return(tt.source, nil).Once()
 			}
+			if tt.req != nil {
+				mockStepsRepo.On("GetByID", mock.Anything, anchorID.String()).Return(tt.anchor, nil).Once()
+			}
+			redisClient := tests.NewTestRedisClient(t)
 			var copiedTo []string
 			for _, path := range tt.wantCopied {
 				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", path, mock.Anything).
@@ -962,7 +1000,7 @@ func TestStepsService_Duplicate(t *testing.T) {
 				}
 			}
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), (*interfaces.StepHooks)(nil), nil)
+			svc := stepsservice.NewStepsService(redisClient, mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), (*interfaces.StepHooks)(nil), nil)
 			req := tt.req
 			if req == nil {
 				req = &types.DuplicateStepRequest{}
@@ -975,9 +1013,11 @@ func TestStepsService_Duplicate(t *testing.T) {
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				assert.Nil(t, step)
+				assert.Equal(t, copiedTo, queuedMediaDeletions(t, redisClient))
 			} else {
 				require.NoError(t, err)
 				require.NotNil(t, step)
+				assert.Empty(t, queuedMediaDeletions(t, redisClient))
 			}
 			if tt.wantCreate {
 				require.NotNil(t, created)

@@ -198,3 +198,33 @@ func TestBunGuideExportsRepository_UpdateStatus(t *testing.T) {
 	require.NoError(t, missingErr)
 	assert.Nil(t, missing)
 }
+
+func TestBunGuideExportsRepository_UpdateStatus_CompletedIsTerminal(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guideexports.NewBunGuideExportsRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Exported")
+	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
+	require.NoError(t, err)
+	_, err = repo.UpdateStatus(ctx, export.ID, models.ExportStatusCompleted, "exports/a.pdf", "")
+	require.NoError(t, err)
+
+	// WHEN
+	reprocessed, updateErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
+	stored, getErr := repo.GetByID(ctx, export.ID, userID)
+
+	// THEN
+	require.NoError(t, updateErr)
+	require.NoError(t, getErr)
+	assert.Nil(t, reprocessed)
+	require.NotNil(t, stored)
+	assert.Equal(t, models.ExportStatusCompleted, stored.Status)
+	require.NotNil(t, stored.StoragePath)
+	assert.Equal(t, "exports/a.pdf", *stored.StoragePath)
+}
