@@ -4,395 +4,176 @@ import (
 	"context"
 	"testing"
 
-	"github.com/google/uuid"
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	authulamodels "github.com/Authula/authula/models"
-
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-const hookTestTeamID = "00000000-0000-0000-0000-000000000001"
+// callOrder records the order in which mocked repository calls and hooks run.
+type callOrder []string
+
+func (o *callOrder) record(step string) func(mock.Arguments) {
+	return func(mock.Arguments) { *o = append(*o, step) }
+}
+
+func (o *callOrder) add(step string, err error) error {
+	*o = append(*o, step)
+	return err
+}
 
 func TestGuidesService_Create_Hooks(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name                string
-		setup               func(*tests.MockGuidesRepository, *interfaces.GuideHooks, *[]int)
-		wantErr             bool
-		wantOrder           []int
-		wantCreateNotCalled bool
+	testCases := []struct {
+		name      string
+		beforeErr error
+		afterErr  error
+		wantOrder callOrder
+		wantErr   error
 	}{
-		{
-			name: "runs multiple after create hooks in registration order",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, calls *[]int) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Test Guide"}, nil).
-					Once()
-				hooks.RegisterAfterCreate(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
-					*calls = append(*calls, 1)
-					return nil
-				})
-				hooks.RegisterAfterCreate(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
-					*calls = append(*calls, 2)
-					return nil
-				})
-			},
-			wantOrder: []int{1, 2},
-		},
-		{
-			name: "returns before create hook error without creating the guide",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				hooks.RegisterBeforeCreate(func(_ context.Context, _ *authulamodels.Actor, _ string, _ *types.CreateGuideRequest) error {
-					return assert.AnError
-				})
-			},
-			wantErr:             true,
-			wantCreateNotCalled: true,
-		},
-		{
-			name: "succeeds when an after create hook fails",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Test Guide"}, nil).
-					Once()
-				hooks.RegisterAfterCreate(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
-					return assert.AnError
-				})
-			},
-		},
-		{
-			name: "runs before create hook after organization lock and before create",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, calls *[]int) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Test Guide"}, nil).
-					Once()
-				hooks.RegisterBeforeCreate(func(_ context.Context, _ *authulamodels.Actor, _ string, _ *types.CreateGuideRequest) error {
-					*calls = append(*calls, 2)
-					return nil
-				})
-			},
-			wantOrder: []int{2},
-		},
+		{name: "runs hooks around the create while the organization is locked", wantOrder: callOrder{"lock", "before", "create", "after 1", "after 2"}},
+		{name: "does not create when a before hook fails", beforeErr: assert.AnError, wantOrder: callOrder{"lock", "before"}, wantErr: assert.AnError},
+		{name: "succeeds when an after hook fails", afterErr: assert.AnError, wantOrder: callOrder{"lock", "before", "create", "after 1", "after 2"}},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// Arrange
-			var calls []int
-			mockRepo := new(tests.MockGuidesRepository)
-			hooks := &interfaces.GuideHooks{}
-			tt.setup(mockRepo, hooks, &calls)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks, nil)
+			// GIVEN
+			fixture := newGuidesFixture(t)
+			order := callOrder{}
+			request := &types.CreateGuideRequest{Title: "Test Guide"}
+			fixture.hooks.RegisterBeforeCreate(func(context.Context, *authulamodels.Actor, string, *types.CreateGuideRequest) error {
+				return order.add("before", tc.beforeErr)
+			})
+			fixture.hooks.RegisterAfterCreate(func(context.Context, types.ChangeContext, types.GuideSnapshot) error {
+				return order.add("after 1", tc.afterErr)
+			})
+			fixture.hooks.RegisterAfterCreate(func(context.Context, types.ChangeContext, types.GuideSnapshot) error {
+				return order.add("after 2", nil)
+			})
+			fixture.expectLock(nil).Run(order.record("lock"))
+			if tc.beforeErr == nil {
+				fixture.guides.On("Create", mock.Anything, &types.CreateGuideDTO{TeamID: fixture.teamID, CreatorID: new(fixture.actor.ID), Title: request.Title}).
+					Run(order.record("create")).Return(fixture.guide, nil).Once()
+			}
 
-			// Act
-			guide, err := svc.Create(context.Background(), &authulamodels.Actor{ID: "user-1"}, hookTestTeamID, &types.CreateGuideRequest{Title: "Test Guide"})
+			// WHEN
+			guide, err := fixture.service.Create(context.Background(), fixture.actor, testTeamID, request)
 
-			// Assert
-			if tt.wantErr {
-				assert.ErrorIs(t, err, assert.AnError)
+			// THEN
+			assert.Equal(t, tc.wantOrder, order)
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
 				assert.Nil(t, guide)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, guide)
-				assert.Equal(t, tt.wantOrder, calls)
-				assertLockedBeforeCreate(t, mockRepo)
+				return
 			}
-			if tt.wantCreateNotCalled {
-				mockRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
-			}
-			mockRepo.AssertExpectations(t)
+			require.NoError(t, err)
+			assert.Same(t, fixture.guide, guide)
 		})
-	}
-}
-
-func assertLockedBeforeCreate(t *testing.T, mockRepo *tests.MockGuidesRepository) {
-	t.Helper()
-	lockIdx := -1
-	createIdx := -1
-	for i, call := range mockRepo.Calls {
-		switch call.Method {
-		case "LockOrganizationForUpdate":
-			lockIdx = i
-		case "Create":
-			createIdx = i
-		}
-	}
-	if lockIdx >= 0 && createIdx >= 0 {
-		assert.Less(t, lockIdx, createIdx, "organization lock must be acquired before guide create")
 	}
 }
 
 func TestGuidesService_Restore_Hooks(t *testing.T) {
 	t.Parallel()
 
-	deletedGuide := &models.Guide{
-		ID:     uuid.New(),
-		TeamID: uuid.MustParse(hookTestTeamID),
-		Title:  "Deleted Guide",
-		Status: models.StatusDeleted,
-	}
-
-	cases := []struct {
-		name                 string
-		setup                func(*tests.MockGuidesRepository, *interfaces.GuideHooks, *[]int)
-		wantOrder            []int
-		wantErr              bool
-		wantRestoreNotCalled bool
+	testCases := []struct {
+		name      string
+		beforeErr error
+		afterErr  error
+		wantOrder callOrder
+		wantErr   error
 	}{
-		{
-			name: "runs before and after restore hooks in registration order",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, calls *[]int) {
-				mockRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(deletedGuide, nil).
-					Twice()
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Restore", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Restored Guide", Status: models.StatusDraft}, nil).
-					Once()
-				hooks.RegisterBeforeRestore(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
-					*calls = append(*calls, 1)
-					return nil
-				})
-				hooks.RegisterAfterRestore(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
-					*calls = append(*calls, 2)
-					return nil
-				})
-			},
-			wantOrder: []int{1, 2},
-		},
-		{
-			name: "returns before restore hook error without restoring the guide",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
-				mockRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(deletedGuide, nil).
-					Twice()
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				hooks.RegisterBeforeRestore(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
-					return assert.AnError
-				})
-			},
-			wantErr:              true,
-			wantRestoreNotCalled: true,
-		},
-		{
-			name: "succeeds when an after restore hook fails",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
-				mockRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(deletedGuide, nil).
-					Twice()
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Restore", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Restored Guide", Status: models.StatusDraft}, nil).
-					Once()
-				hooks.RegisterAfterRestore(func(_ context.Context, _ types.ChangeContext, _ types.GuideSnapshot) error {
-					return assert.AnError
-				})
-			},
-		},
-		{
-			name: "runs before restore hook after guide is loaded and before restore",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, calls *[]int) {
-				mockRepo.On("GetByID", mock.Anything, mock.Anything).
-					Return(deletedGuide, nil).
-					Twice()
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("Restore", mock.Anything, mock.Anything).
-					Return(&models.Guide{ID: uuid.New(), Title: "Restored Guide", Status: models.StatusDraft}, nil).
-					Once()
-				hooks.RegisterBeforeRestore(func(_ context.Context, _ *authulamodels.Actor, _ *models.Guide) error {
-					*calls = append(*calls, 2)
-					return nil
-				})
-			},
-			wantOrder: []int{2},
-		},
+		{name: "runs hooks around the restore once the guide is locked and reloaded", wantOrder: callOrder{"load", "lock", "reload", "before", "restore", "after"}},
+		{name: "does not restore when a before hook fails", beforeErr: assert.AnError, wantOrder: callOrder{"load", "lock", "reload", "before"}, wantErr: assert.AnError},
+		{name: "succeeds when an after hook fails", afterErr: assert.AnError, wantOrder: callOrder{"load", "lock", "reload", "before", "restore", "after"}},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			var calls []int
-			mockRepo := new(tests.MockGuidesRepository)
-			hooks := &interfaces.GuideHooks{}
-			tt.setup(mockRepo, hooks, &calls)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks, nil)
+			// GIVEN
+			fixture := newGuidesFixture(t)
+			fixture.guide.Status = models.StatusDeleted
+			order := callOrder{}
+			fixture.hooks.RegisterBeforeRestore(func(context.Context, *authulamodels.Actor, *models.Guide) error {
+				return order.add("before", tc.beforeErr)
+			})
+			fixture.hooks.RegisterAfterRestore(func(context.Context, types.ChangeContext, types.GuideSnapshot) error {
+				return order.add("after", tc.afterErr)
+			})
+			guideID := fixture.guide.ID.String()
+			fixture.guides.On("GetByID", mock.Anything, guideID).Run(order.record("load")).Return(fixture.guide, nil).Once()
+			fixture.expectLock(nil).Run(order.record("lock"))
+			fixture.guides.On("GetByID", mock.Anything, guideID).Run(order.record("reload")).Return(fixture.guide, nil).Once()
+			if tc.beforeErr == nil {
+				fixture.guides.On("Restore", mock.Anything, guideID).Run(order.record("restore")).Return(fixture.guide, nil).Once()
+			}
 
-			guide, err := svc.Restore(context.Background(), &authulamodels.Actor{ID: "user-1"}, deletedGuide.ID.String())
+			// WHEN
+			guide, err := fixture.service.Restore(context.Background(), fixture.actor, guideID)
 
-			if tt.wantErr {
-				assert.ErrorIs(t, err, assert.AnError)
+			// THEN
+			assert.Equal(t, tc.wantOrder, order)
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
 				assert.Nil(t, guide)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, guide)
-				assert.Equal(t, tt.wantOrder, calls)
-				assertBeforeRestoreBeforeRepoRestore(t, mockRepo)
+				return
 			}
-			if tt.wantRestoreNotCalled {
-				mockRepo.AssertNotCalled(t, "Restore", mock.Anything, mock.Anything)
-			}
-			mockRepo.AssertExpectations(t)
+			require.NoError(t, err)
+			assert.Same(t, fixture.guide, guide)
 		})
-	}
-}
-
-func assertBeforeRestoreBeforeRepoRestore(t *testing.T, mockRepo *tests.MockGuidesRepository) {
-	t.Helper()
-	hookIdx := -1
-	lockIdx := -1
-	restoreIdx := -1
-	for i, call := range mockRepo.Calls {
-		switch call.Method {
-		case "GetByID":
-			hookIdx = i
-		case "LockOrganizationForUpdate":
-			lockIdx = i
-		case "Restore":
-			restoreIdx = i
-		}
-	}
-	if hookIdx >= 0 && restoreIdx >= 0 {
-		assert.Less(t, hookIdx, restoreIdx, "guide must be loaded before restore")
-	}
-	if lockIdx >= 0 && restoreIdx >= 0 {
-		assert.Less(t, lockIdx, restoreIdx, "organization lock must be acquired before restore")
-	}
-}
-
-func assertLockedBeforeBulkRestore(t *testing.T, mockRepo *tests.MockGuidesRepository) {
-	t.Helper()
-	lockIdx := -1
-	bulkRestoreIdx := -1
-	for i, call := range mockRepo.Calls {
-		switch call.Method {
-		case "LockOrganizationForUpdate":
-			lockIdx = i
-		case "BulkRestore":
-			bulkRestoreIdx = i
-		}
-	}
-	if lockIdx >= 0 && bulkRestoreIdx >= 0 {
-		assert.Less(t, lockIdx, bulkRestoreIdx, "organization lock must be acquired before bulk restore")
 	}
 }
 
 func TestGuidesService_BulkRestore_Hooks(t *testing.T) {
 	t.Parallel()
 
-	guideIDs := []string{uuid.New().String(), uuid.New().String()}
-
-	cases := []struct {
-		name                     string
-		setup                    func(*tests.MockGuidesRepository, *interfaces.GuideHooks, *[]int)
-		wantOrder                []int
-		wantErr                  bool
-		wantBulkRestoreNotCalled bool
+	testCases := []struct {
+		name      string
+		beforeErr error
+		afterErr  error
+		wantOrder callOrder
+		wantCount int64
+		wantErr   error
 	}{
-		{
-			name: "runs before and after bulk restore hooks in registration order",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, calls *[]int) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("BulkRestore", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return([]*models.Guide{{ID: uuid.New()}, {ID: uuid.New()}}, nil).
-					Once()
-				hooks.RegisterBeforeBulkRestore(func(_ context.Context, _ *authulamodels.Actor, _ string, _ []string) error {
-					*calls = append(*calls, 1)
-					return nil
-				})
-				hooks.RegisterAfterBulkRestore(func(_ context.Context, _ types.ChangeContext, _ []types.GuideSnapshot) error {
-					*calls = append(*calls, 2)
-					return nil
-				})
-			},
-			wantOrder: []int{1, 2},
-		},
-		{
-			name: "returns before bulk restore hook error without restoring the guides",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				hooks.RegisterBeforeBulkRestore(func(_ context.Context, _ *authulamodels.Actor, _ string, _ []string) error {
-					return assert.AnError
-				})
-			},
-			wantErr:                  true,
-			wantBulkRestoreNotCalled: true,
-		},
-		{
-			name: "succeeds when an after bulk restore hook fails",
-			setup: func(mockRepo *tests.MockGuidesRepository, hooks *interfaces.GuideHooks, _ *[]int) {
-				mockRepo.On("LockOrganizationForUpdate", mock.Anything, mock.Anything).
-					Return(nil).
-					Once()
-				mockRepo.On("BulkRestore", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return([]*models.Guide{{ID: uuid.New()}, {ID: uuid.New()}}, nil).
-					Once()
-				hooks.RegisterAfterBulkRestore(func(_ context.Context, _ types.ChangeContext, _ []types.GuideSnapshot) error {
-					return assert.AnError
-				})
-			},
-		},
+		{name: "runs hooks around the restore while the organization is locked", wantOrder: callOrder{"lock", "before", "restore", "after"}, wantCount: 2},
+		{name: "does not restore when a before hook fails", beforeErr: assert.AnError, wantOrder: callOrder{"lock", "before"}, wantErr: assert.AnError},
+		{name: "succeeds when an after hook fails", afterErr: assert.AnError, wantOrder: callOrder{"lock", "before", "restore", "after"}, wantCount: 2},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			var calls []int
-			mockRepo := new(tests.MockGuidesRepository)
-			hooks := &interfaces.GuideHooks{}
-			tt.setup(mockRepo, hooks, &calls)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), hooks, nil)
-
-			count, err := svc.BulkRestore(context.Background(), guideIDs, hookTestTeamID, &authulamodels.Actor{ID: "user-1"}, false)
-
-			if tt.wantErr {
-				assert.ErrorIs(t, err, assert.AnError)
-				assert.Zero(t, count)
-			} else {
-				require.NoError(t, err)
-				assert.Equal(t, int64(2), count)
-				assert.Equal(t, tt.wantOrder, calls)
-				assertLockedBeforeBulkRestore(t, mockRepo)
+			// GIVEN
+			fixture := newGuidesFixture(t)
+			order := callOrder{}
+			fixture.hooks.RegisterBeforeBulkRestore(func(context.Context, *authulamodels.Actor, string, []string) error {
+				return order.add("before", tc.beforeErr)
+			})
+			fixture.hooks.RegisterAfterBulkRestore(func(context.Context, types.ChangeContext, []types.GuideSnapshot) error {
+				return order.add("after", tc.afterErr)
+			})
+			fixture.expectLock(nil).Run(order.record("lock"))
+			if tc.beforeErr == nil {
+				fixture.guides.On("BulkRestore", mock.Anything, fixture.bulkIDs(), fixture.teamID, fixture.actor.ID, false).
+					Run(order.record("restore")).Return([]*models.Guide{{ID: fixture.guide.ID}, {ID: fixture.secondID}}, nil).Once()
 			}
-			if tt.wantBulkRestoreNotCalled {
-				mockRepo.AssertNotCalled(t, "BulkRestore", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-			}
-			mockRepo.AssertExpectations(t)
+
+			// WHEN
+			count, err := fixture.service.BulkRestore(context.Background(), fixture.bulkInput(), testTeamID, fixture.actor, false)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.wantCount, count)
+			assert.Equal(t, tc.wantOrder, order)
 		})
 	}
 }

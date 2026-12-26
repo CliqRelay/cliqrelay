@@ -1,6 +1,7 @@
 package guides_test
 
 import (
+	"cmp"
 	"context"
 	"testing"
 	"time"
@@ -10,176 +11,136 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	authulamodels "github.com/Authula/authula/models"
-
 	"github.com/CliqRelay/cliqrelay/constants"
-	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	guidesservice "github.com/CliqRelay/cliqrelay/services/guides"
-	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-func TestGuidesService_CreateWithClientGuideID(t *testing.T) {
+func (f *guidesFixture) clientRequest(clientGuideID string) *types.CreateGuideRequest {
+	return &types.CreateGuideRequest{
+		TeamID:        f.teamID,
+		Title:         "Recorded Guide",
+		Description:   new("Captured from the extension"),
+		ClientGuideID: &clientGuideID,
+		Metadata:      map[string]any{"source": "extension"},
+	}
+}
+
+func (f *guidesFixture) guideCreatedFrom(request *types.CreateGuideRequest) *models.Guide {
+	return &models.Guide{
+		ID:            uuid.New(),
+		TeamID:        f.teamID,
+		CreatorID:     new(f.actor.ID),
+		Title:         request.Title,
+		Description:   request.Description,
+		ClientGuideID: request.ClientGuideID,
+		Status:        models.StatusDraft,
+		Metadata:      request.Metadata,
+	}
+}
+
+func (f *guidesFixture) expectGetByClientID(clientGuideID string, guide *models.Guide, err error) {
+	f.guides.On("GetByClientID", mock.Anything, clientGuideID).Return(guide, err).Once()
+}
+
+func TestGuidesService_CreateWithClientGuideID_ExistingGuide(t *testing.T) {
 	t.Parallel()
 
-	const actorID = "test-user-123"
-
-	teamID := uuid.New()
-	clientGuideID := uuid.New().String()
-	title := "Recorded Guide"
-	description := "Captured from the extension"
-	metadata := map[string]any{"source": "extension"}
-
-	request := func() *types.CreateGuideRequest {
-		return &types.CreateGuideRequest{
-			TeamID:        teamID,
-			Title:         title,
-			Description:   new(description),
-			ClientGuideID: new(clientGuideID),
-			Metadata:      metadata,
-		}
-	}
-
-	matchingGuide := func() *models.Guide {
-		return &models.Guide{
-			ID:            uuid.New(),
-			TeamID:        teamID,
-			CreatorID:     new(actorID),
-			Title:         title,
-			Description:   new(description),
-			ClientGuideID: new(clientGuideID),
-			Status:        models.StatusDraft,
-			Metadata:      metadata,
-		}
-	}
-
-	cases := []struct {
+	testCases := []struct {
 		name      string
-		setup     func(*tests.MockGuidesRepository)
-		wantErrIs error
-		wantGuide func(*testing.T, *models.Guide)
+		title     string
+		creator   string
+		metadata  map[string]any
+		deletedAt *time.Time
+		wantErrs  []error
 	}{
-		{
-			name: "replays the existing guide",
-			setup: func(repo *tests.MockGuidesRepository) {
-				repo.On("GetByClientID", mock.Anything, clientGuideID).
-					Return(matchingGuide(), nil).
-					Once()
-			},
-			wantGuide: func(t *testing.T, guide *models.Guide) {
-				assert.Equal(t, title, guide.Title)
-			},
-		},
-		{
-			name: "conflicts when the payload changed",
-			setup: func(repo *tests.MockGuidesRepository) {
-				existing := matchingGuide()
-				existing.Title = "Different title"
-				repo.On("GetByClientID", mock.Anything, clientGuideID).
-					Return(existing, nil).
-					Once()
-			},
-			wantErrIs: constants.ErrClientIDConflict,
-		},
-		{
-			name: "conflicts when the metadata changed",
-			setup: func(repo *tests.MockGuidesRepository) {
-				existing := matchingGuide()
-				existing.Metadata = map[string]any{"source": "web"}
-				repo.On("GetByClientID", mock.Anything, clientGuideID).
-					Return(existing, nil).
-					Once()
-			},
-			wantErrIs: constants.ErrClientIDConflict,
-		},
-		{
-			name: "conflicts when the client id belongs to another user",
-			setup: func(repo *tests.MockGuidesRepository) {
-				existing := matchingGuide()
-				existing.CreatorID = new("another-user")
-				repo.On("GetByClientID", mock.Anything, clientGuideID).
-					Return(existing, nil).
-					Once()
-			},
-			wantErrIs: constants.ErrClientIDConflict,
-		},
-		{
-			name: "returns the winner after losing the unique index race",
-			setup: func(repo *tests.MockGuidesRepository) {
-				repo.On("GetByClientID", mock.Anything, clientGuideID).
-					Return(nil, nil).
-					Once()
-				repo.On("LockOrganizationForUpdate", mock.Anything, teamID).
-					Return(nil).
-					Once()
-				repo.On("Create", mock.Anything, mock.Anything).
-					Return(nil, constants.ErrDuplicateClientID).
-					Once()
-				repo.On("GetByClientID", mock.Anything, clientGuideID).
-					Return(matchingGuide(), nil).
-					Once()
-			},
-			wantGuide: func(t *testing.T, guide *models.Guide) {
-				assert.Equal(t, title, guide.Title)
-			},
-		},
+		{name: "replays the existing guide without emitting"},
+		{name: "conflicts when the title changed", title: "Different title", wantErrs: []error{constants.ErrClientIDConflict}},
+		{name: "conflicts when the metadata changed", metadata: map[string]any{"source": "web"}, wantErrs: []error{constants.ErrClientIDConflict}},
+		{name: "conflicts when the client id belongs to another user", creator: "another-user", wantErrs: []error{constants.ErrClientIDConflict}},
+		{name: "reports a deleted guide", deletedAt: new(time.Now()), wantErrs: []error{constants.ErrClientIDConflict, constants.ErrGuideDeleted}},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			repo := new(tests.MockGuidesRepository)
-			tt.setup(repo)
-			svc := guidesservice.NewGuidesService(repo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
-			actor := &authulamodels.Actor{ID: actorID}
-
-			guide, err := svc.Create(context.Background(), actor, teamID.String(), request())
-
-			if tt.wantErrIs != nil {
-				require.Error(t, err)
-				assert.ErrorIs(t, err, tt.wantErrIs)
-				assert.Nil(t, guide)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, guide)
-				if tt.wantGuide != nil {
-					tt.wantGuide(t, guide)
-				}
+			// GIVEN
+			fixture := newGuidesFixture(t)
+			clientID := uuid.NewString()
+			request := fixture.clientRequest(clientID)
+			existing := fixture.guideCreatedFrom(request)
+			existing.Title = cmp.Or(tc.title, existing.Title)
+			existing.CreatorID = new(cmp.Or(tc.creator, fixture.actor.ID))
+			existing.DeletedAt = tc.deletedAt
+			if tc.metadata != nil {
+				existing.Metadata = tc.metadata
 			}
+			fixture.expectGetByClientID(clientID, existing, nil)
 
-			repo.AssertExpectations(t)
+			// WHEN
+			guide, err := fixture.service.Create(context.Background(), fixture.actor, testTeamID, request)
+
+			// THEN
+			assert.Empty(t, fixture.recorder.Events())
+			if tc.wantErrs != nil {
+				for _, wantErr := range tc.wantErrs {
+					assert.ErrorIs(t, err, wantErr)
+				}
+				assert.Nil(t, guide)
+				return
+			}
+			require.NoError(t, err)
+			assert.Same(t, existing, guide)
 		})
 	}
 }
 
-func TestGuidesService_CreateWithClientGuideID_DeletedGuideReportsDeleted(t *testing.T) {
+func TestGuidesService_CreateWithClientGuideID_LostRace(t *testing.T) {
 	t.Parallel()
 
-	teamID := uuid.New()
-	clientGuideID := uuid.New().String()
-	repo := new(tests.MockGuidesRepository)
-	repo.On("GetByClientID", mock.Anything, clientGuideID).
-		Return(&models.Guide{
-			ID:            uuid.New(),
-			TeamID:        teamID,
-			CreatorID:     new("test-user-123"),
-			Title:         "Deleted guide",
-			ClientGuideID: new(clientGuideID),
-			DeletedAt:     new(time.Now()),
-		}, nil).
-		Once()
-	svc := guidesservice.NewGuidesService(repo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
+	testCases := []struct {
+		name    string
+		winner  bool
+		readErr error
+		wantErr error
+	}{
+		{name: "returns the winner", winner: true},
+		{name: "conflicts when the winner cannot be read back", wantErr: constants.ErrClientIDConflict},
+		{name: "propagates a failure reading the winner", readErr: assert.AnError, wantErr: assert.AnError},
+	}
 
-	_, err := svc.Create(context.Background(), &authulamodels.Actor{ID: "test-user-123"}, teamID.String(), &types.CreateGuideRequest{
-		TeamID:        teamID,
-		Title:         "Deleted guide",
-		ClientGuideID: new(clientGuideID),
-	})
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, constants.ErrClientIDConflict)
-	assert.ErrorIs(t, err, constants.ErrGuideDeleted)
-	repo.AssertExpectations(t)
+			// GIVEN
+			fixture := newGuidesFixture(t)
+			clientID := uuid.NewString()
+			request := fixture.clientRequest(clientID)
+			var winner *models.Guide
+			if tc.winner {
+				winner = fixture.guideCreatedFrom(request)
+			}
+			fixture.expectGetByClientID(clientID, nil, nil)
+			fixture.expectLock(nil)
+			fixture.guides.On("Create", mock.Anything, &types.CreateGuideDTO{
+				TeamID:        fixture.teamID,
+				CreatorID:     new(fixture.actor.ID),
+				Title:         request.Title,
+				Description:   request.Description,
+				ClientGuideID: request.ClientGuideID,
+				Metadata:      request.Metadata,
+			}).Return(nil, constants.ErrDuplicateClientID).Once()
+			fixture.expectGetByClientID(clientID, winner, tc.readErr)
+
+			// WHEN
+			guide, err := fixture.service.Create(context.Background(), fixture.actor, testTeamID, request)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, winner, guide)
+			assert.Empty(t, fixture.recorder.Events())
+		})
+	}
 }
