@@ -33,6 +33,7 @@ func TestCreateMediaAssetHandler(t *testing.T) {
 		{name: "reports a missing guide", guideErr: constants.ErrGuideNotFound, wantStatus: http.StatusInternalServerError, wantErr: constants.ErrGuideNotFound},
 		{name: "reports an authorization failure", authzErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantErr: assert.AnError},
 		{name: "reports a creation failure", createErr: assert.AnError, wantStatus: http.StatusInternalServerError, wantErr: assert.AnError},
+		{name: "rejects a storage path outside the step", createErr: constants.ErrInvalidStoragePath, wantStatus: http.StatusBadRequest, wantErr: constants.ErrInvalidStoragePath},
 		{name: "reports a storage path conflict", createErr: constants.ErrStoragePathInUse, wantStatus: http.StatusConflict, wantErr: constants.ErrStoragePathInUse},
 	}
 
