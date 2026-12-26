@@ -12,6 +12,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/types"
+	"github.com/CliqRelay/cliqrelay/utils"
 )
 
 func TestMediaAssetsService_Create(t *testing.T) {
@@ -21,7 +22,7 @@ func TestMediaAssetsService_Create(t *testing.T) {
 	fixture := newMediaAssetsFixture(t)
 	request := &types.CreateMediaAssetRequest{
 		StepID:      fixture.step.ID,
-		StoragePath: "uploads/test.png",
+		StoragePath: fixture.uploadPath(),
 		MimeType:    new("image/png"),
 		AltText:     new("alt text"),
 		Thumbnail:   new("thumbnail"),
@@ -76,14 +77,51 @@ func TestMediaAssetsService_Create_Failure(t *testing.T) {
 			}
 			fixture.expectGetStep(step, tc.stepErr)
 			if tc.createErr != nil {
-				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID}).Return(nil, tc.createErr).Once()
+				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID, StoragePath: fixture.uploadPath()}).Return(nil, tc.createErr).Once()
 			}
 
 			// WHEN
-			mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID})
+			mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID, StoragePath: fixture.uploadPath()})
 
 			// THEN
 			require.ErrorIs(t, err, tc.wantErr)
+			assert.Nil(t, mediaAsset)
+		})
+	}
+}
+
+func TestMediaAssetsService_Create_InvalidStoragePath(t *testing.T) {
+	t.Parallel()
+
+	guideID, stepID := uuid.NewString(), uuid.NewString()
+	testCases := []struct {
+		name string
+		path func(guideID, stepID string) string
+	}{
+		{name: "rejects another step's upload folder", path: func(g, _ string) string { return utils.StepUploadPrefix(g, stepID) + "1.webp" }},
+		{name: "rejects another guide's upload folder", path: func(_, s string) string { return utils.StepUploadPrefix(guideID, s) + "1.webp" }},
+		{name: "rejects a path outside the guide uploads", path: func(g, _ string) string { return utils.GuideExportsPrefix(g) + "guide.pdf" }},
+		{name: "rejects the folder without a file", path: utils.StepUploadPrefix},
+		{name: "rejects dot segments that leave the folder", path: func(g, s string) string { return utils.StepUploadPrefix(g, s) + "../" + stepID + "/1.webp" }},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newMediaAssetsFixture(t)
+			fixture.expectGetStep(fixture.step, nil)
+			request := &types.CreateMediaAssetRequest{
+				StepID:      fixture.step.ID,
+				StoragePath: tc.path(fixture.guide.ID.String(), fixture.step.ID.String()),
+			}
+
+			// WHEN
+			mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, request)
+
+			// THEN
+			require.ErrorIs(t, err, constants.ErrInvalidStoragePath)
 			assert.Nil(t, mediaAsset)
 		})
 	}

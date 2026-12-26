@@ -46,14 +46,14 @@ func TestMediaAssetsService_Create_Hooks(t *testing.T) {
 			})
 			fixture.expectGetStep(fixture.step, nil)
 			if tc.beforeErr == nil {
-				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID}).
+				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID, StoragePath: fixture.uploadPath()}).
 					Run(func(mock.Arguments) { order = append(order, "create") }).
 					Return(fixture.asset, nil).Once()
 				fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Once()
 			}
 
 			// WHEN
-			mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID})
+			mediaAsset, err := fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID, StoragePath: fixture.uploadPath()})
 
 			// THEN
 			require.ErrorIs(t, err, tc.wantErr)
