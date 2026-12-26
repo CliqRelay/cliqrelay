@@ -117,9 +117,9 @@ func newOrganizationHooksFixture(t *testing.T) *organizationHooksFixture {
 func (f *organizationHooksFixture) newUser() *authulamodels.Actor {
 	f.t.Helper()
 
-	users, ok := f.auth.ServiceRegistry.Get(authulamodels.ServiceUser.String()).(authulaservices.UserService)
+	usersService, ok := f.auth.ServiceRegistry.Get(authulamodels.ServiceUser.String()).(authulaservices.UserService)
 	require.True(f.t, ok)
-	user, err := users.Create(context.Background(), "Test User", fmt.Sprintf("user-%s@example.test", uuid.NewString()), true, nil, nil)
+	user, err := usersService.Create(context.Background(), "Test User", fmt.Sprintf("user-%s@example.test", uuid.NewString()), true, nil, nil)
 	require.NoError(f.t, err)
 
 	return &authulamodels.Actor{ID: user.ID, Type: authulamodels.ActorUser}

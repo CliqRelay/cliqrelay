@@ -60,6 +60,7 @@ func (r *CreateStepRequest) Validate() error {
 }
 
 type CreateStepDTO struct {
+	ID                 uuid.UUID                 `json:"-"`
 	GuideID            uuid.UUID                 `json:"guide_id" validate:"required"`
 	Type               models.StepType           `json:"type" validate:"required,oneof=interaction canvas"`
 	Action             *models.StepAction        `json:"action,omitempty"`
@@ -71,6 +72,7 @@ type CreateStepDTO struct {
 	InsertBeforeStepID *string                   `json:"insert_before_step_id,omitempty"`
 	InsertAfterStepID  *string                   `json:"insert_after_step_id,omitempty"`
 	ClientStepID       *string                   `json:"-" validate:"omitempty,uuid"`
+	MediaAssets        []*CreateMediaAssetDTO    `json:"-"`
 }
 
 type CreateStepResponse struct {
@@ -147,6 +149,10 @@ type UpdateStepRequest struct {
 	Notes         *string                   `json:"notes,omitempty" nullable:"true"`
 	TargetElement map[string]any            `json:"target_element,omitempty" nullable:"true"`
 	CanvasContent *models.StepCanvasContent `json:"canvas_content,omitempty" nullable:"true"`
+}
+
+func (r *UpdateStepRequest) HasChanges() bool {
+	return r.Type != nil || r.Action != nil || r.ActionText != nil || r.URL != nil || r.Notes != nil || r.TargetElement != nil || r.CanvasContent != nil
 }
 
 func (r *UpdateStepRequest) Validate() error {

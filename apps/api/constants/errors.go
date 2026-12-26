@@ -36,6 +36,8 @@ var (
 
 	ErrClientIDConflict = errors.New("client id conflicts with an existing resource")
 
+	ErrCommitOutcomeUnknown = errors.New("write may or may not have been committed")
+
 	ErrGuideAccessDenied       = errors.New("you do not have permission to access this guide")
 	ErrGuideCreateDenied       = errors.New("you do not have permission to create guides")
 	ErrGuideEditDenied         = errors.New("you do not have permission to edit this guide")

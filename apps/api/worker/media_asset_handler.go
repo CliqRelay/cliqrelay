@@ -9,7 +9,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/interfaces"
 )
 
-func HandleMediaAssetsEvent(storageService interfaces.StorageService, bucket string) StreamHandler {
+func HandleMediaAssetsEvent(storageService interfaces.StorageService, mediaAssetsRepo interfaces.MediaAssetsRepository, bucket string) StreamHandler {
 	return func(ctx context.Context, msgID string, payload []byte) error {
 		event, err := events.ReadEvent(payload)
 		if err != nil {
@@ -18,17 +18,32 @@ func HandleMediaAssetsEvent(storageService interfaces.StorageService, bucket str
 
 		switch event.Type {
 		case events.EventTypeMediaAssetDeleted:
-			return handleMediaAssetDeleted(ctx, event, storageService, bucket)
+			return handleMediaAssetDeleted(ctx, event, storageService, mediaAssetsRepo, bucket)
 		default:
 			return &HandlerError{Err: fmt.Errorf("unknown event type: %s", event.Type), Mode: NackModeFail}
 		}
 	}
 }
 
-func handleMediaAssetDeleted(ctx context.Context, ev *events.Event, storageService interfaces.StorageService, bucket string) error {
+func handleMediaAssetDeleted(
+	ctx context.Context,
+	ev *events.Event,
+	storageService interfaces.StorageService,
+	mediaAssetsRepo interfaces.MediaAssetsRepository,
+	bucket string,
+) error {
 	var payload events.MediaAssetDeletePayload
 	if err := ev.UnmarshalPayload(&payload); err != nil {
 		return &HandlerError{Err: fmt.Errorf("unmarshal payload: %w", err), Mode: NackModeFatal}
+	}
+
+	referenced, err := mediaAssetsRepo.ExistingStoragePaths(ctx, []string{payload.StoragePath})
+	if err != nil {
+		slog.Error("failed to check storage path references", "step_id", payload.StepID, "path", payload.StoragePath, "err", err)
+		return &HandlerError{Err: fmt.Errorf("check storage path references: %w", err), Mode: NackModeSilent}
+	}
+	if len(referenced) > 0 {
+		return nil
 	}
 
 	if err := storageService.DeleteObject(ctx, bucket, payload.StoragePath); err != nil {

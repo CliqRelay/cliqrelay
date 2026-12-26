@@ -93,9 +93,6 @@ func TestStepsService_RecalculatesGuideDuration(t *testing.T) {
 				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
 					Return(&models.Step{ID: duplicateID, GuideID: guideID, SortOrder: "a1"}, nil).
 					Once()
-				mockStepsRepo.On("GetByID", mock.Anything, duplicateID.String()).
-					Return(&models.Step{ID: duplicateID, GuideID: guideID, SortOrder: "a1"}, nil).
-					Once()
 			},
 			act: func(svc *stepsservice.StepsService) error {
 				_, err := svc.Duplicate(context.Background(), stepID.String(), &types.DuplicateStepRequest{})

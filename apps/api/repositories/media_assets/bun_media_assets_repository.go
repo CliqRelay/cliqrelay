@@ -61,17 +61,7 @@ func (r *BunMediaAssetsRepository) LockByIDForUpdate(ctx context.Context, id uui
 }
 
 func (r *BunMediaAssetsRepository) Create(ctx context.Context, dto *types.CreateMediaAssetDTO) (*models.MediaAsset, error) {
-	mediaAsset := &models.MediaAsset{
-		ID:          uuid.New(),
-		StepID:      dto.StepID,
-		StoragePath: dto.StoragePath,
-		MimeType:    dto.MimeType,
-		AltText:     dto.AltText,
-		Thumbnail:   dto.Thumbnail,
-		Height:      dto.Height,
-		Width:       dto.Width,
-		ByteSize:    dto.ByteSize,
-	}
+	mediaAsset := dto.NewMediaAsset()
 
 	_, err := r.db.NewInsert().
 		Model(mediaAsset).
