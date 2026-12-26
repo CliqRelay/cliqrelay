@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -18,60 +17,36 @@ import (
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-type exportLifecycleFixture struct {
-	service  *ExportService
-	exports  *tests.MockGuideExportsRepository
-	guides   *tests.MockGuidesRepository
-	steps    *tests.MockStepsRepository
-	recorder *tests.HookRecorder
-	guide    *models.Guide
-	export   *models.GuideExport
-}
-
-func newExportLifecycleFixture(t *testing.T, redisClient *redis.Client) *exportLifecycleFixture {
-	t.Helper()
-
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
-	fixture := &exportLifecycleFixture{
-		exports:  new(tests.MockGuideExportsRepository),
-		guides:   new(tests.MockGuidesRepository),
-		steps:    new(tests.MockStepsRepository),
-		recorder: &tests.HookRecorder{},
-		guide:    guide,
-		export:   &models.GuideExport{ID: uuid.New(), GuideID: guide.ID, UserID: "user-1", Format: models.ExportGuideFormatPDF},
-	}
-	fixture.guides.On("GetByID", mock.Anything, guide.ID.String()).Return(guide, nil).Maybe()
-	fixture.service = NewExportService(fixture.exports, fixture.guides, fixture.steps, nil, nil, redisClient, "bucket", fixture.recorder.GuideExportHooks())
-
-	t.Cleanup(func() {
-		fixture.exports.AssertExpectations(t)
-		fixture.steps.AssertExpectations(t)
-	})
-
-	return fixture
-}
-
-func (f *exportLifecycleFixture) expectCreate() {
+func (f *exportFixture) expectCreate() {
 	f.exports.On("Create", mock.Anything, f.guide.ID, "user-1", models.ExportGuideFormatPDF).Return(f.export, nil).Once()
 }
 
-func (f *exportLifecycleFixture) expectStatus(status models.ExportStatus) {
-	f.exports.On("UpdateStatus", mock.Anything, f.export.ID, status, "", mock.Anything).Return(f.export, nil).Once()
+func (f *exportFixture) expectFailingGeneration() {
+	f.expectStatus(models.ExportStatusProcessing, "")
+	f.expectSteps([]*models.Step{}, assert.AnError)
+	f.expectStatus(models.ExportStatusFailed, "fetch steps: "+assert.AnError.Error())
 }
 
 func TestExportService_RequestExport_Hooks(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	fixture := newExportLifecycleFixture(t, tests.NewTestRedisClient(t))
+	redisClient := tests.NewTestRedisClient(t)
+	recorder := &tests.HookRecorder{}
+	fixture := newExportFixtureWith(t, redisClient, recorder.GuideExportHooks())
 	fixture.expectCreate()
+	fixture.expectGuide(fixture.guide, nil)
 
 	// WHEN
-	_, err := fixture.service.RequestExport(context.Background(), "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
+	exportID, err := fixture.service.RequestExport(context.Background(), "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
 
 	// THEN
 	require.NoError(t, err)
-	recorded := fixture.recorder.Events()
+	assert.Equal(t, &fixture.export.ID, exportID)
+	queued, err := redisClient.XLen(context.Background(), events.TopicGuideExports).Result()
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), queued)
+	recorded := recorder.Events()
 	require.Len(t, recorded, 1)
 	assert.Equal(t, events.HookGuideExportRequested, recorded[0].Name)
 	assert.Equal(t, types.ChangeContext{ActorID: "user-1", TeamID: fixture.guide.TeamID}, recorded[0].Change)
@@ -81,34 +56,37 @@ func TestExportService_RequestExport_KeepsTheExportWhenQueueingFails(t *testing.
 	t.Parallel()
 
 	// GIVEN
-	fixture := newExportLifecycleFixture(t, tests.NewUnreachableRedis(t))
+	recorder := &tests.HookRecorder{}
+	fixture := newExportFixtureWith(t, tests.NewUnreachableRedis(t), recorder.GuideExportHooks())
 	fixture.expectCreate()
 
 	// WHEN
 	exportID, err := fixture.service.RequestExport(context.Background(), "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
 
 	// THEN
-	require.Error(t, err)
+	require.ErrorContains(t, err, "publish export event")
 	assert.Nil(t, exportID)
-	assert.Empty(t, fixture.recorder.Events())
+	assert.Empty(t, recorder.Events())
 }
 
 func TestExportService_GenerateExport_WorkerTransitionsHaveNoActor(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	fixture := newExportLifecycleFixture(t, nil)
-	fixture.expectStatus(models.ExportStatusProcessing)
-	fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
-	fixture.expectStatus(models.ExportStatusFailed)
+	recorder := &tests.HookRecorder{}
+	fixture := newExportFixtureWith(t, nil, recorder.GuideExportHooks())
+	fixture.expectFailingGeneration()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGuide(fixture.guide, nil)
 
 	// WHEN
 	err := fixture.service.GenerateExport(context.Background(), fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
-	assert.Equal(t, []events.HookEvent{events.HookGuideExportProcessing, events.HookGuideExportFailed}, fixture.recorder.Names())
-	for _, event := range fixture.recorder.Events() {
+	assert.Equal(t, []events.HookEvent{events.HookGuideExportProcessing, events.HookGuideExportFailed}, recorder.Names())
+	for _, event := range recorder.Events() {
 		assert.Equal(t, types.ChangeContext{TeamID: fixture.guide.TeamID}, event.Change)
 	}
 }
@@ -117,25 +95,24 @@ func TestExportService_GenerateExport_StalledHookDoesNotHoldACancelledWorker(t *
 	t.Parallel()
 
 	// GIVEN
-	fixture := newExportLifecycleFixture(t, nil)
-	fixture.expectStatus(models.ExportStatusProcessing)
-	fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
-	fixture.expectStatus(models.ExportStatusFailed)
+	hooks := &interfaces.GuideExportHooks{}
+	fixture := newExportFixtureWith(t, nil, hooks)
+	fixture.expectFailingGeneration()
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectGuide(fixture.guide, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	hooks := &interfaces.GuideExportHooks{}
 	hooks.RegisterAfterProcessing(func(context.Context, types.ChangeContext, types.GuideExportEvent) error {
 		cancel()
 		<-release
 		return nil
 	})
-	service := NewExportService(fixture.exports, fixture.guides, fixture.steps, nil, nil, nil, "bucket", hooks)
 	done := make(chan error, 1)
 
 	// WHEN
 	go func() {
-		done <- service.GenerateExport(ctx, fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
+		done <- fixture.service.GenerateExport(ctx, fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
 	}()
 
 	// THEN
@@ -151,13 +128,11 @@ func TestExportService_GenerateExport_StalledGuideLookupDoesNotHoldACancelledWor
 	t.Parallel()
 
 	// GIVEN
-	fixture := newExportLifecycleFixture(t, nil)
-	fixture.expectStatus(models.ExportStatusProcessing)
-	fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
-	fixture.expectStatus(models.ExportStatusFailed)
+	recorder := &tests.HookRecorder{}
+	fixture := newExportFixtureWith(t, nil, recorder.GuideExportHooks())
+	fixture.expectFailingGeneration()
 	ctx, cancel := context.WithCancel(context.Background())
-	guides := new(tests.MockGuidesRepository)
-	guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).
+	fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).
 		Run(func(args mock.Arguments) {
 			cancel()
 			lookupCtx, ok := args.Get(0).(context.Context)
@@ -167,13 +142,13 @@ func TestExportService_GenerateExport_StalledGuideLookupDoesNotHoldACancelledWor
 		}).
 		Return(nil, context.Canceled).
 		Once()
-	guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil)
-	service := NewExportService(fixture.exports, guides, fixture.steps, nil, nil, nil, "bucket", fixture.recorder.GuideExportHooks())
+	// Not Once: the cancelled caller may stop waiting before the failed event looks the guide up.
+	fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil)
 	done := make(chan error, 1)
 
 	// WHEN
 	go func() {
-		done <- service.GenerateExport(ctx, fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
+		done <- fixture.service.GenerateExport(ctx, fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
 	}()
 
 	// THEN
@@ -189,21 +164,21 @@ func TestExportService_RequestExport_StalledHookStillReturnsTheExport(t *testing
 	t.Parallel()
 
 	// GIVEN
-	fixture := newExportLifecycleFixture(t, tests.NewTestRedisClient(t))
+	hooks := &interfaces.GuideExportHooks{}
+	fixture := newExportFixtureWith(t, tests.NewTestRedisClient(t), hooks)
 	fixture.expectCreate()
+	fixture.expectGuide(fixture.guide, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	hookCtxErr := make(chan error, 1)
-	hooks := &interfaces.GuideExportHooks{}
 	hooks.RegisterAfterRequested(func(hookCtx context.Context, _ types.ChangeContext, _ types.GuideExportEvent) error {
 		cancel()
 		hookCtxErr <- hookCtx.Err()
 		<-release
 		return nil
 	})
-	service := NewExportService(fixture.exports, fixture.guides, fixture.steps, nil, nil, fixture.service.redisClient, "bucket", hooks)
-	service.hookWait = 50 * time.Millisecond
+	fixture.service.hookWait = 50 * time.Millisecond
 	type result struct {
 		exportID *uuid.UUID
 		err      error
@@ -212,7 +187,7 @@ func TestExportService_RequestExport_StalledHookStillReturnsTheExport(t *testing
 
 	// WHEN
 	go func() {
-		exportID, err := service.RequestExport(ctx, "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
+		exportID, err := fixture.service.RequestExport(ctx, "user-1", fixture.guide.ID.String(), models.ExportGuideFormatPDF)
 		done <- result{exportID: exportID, err: err}
 	}()
 
@@ -231,7 +206,7 @@ func TestExportService_RequestExport_StalledHookStillReturnsTheExport(t *testing
 func TestExportService_GenerateExport_EmitsProcessingOnlyWhenTheStatusChanges(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name      string
 		previous  models.ExportStatus
 		wantNames []events.HookEvent
@@ -241,28 +216,32 @@ func TestExportService_GenerateExport_EmitsProcessingOnlyWhenTheStatusChanges(t 
 		{name: "stays quiet when the export is already processing", previous: models.ExportStatusProcessing, wantNames: []events.HookEvent{events.HookGuideExportFailed}},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			fixture := newExportLifecycleFixture(t, nil)
+			recorder := &tests.HookRecorder{}
+			fixture := newExportFixtureWith(t, nil, recorder.GuideExportHooks())
 			processing, failed := *fixture.export, *fixture.export
 			processing.PreviousStatus = tc.previous
-			failed.PreviousStatus = models.ExportStatusProcessing
-			fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusProcessing, "", "").Return(&processing, nil).Once()
-			fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return([]*models.Step{}, assert.AnError).Once()
-			fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusFailed, "", mock.Anything).
-				Run(func(mock.Arguments) { failed.Status = models.ExportStatusFailed }).
-				Return(&failed, nil).Once()
 			processing.Status = models.ExportStatusProcessing
+			failed.PreviousStatus = models.ExportStatusProcessing
+			failed.Status = models.ExportStatusFailed
+			fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusProcessing, "", "").Return(&processing, nil).Once()
+			fixture.expectSteps([]*models.Step{}, assert.AnError)
+			fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusFailed, "", "fetch steps: "+assert.AnError.Error()).Return(&failed, nil).Once()
+			fixture.expectGuide(fixture.guide, nil)
+			for range tc.wantNames {
+				fixture.expectGuide(fixture.guide, nil)
+			}
 
 			// WHEN
 			err := fixture.service.GenerateExport(context.Background(), fixture.export.ID, fixture.guide.ID, models.ExportGuideFormatPDF)
 
 			// THEN
 			require.ErrorIs(t, err, assert.AnError)
-			assert.Equal(t, tc.wantNames, fixture.recorder.Names())
+			assert.Equal(t, tc.wantNames, recorder.Names())
 		})
 	}
 }

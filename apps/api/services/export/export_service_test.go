@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -13,166 +13,108 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/models"
-	"github.com/CliqRelay/cliqrelay/tests"
 )
 
 func TestExportService_GeneratePDF(t *testing.T) {
 	t.Parallel()
+	requireTypst(t)
 
-	bucket := "test-bucket"
-	guideID := uuid.New()
-	exportID := uuid.New()
-	storagePath := "exports/guides/" + guideID.String() + "/" + exportID.String() + ".pdf"
+	// GIVEN
+	fixture := newExportFixture(t)
+	storagePath := "exports/guides/" + fixture.guide.ID.String() + "/" + fixture.export.ID.String() + ".pdf"
+	fixture.expectStatus(models.ExportStatusProcessing, "")
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectSteps([]*models.Step{}, nil)
+	fixture.storage.On("PutObject", mock.Anything, "bucket", storagePath, mock.AnythingOfType("*bytes.Reader"), "application/pdf").Return(nil).Once()
+	fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusCompleted, storagePath, "").Return(nil, nil).Once()
 
-	guide := &models.Guide{
-		ID:              guideID,
-		Title:           "Getting started",
-		Description:     new("A guide"),
-		DurationSeconds: 90,
-		CreatedAt:       time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC),
-	}
+	// WHEN
+	err := fixture.service.GeneratePDF(context.Background(), fixture.export.ID, fixture.guide.ID)
 
-	cases := []struct {
-		name      string
-		needTypst bool
-		setup     func(
-			*tests.MockGuideExportsRepository,
-			*tests.MockGuidesRepository,
-			*tests.MockStepsRepository,
-			*tests.MockStorageService,
-		)
-		wantErr string
+	// THEN
+	require.NoError(t, err)
+}
+
+func TestExportService_GeneratePDF_ExportNoLongerProcessable(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportFixture(t)
+	fixture.exports.On("UpdateStatus", mock.Anything, fixture.export.ID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
+
+	// WHEN
+	err := fixture.service.GeneratePDF(context.Background(), fixture.export.ID, fixture.guide.ID)
+
+	// THEN
+	require.NoError(t, err)
+}
+
+func TestExportService_GeneratePDF_LookupFails(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name         string
+		guideMissing bool
+		guideErr     error
+		stepsErr     error
+		wantErr      string
 	}{
-		{
-			name:      "renders and uploads the PDF",
-			needTypst: true,
-			setup: func(
-				exports *tests.MockGuideExportsRepository,
-				guides *tests.MockGuidesRepository,
-				steps *tests.MockStepsRepository,
-				storage *tests.MockStorageService,
-			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
-				guides.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
-				steps.On("GetByGuideID", mock.Anything, guideID.String()).Return([]*models.Step{}, nil).Once()
-				storage.On("PutObject", mock.Anything, bucket, storagePath, mock.Anything, "application/pdf").Return(nil).Once()
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusCompleted, storagePath, "").Return(nil, nil).Once()
-			},
-		},
-		{
-			name: "does not regenerate an export that can no longer be processed",
-			setup: func(
-				exports *tests.MockGuideExportsRepository,
-				_ *tests.MockGuidesRepository,
-				_ *tests.MockStepsRepository,
-				_ *tests.MockStorageService,
-			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(nil, nil).Once()
-			},
-		},
-		{
-			name: "guide not found marks the export failed",
-			setup: func(
-				exports *tests.MockGuideExportsRepository,
-				guides *tests.MockGuidesRepository,
-				_ *tests.MockStepsRepository,
-				_ *tests.MockStorageService,
-			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
-				guides.On("GetByID", mock.Anything, guideID.String()).Return(nil, nil).Once()
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusFailed, "", mock.Anything).Return(nil, nil).Once()
-			},
-			wantErr: "guide not found",
-		},
-		{
-			name: "fetch guide error marks the export failed",
-			setup: func(
-				exports *tests.MockGuideExportsRepository,
-				guides *tests.MockGuidesRepository,
-				_ *tests.MockStepsRepository,
-				_ *tests.MockStorageService,
-			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
-				guides.On("GetByID", mock.Anything, guideID.String()).Return(nil, assert.AnError).Once()
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusFailed, "", mock.Anything).Return(nil, nil).Once()
-			},
-			wantErr: "fetch guide",
-		},
-		{
-			name: "fetch steps error marks the export failed",
-			setup: func(
-				exports *tests.MockGuideExportsRepository,
-				guides *tests.MockGuidesRepository,
-				steps *tests.MockStepsRepository,
-				_ *tests.MockStorageService,
-			) {
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
-				guides.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
-				steps.On("GetByGuideID", mock.Anything, guideID.String()).Return([]*models.Step{}, assert.AnError).Once()
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusFailed, "", mock.Anything).Return(nil, nil).Once()
-			},
-			wantErr: "fetch steps",
-		},
-		{
-			name: "renderer failure marks the export failed",
-			setup: func(
-				exports *tests.MockGuideExportsRepository,
-				guides *tests.MockGuidesRepository,
-				steps *tests.MockStepsRepository,
-				storage *tests.MockStorageService,
-			) {
-				stepsWithMedia := []*models.Step{
-					{
-						ID:          uuid.New(),
-						Type:        models.StepTypeInteraction,
-						Action:      new(models.StepActionClick),
-						MediaAssets: []*models.MediaAsset{{StoragePath: "uploads/shot.png"}},
-					},
-				}
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusProcessing, "", "").Return(&models.GuideExport{ID: exportID}, nil).Once()
-				guides.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
-				steps.On("GetByGuideID", mock.Anything, guideID.String()).Return(stepsWithMedia, nil).Once()
-				storage.On("GetObject", mock.Anything, bucket, "uploads/shot.png").
-					Return(io.NopCloser(bytes.NewReader(nil)), assert.AnError).
-					Once()
-				exports.On("UpdateStatus", mock.Anything, exportID, models.ExportStatusFailed, "", mock.Anything).Return(nil, nil).Once()
-			},
-			wantErr: "generate PDF",
-		},
+		{name: "marks the export failed when the guide is missing", guideMissing: true, wantErr: "guide not found"},
+		{name: "marks the export failed when the guide cannot be fetched", guideErr: assert.AnError, wantErr: "fetch guide: " + assert.AnError.Error()},
+		{name: "marks the export failed when the steps cannot be fetched", stepsErr: assert.AnError, wantErr: "fetch steps: " + assert.AnError.Error()},
 	}
 
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if tt.needTypst {
-				requireTypst(t)
+			// GIVEN
+			fixture := newExportFixture(t)
+			fixture.expectStatus(models.ExportStatusProcessing, "")
+			guide := fixture.guide
+			if tc.guideMissing || tc.guideErr != nil {
+				guide = nil
 			}
-
-			// Arrange
-			exports := new(tests.MockGuideExportsRepository)
-			guides := new(tests.MockGuidesRepository)
-			steps := new(tests.MockStepsRepository)
-			storage := new(tests.MockStorageService)
-			tt.setup(exports, guides, steps, storage)
-
-			svc := NewExportService(exports, guides, steps, storage, nil, nil, bucket, nil)
-
-			// Act
-			err := svc.GeneratePDF(context.Background(), exportID, guideID)
-
-			// Assert
-			if tt.wantErr != "" {
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.wantErr)
-			} else {
-				require.NoError(t, err)
+			fixture.expectGuide(guide, tc.guideErr)
+			if tc.stepsErr != nil {
+				fixture.expectSteps([]*models.Step{}, tc.stepsErr)
 			}
+			fixture.expectStatus(models.ExportStatusFailed, tc.wantErr)
 
-			exports.AssertExpectations(t)
-			guides.AssertExpectations(t)
-			steps.AssertExpectations(t)
-			storage.AssertExpectations(t)
+			// WHEN
+			err := fixture.service.GeneratePDF(context.Background(), fixture.export.ID, fixture.guide.ID)
+
+			// THEN
+			require.EqualError(t, err, tc.wantErr)
 		})
 	}
+}
+
+func TestExportService_GeneratePDF_RenderingFails(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newExportFixture(t)
+	steps := []*models.Step{{
+		ID:          uuid.New(),
+		Type:        models.StepTypeInteraction,
+		Action:      new(models.StepActionClick),
+		MediaAssets: []*models.MediaAsset{{StoragePath: "uploads/shot.png"}},
+	}}
+	fixture.expectStatus(models.ExportStatusProcessing, "")
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.expectSteps(steps, nil)
+	fixture.storage.On("GetObject", mock.Anything, "bucket", "uploads/shot.png").
+		Return(io.NopCloser(bytes.NewReader(nil)), assert.AnError).
+		Once()
+	fixture.expectStatus(models.ExportStatusFailed, mock.MatchedBy(func(message string) bool {
+		return strings.HasPrefix(message, "generate PDF: ")
+	}))
+
+	// WHEN
+	err := fixture.service.GeneratePDF(context.Background(), fixture.export.ID, fixture.guide.ID)
+
+	// THEN
+	require.ErrorIs(t, err, assert.AnError)
+	assert.ErrorContains(t, err, "generate PDF")
 }

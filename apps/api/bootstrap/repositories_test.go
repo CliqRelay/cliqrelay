@@ -10,7 +10,7 @@ import (
 func TestBuildRepositories_RejectsAnOpenTransaction(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name string
 		db   bun.IDB
 	}{
@@ -18,7 +18,7 @@ func TestBuildRepositories_RejectsAnOpenTransaction(t *testing.T) {
 		{name: "transaction pointer", db: &bun.Tx{}},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
