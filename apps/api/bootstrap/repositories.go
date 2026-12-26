@@ -1,6 +1,10 @@
 package bootstrap
 
 import (
+	"errors"
+
+	"github.com/uptrace/bun"
+
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	bunGuideExports "github.com/CliqRelay/cliqrelay/repositories/guide_exports"
 	bunGuides "github.com/CliqRelay/cliqrelay/repositories/guides"
@@ -14,6 +18,10 @@ func buildRepositories(o *options) (*interfaces.Repositories, error) {
 	db, err := o.dbOrAuthulaDB()
 	if err != nil {
 		return nil, err
+	}
+	switch db.(type) {
+	case bun.Tx, *bun.Tx:
+		return nil, errors.New("bootstrap: the database cannot be an open transaction, because after hooks and cleanup events would run before it commits")
 	}
 
 	repos := &interfaces.Repositories{
