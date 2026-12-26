@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -35,7 +36,7 @@ func (r *BunStepsRepository) Tx(ctx context.Context, fn func(ctx context.Context
 
 func (r *BunStepsRepository) Create(ctx context.Context, dto *types.CreateStepDTO) (*models.Step, error) {
 	step := &models.Step{
-		ID:            uuid.New(),
+		ID:            cmp.Or(dto.ID, uuid.New()),
 		GuideID:       dto.GuideID,
 		Type:          dto.Type,
 		Action:        dto.Action,
@@ -46,6 +47,9 @@ func (r *BunStepsRepository) Create(ctx context.Context, dto *types.CreateStepDT
 		CanvasContent: dto.CanvasContent,
 		ClientStepID:  dto.ClientStepID,
 	}
+
+	// A failure after every write succeeded comes from the commit, which may have been applied.
+	commitAttempted := false
 
 	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var sortOrder string
@@ -170,11 +174,27 @@ func (r *BunStepsRepository) Create(ctx context.Context, dto *types.CreateStepDT
 
 		step.SortOrder = sortOrder
 
-		_, err := tx.NewInsert().Model(step).Returning("*").Exec(ctx)
-		return err
+		if _, err := tx.NewInsert().Model(step).Returning("*").Exec(ctx); err != nil {
+			return err
+		}
+
+		for _, mediaAssetDTO := range dto.MediaAssets {
+			mediaAsset := mediaAssetDTO.NewMediaAsset()
+			mediaAsset.StepID = step.ID
+			if _, err := tx.NewInsert().Model(mediaAsset).Returning("*").Exec(ctx); err != nil {
+				return fmt.Errorf("insert step media asset: %w", err)
+			}
+			step.MediaAssets = append(step.MediaAssets, mediaAsset)
+		}
+
+		commitAttempted = true
+		return nil
 	})
 
 	if err != nil {
+		if commitAttempted {
+			return nil, fmt.Errorf("%w: %w", constants.ErrCommitOutcomeUnknown, err)
+		}
 		if isClientStepIDConflict(err) {
 			return nil, constants.ErrDuplicateClientID
 		}

@@ -2,8 +2,10 @@ package steps_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/CliqRelay/cliqrelay/constants"
+	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	stepsservice "github.com/CliqRelay/cliqrelay/services/steps"
@@ -22,6 +25,27 @@ import (
 
 func testRedisClient() *redis.Client {
 	return redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+}
+
+func queuedCopyDiscards(t *testing.T, redisClient *redis.Client) []string {
+	t.Helper()
+
+	entries, err := redisClient.XRange(context.Background(), events.TopicMediaAssets, "-", "+").Result()
+	require.NoError(t, err)
+
+	var storagePaths []string
+	for _, entry := range entries {
+		raw, ok := entry.Values["payload"].(string)
+		require.True(t, ok)
+		event, err := events.ReadEvent([]byte(raw))
+		require.NoError(t, err)
+		require.Equal(t, events.EventTypeMediaAssetDeleted, event.Type)
+		var payload events.MediaAssetDeletePayload
+		require.NoError(t, event.UnmarshalPayload(&payload))
+		storagePaths = append(storagePaths, payload.StoragePath)
+	}
+
+	return storagePaths
 }
 
 func TestStepsService_Create(t *testing.T) {
@@ -885,330 +909,135 @@ func TestStepsService_Duplicate(t *testing.T) {
 
 	guideID := uuid.New()
 	stepID := uuid.New()
-	newStepID := uuid.New()
+	thumbnail := "data:image/png;base64,iVBORw0KGgo="
+	firstPath := "uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/123.webp"
+	secondPath := "uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/456.webp"
 
-	baseStep := &models.Step{
-		ID:         stepID,
-		GuideID:    guideID,
-		SortOrder:  "a0",
-		Type:       models.StepTypeInteraction,
-		Action:     new(models.StepActionClick),
-		ActionText: new("click me"),
-		URL:        new("https://example.com"),
+	newSourceStep := func(storagePaths ...string) *models.Step {
+		step := &models.Step{
+			ID:         stepID,
+			GuideID:    guideID,
+			SortOrder:  "a0",
+			Type:       models.StepTypeInteraction,
+			Action:     new(models.StepActionClick),
+			ActionText: new("click me"),
+			URL:        new("https://example.com"),
+		}
+		for _, path := range storagePaths {
+			step.MediaAssets = append(step.MediaAssets, &models.MediaAsset{
+				ID: uuid.New(), StepID: stepID, StoragePath: path, MimeType: new("image/webp"), Thumbnail: &thumbnail,
+			})
+		}
+		return step
 	}
 
-	newStep := &models.Step{
-		ID:         newStepID,
-		GuideID:    guideID,
-		SortOrder:  "b0",
-		Type:       models.StepTypeInteraction,
-		Action:     new(models.StepActionClick),
-		ActionText: new("click me"),
-		URL:        new("https://example.com"),
-	}
-
-	fetchedStep := &models.Step{
-		ID:          newStepID,
-		GuideID:     guideID,
-		SortOrder:   "b0",
-		Type:        models.StepTypeInteraction,
-		Action:      new(models.StepActionClick),
-		ActionText:  new("click me"),
-		URL:         new("https://example.com"),
-		MediaAssets: []*models.MediaAsset{},
-	}
+	anchorID := uuid.New()
 
 	cases := []struct {
-		name    string
-		stepID  string
-		req     *types.DuplicateStepRequest
-		setup   func(*tests.MockStepsRepository, *tests.MockGuidesRepository, *tests.MockPresignService, *tests.MockStorageService, *tests.MockMediaAssetsRepository)
-		wantErr bool
+		name           string
+		stepID         string
+		req            *types.DuplicateStepRequest
+		source         *models.Step
+		anchor         *models.Step
+		copyErrors     map[string]error
+		createErr      error
+		wantCopied     []string
+		wantCreate     bool
+		wantInsertSide string
+		wantErr        error
+		wantKept       bool
 	}{
-		{
-			name:   "success, no media assets",
-			stepID: stepID.String(),
-			req:    &types.DuplicateStepRequest{},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, _ *tests.MockPresignService, _ *tests.MockStorageService, _ *tests.MockMediaAssetsRepository) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(baseStep, nil).
-					Once()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(newStep, nil).
-					Once()
-				mockStepsRepo.On("GetByID", mock.Anything, newStepID.String()).
-					Return(fetchedStep, nil).
-					Once()
-			},
-		},
-		{
-			name:   "success with 2 media assets and S3 copies",
-			stepID: stepID.String(),
-			req:    &types.DuplicateStepRequest{},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, mockPresignClient *tests.MockPresignService, mockStorageService *tests.MockStorageService, mockMediaAssetsRepo *tests.MockMediaAssetsRepository) {
-				storagePaths := []string{
-					"uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/123.webp",
-					"uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/456.webp",
-				}
-				newPaths := []string{
-					"uploads/guides/" + guideID.String() + "/steps/" + newStepID.String() + "/123.webp",
-					"uploads/guides/" + guideID.String() + "/steps/" + newStepID.String() + "/456.webp",
-				}
-
-				stepWithAssets := &models.Step{
-					ID:        stepID,
-					GuideID:   guideID,
-					SortOrder: "a0",
-					Type:      models.StepTypeInteraction,
-					Action:    new(models.StepActionClick),
-					MediaAssets: []*models.MediaAsset{
-						{ID: uuid.New(), StepID: stepID, StoragePath: storagePaths[0], MimeType: new("image/webp")},
-						{ID: uuid.New(), StepID: stepID, StoragePath: storagePaths[1], MimeType: new("image/png")},
-					},
-				}
-
-				fetchedWithAssets := &models.Step{
-					ID:        newStepID,
-					GuideID:   guideID,
-					SortOrder: "b0",
-					Type:      models.StepTypeInteraction,
-					Action:    new(models.StepActionClick),
-					MediaAssets: []*models.MediaAsset{
-						{ID: uuid.New(), StepID: newStepID, StoragePath: newPaths[0], MimeType: new("image/webp")},
-						{ID: uuid.New(), StepID: newStepID, StoragePath: newPaths[1], MimeType: new("image/png")},
-					},
-				}
-
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(stepWithAssets, nil).
-					Once()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(newStep, nil).
-					Once()
-				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", storagePaths[0], newPaths[0]).
-					Return(nil).
-					Once()
-				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", storagePaths[1], newPaths[1]).
-					Return(nil).
-					Once()
-				mockMediaAssetsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{}, nil).
-					Twice()
-				mockStepsRepo.On("GetByID", mock.Anything, newStepID.String()).
-					Return(fetchedWithAssets, nil).
-					Once()
-				mockPresignClient.On("GetURL", mock.Anything, "test-bucket", newPaths[0]).
-					Return("https://presigned.test/asset1", nil).
-					Once()
-				mockPresignClient.On("GetURL", mock.Anything, "test-bucket", newPaths[1]).
-					Return("https://presigned.test/asset2", nil).
-					Once()
-			},
-		},
-		{
-			name:   "thumbnails passed through",
-			stepID: stepID.String(),
-			req:    &types.DuplicateStepRequest{},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, mockPresignClient *tests.MockPresignService, mockStorageService *tests.MockStorageService, mockMediaAssetsRepo *tests.MockMediaAssetsRepository) {
-				storagePath := "uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/123.webp"
-				newPath := "uploads/guides/" + guideID.String() + "/steps/" + newStepID.String() + "/123.webp"
-				thumbPath := "data:image/png;base64,iVBORw0KGgo="
-
-				stepWithThumb := &models.Step{
-					ID:        stepID,
-					GuideID:   guideID,
-					SortOrder: "a0",
-					Type:      models.StepTypeInteraction,
-					Action:    new(models.StepActionClick),
-					MediaAssets: []*models.MediaAsset{
-						{ID: uuid.New(), StepID: stepID, StoragePath: storagePath, MimeType: new("image/webp"), Thumbnail: &thumbPath},
-					},
-				}
-
-				fetchedWithThumb := &models.Step{
-					ID:        newStepID,
-					GuideID:   guideID,
-					SortOrder: "b0",
-					Type:      models.StepTypeInteraction,
-					Action:    new(models.StepActionClick),
-					MediaAssets: []*models.MediaAsset{
-						{ID: uuid.New(), StepID: newStepID, StoragePath: newPath, MimeType: new("image/webp"), Thumbnail: &thumbPath},
-					},
-				}
-
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(stepWithThumb, nil).
-					Once()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(newStep, nil).
-					Once()
-				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", storagePath, newPath).
-					Return(nil).
-					Once()
-				mockMediaAssetsRepo.On("Create", mock.Anything, mock.MatchedBy(func(dto *types.CreateMediaAssetDTO) bool {
-					return dto.Thumbnail != nil && *dto.Thumbnail == thumbPath
-				})).
-					Return(&models.MediaAsset{}, nil).
-					Once()
-				mockStepsRepo.On("GetByID", mock.Anything, newStepID.String()).
-					Return(fetchedWithThumb, nil).
-					Once()
-				mockPresignClient.On("GetURL", mock.Anything, "test-bucket", newPath).
-					Return("https://presigned.test/asset", nil).
-					Once()
-			},
-		},
-		{
-			name:   "custom insert position override",
-			stepID: stepID.String(),
-			req: &types.DuplicateStepRequest{
-				InsertBeforeStepID: new(uuid.New().String()),
-			},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, _ *tests.MockPresignService, _ *tests.MockStorageService, _ *tests.MockMediaAssetsRepository) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(baseStep, nil).
-					Once()
-				mockStepsRepo.On("Create", mock.Anything, mock.MatchedBy(func(dto *types.CreateStepDTO) bool {
-					return dto.InsertBeforeStepID != nil && dto.InsertAfterStepID == nil
-				})).
-					Return(newStep, nil).
-					Once()
-				mockStepsRepo.On("GetByID", mock.Anything, newStepID.String()).
-					Return(fetchedStep, nil).
-					Once()
-			},
-		},
-		{
-			name:   "returns error for empty stepID",
-			stepID: "",
-			req:    &types.DuplicateStepRequest{},
-			setup: func(_ *tests.MockStepsRepository, _ *tests.MockGuidesRepository, _ *tests.MockPresignService, _ *tests.MockStorageService, _ *tests.MockMediaAssetsRepository) {
-			},
-			wantErr: true,
-		},
-		{
-			name:   "returns error when step not found",
-			stepID: stepID.String(),
-			req:    &types.DuplicateStepRequest{},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, _ *tests.MockGuidesRepository, _ *tests.MockPresignService, _ *tests.MockStorageService, _ *tests.MockMediaAssetsRepository) {
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(nil, nil).
-					Once()
-			},
-			wantErr: true,
-		},
-		{
-			name:   "S3 copy failure mid-loop",
-			stepID: stepID.String(),
-			req:    &types.DuplicateStepRequest{},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, mockPresignClient *tests.MockPresignService, mockStorageService *tests.MockStorageService, mockMediaAssetsRepo *tests.MockMediaAssetsRepository) {
-				storagePaths := []string{
-					"uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/123.webp",
-					"uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/456.webp",
-				}
-				newPaths := []string{
-					"uploads/guides/" + guideID.String() + "/steps/" + newStepID.String() + "/123.webp",
-					"uploads/guides/" + guideID.String() + "/steps/" + newStepID.String() + "/456.webp",
-				}
-
-				stepWithTwoAssets := &models.Step{
-					ID:        stepID,
-					GuideID:   guideID,
-					SortOrder: "a0",
-					Type:      models.StepTypeInteraction,
-					Action:    new(models.StepActionClick),
-					MediaAssets: []*models.MediaAsset{
-						{ID: uuid.New(), StepID: stepID, StoragePath: storagePaths[0], MimeType: new("image/webp")},
-						{ID: uuid.New(), StepID: stepID, StoragePath: storagePaths[1], MimeType: new("image/webp")},
-					},
-				}
-
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(stepWithTwoAssets, nil).
-					Once()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(newStep, nil).
-					Once()
-				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", storagePaths[0], newPaths[0]).
-					Return(nil).
-					Once()
-				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", storagePaths[1], newPaths[1]).
-					Return(assert.AnError).
-					Once()
-				mockMediaAssetsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(&models.MediaAsset{}, nil).
-					Once()
-			},
-			wantErr: true,
-		},
-		{
-			name:   "MediaAssetsRepo.Create failure",
-			stepID: stepID.String(),
-			req:    &types.DuplicateStepRequest{},
-			setup: func(mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository, mockPresignClient *tests.MockPresignService, mockStorageService *tests.MockStorageService, mockMediaAssetsRepo *tests.MockMediaAssetsRepository) {
-				storagePath := "uploads/guides/" + guideID.String() + "/steps/" + stepID.String() + "/123.webp"
-				newPath := "uploads/guides/" + guideID.String() + "/steps/" + newStepID.String() + "/123.webp"
-
-				stepWithAsset := &models.Step{
-					ID:        stepID,
-					GuideID:   guideID,
-					SortOrder: "a0",
-					Type:      models.StepTypeInteraction,
-					Action:    new(models.StepActionClick),
-					MediaAssets: []*models.MediaAsset{
-						{ID: uuid.New(), StepID: stepID, StoragePath: storagePath, MimeType: new("image/webp")},
-					},
-				}
-
-				mockStepsRepo.On("GetByID", mock.Anything, stepID.String()).
-					Return(stepWithAsset, nil).
-					Once()
-				mockStepsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(newStep, nil).
-					Once()
-				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", storagePath, newPath).
-					Return(nil).
-					Once()
-				mockMediaAssetsRepo.On("Create", mock.Anything, mock.Anything).
-					Return(nil, assert.AnError).
-					Once()
-			},
-			wantErr: true,
-		},
+		{name: "duplicates a step without media", stepID: stepID.String(), source: newSourceStep(), wantCreate: true, wantInsertSide: "after"},
+		{name: "copies media into the new step in the same write", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), wantCopied: []string{firstPath, secondPath}, wantCreate: true, wantInsertSide: "after"},
+		{name: "honours a custom insert position", stepID: stepID.String(), req: &types.DuplicateStepRequest{InsertBeforeStepID: new(anchorID.String())}, source: newSourceStep(), anchor: &models.Step{ID: anchorID, GuideID: guideID}, wantCreate: true, wantInsertSide: "before"},
+		{name: "copies nothing for a missing anchor", stepID: stepID.String(), req: &types.DuplicateStepRequest{InsertAfterStepID: new(anchorID.String())}, source: newSourceStep(firstPath), wantErr: constants.ErrStepNotFound},
+		{name: "copies nothing for an anchor in another guide", stepID: stepID.String(), req: &types.DuplicateStepRequest{InsertBeforeStepID: new(anchorID.String())}, source: newSourceStep(firstPath), anchor: &models.Step{ID: anchorID, GuideID: uuid.New()}, wantErr: constants.ErrStepNotFound},
+		{name: "rejects an empty step id", stepID: "", wantErr: constants.ErrInvalidStepID},
+		{name: "returns not found for a missing step", stepID: stepID.String(), wantErr: constants.ErrStepNotFound},
+		{name: "persists nothing when a copy fails", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), copyErrors: map[string]error{secondPath: assert.AnError}, wantCopied: []string{firstPath, secondPath}, wantErr: constants.ErrMediaAssetCopyFailed},
+		{name: "never discards an original whose path is not under its step", stepID: stepID.String(), source: newSourceStep(firstPath, "uploads/legacy/789.webp"), wantCopied: []string{firstPath}, wantErr: constants.ErrMediaAssetCopyFailed},
+		{name: "copies nothing for media outside the guide uploads", stepID: stepID.String(), source: newSourceStep("legacy/steps/" + stepID.String() + "/789.webp"), wantErr: constants.ErrMediaAssetCopyFailed},
+		{name: "returns the error when the write fails", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: assert.AnError, wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: assert.AnError},
+		{name: "keeps the copies when the write may have committed", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: fmt.Errorf("%w: %w", constants.ErrCommitOutcomeUnknown, assert.AnError), wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: constants.ErrCommitOutcomeUnknown, wantKept: true},
 	}
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			// GIVEN
 			mockStepsRepo := new(tests.MockStepsRepository)
 			mockGuidesRepo := new(tests.MockGuidesRepository)
 			mockPresignClient := new(tests.MockPresignService)
-			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 			mockStorageService := new(tests.MockStorageService)
-			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			tt.setup(mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo)
+			if tt.stepID != "" {
+				mockStepsRepo.On("GetByID", mock.Anything, tt.stepID).Return(tt.source, nil).Once()
+			}
+			if tt.req != nil {
+				mockStepsRepo.On("GetByID", mock.Anything, anchorID.String()).Return(tt.anchor, nil).Once()
+			}
+			redisClient := tests.NewTestRedisClient(t)
+			var copiedTo []string
+			for _, path := range tt.wantCopied {
+				mockStorageService.On("CopyObject", mock.Anything, "test-bucket", path, mock.Anything).
+					Run(func(args mock.Arguments) {
+						copiedTo = append(copiedTo, args.String(3))
+					}).
+					Return(tt.copyErrors[path]).
+					Once()
+			}
+			var created *types.CreateStepDTO
+			if tt.wantCreate {
+				call := mockStepsRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+					created = args.Get(1).(*types.CreateStepDTO)
+				}).Once()
+				if tt.createErr != nil {
+					call.Return(nil, tt.createErr)
+				} else {
+					call.Return(&models.Step{ID: uuid.New(), GuideID: guideID, SortOrder: "b0"}, nil)
+				}
+			}
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(redisClient, mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), (*interfaces.StepHooks)(nil))
+			req := tt.req
+			if req == nil {
+				req = &types.DuplicateStepRequest{}
+			}
 
-			step, err := svc.Duplicate(context.Background(), tt.stepID, tt.req)
+			// WHEN
+			step, err := svc.Duplicate(context.Background(), tt.stepID, req)
 
-			if tt.wantErr {
-				assert.Error(t, err)
+			// THEN
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
 				assert.Nil(t, step)
-				if tt.stepID == "" {
-					assert.ErrorIs(t, err, constants.ErrInvalidStepID)
+				if tt.wantKept {
+					assert.Empty(t, queuedCopyDiscards(t, redisClient))
+				} else {
+					assert.Equal(t, copiedTo, queuedCopyDiscards(t, redisClient))
 				}
 			} else {
 				require.NoError(t, err)
 				require.NotNil(t, step)
+				assert.Empty(t, queuedCopyDiscards(t, redisClient))
 			}
-
+			if tt.wantCreate {
+				require.NotNil(t, created)
+				assert.NotEqual(t, uuid.Nil, created.ID)
+				assert.NotEqual(t, stepID, created.ID)
+				assert.Equal(t, tt.wantInsertSide == "before", created.InsertBeforeStepID != nil)
+				assert.Equal(t, tt.wantInsertSide == "after", created.InsertAfterStepID != nil)
+				require.Len(t, created.MediaAssets, len(tt.wantCopied))
+				require.Len(t, copiedTo, len(tt.wantCopied))
+				for index, asset := range created.MediaAssets {
+					assert.Equal(t, strings.Replace(tt.wantCopied[index], stepID.String(), created.ID.String(), 1), asset.StoragePath)
+					assert.Equal(t, copiedTo[index], asset.StoragePath)
+					assert.Equal(t, created.ID, asset.StepID)
+					assert.Equal(t, &thumbnail, asset.Thumbnail)
+				}
+			}
 			mockStepsRepo.AssertExpectations(t)
-			mockGuidesRepo.AssertExpectations(t)
-			mockPresignClient.AssertExpectations(t)
 			mockStorageService.AssertExpectations(t)
-			mockMediaAssetsRepo.AssertExpectations(t)
 		})
 	}
 }
