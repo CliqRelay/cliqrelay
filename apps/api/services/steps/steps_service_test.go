@@ -956,6 +956,7 @@ func TestStepsService_Duplicate(t *testing.T) {
 		{name: "returns not found for a missing step", stepID: stepID.String(), wantErr: constants.ErrStepNotFound},
 		{name: "persists nothing when a copy fails", stepID: stepID.String(), source: newSourceStep(firstPath, secondPath), copyErrors: map[string]error{secondPath: assert.AnError}, wantCopied: []string{firstPath, secondPath}, wantErr: constants.ErrMediaAssetCopyFailed},
 		{name: "never discards an original whose path is not under its step", stepID: stepID.String(), source: newSourceStep(firstPath, "uploads/legacy/789.webp"), wantCopied: []string{firstPath}, wantErr: constants.ErrMediaAssetCopyFailed},
+		{name: "copies nothing for media outside the guide uploads", stepID: stepID.String(), source: newSourceStep("legacy/steps/" + stepID.String() + "/789.webp"), wantErr: constants.ErrMediaAssetCopyFailed},
 		{name: "returns the error when the write fails", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: assert.AnError, wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: assert.AnError},
 		{name: "keeps the copies when the write may have committed", stepID: stepID.String(), source: newSourceStep(firstPath), createErr: fmt.Errorf("%w: %w", constants.ErrCommitOutcomeUnknown, assert.AnError), wantCopied: []string{firstPath}, wantCreate: true, wantInsertSide: "after", wantErr: constants.ErrCommitOutcomeUnknown, wantKept: true},
 	}

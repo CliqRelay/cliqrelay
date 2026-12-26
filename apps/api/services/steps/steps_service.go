@@ -18,6 +18,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/types"
+	"github.com/CliqRelay/cliqrelay/utils"
 )
 
 type StepsService struct {
@@ -524,22 +525,20 @@ func (s *StepsService) requireStepInGuide(ctx context.Context, stepID string, gu
 // copies, so they can be discarded.
 func (s *StepsService) copyStepMedia(ctx context.Context, original *models.Step, newStepID uuid.UUID) ([]*types.CreateMediaAssetDTO, error) {
 	mediaAssets := make([]*types.CreateMediaAssetDTO, 0, len(original.MediaAssets))
+	sourcePrefix := utils.StepUploadPrefix(original.GuideID.String(), original.ID.String())
+	targetPrefix := utils.StepUploadPrefix(original.GuideID.String(), newStepID.String())
 
 	for _, asset := range original.MediaAssets {
 		if asset == nil || asset.StoragePath == "" {
 			continue
 		}
 
-		newStoragePath := strings.Replace(
-			asset.StoragePath,
-			"/steps/"+original.ID.String()+"/",
-			"/steps/"+newStepID.String()+"/",
-			1,
-		)
-		if newStoragePath == asset.StoragePath {
+		fileName, found := strings.CutPrefix(asset.StoragePath, sourcePrefix)
+		if !found {
 			return mediaAssets, fmt.Errorf("%w: %s is not stored under its step", constants.ErrMediaAssetCopyFailed, asset.StoragePath)
 		}
 
+		newStoragePath := targetPrefix + fileName
 		mediaAssets = append(mediaAssets, &types.CreateMediaAssetDTO{
 			StepID:      newStepID,
 			StoragePath: newStoragePath,
