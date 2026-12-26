@@ -94,7 +94,9 @@ func TestStepsService_CreateBatch_AfterCreateHookFails(t *testing.T) {
 	// GIVEN
 	hooks := &interfaces.StepHooks{}
 	fixture := newStepsFixtureWith(t, tests.NewTestRedisClient(t), hooks, nil)
+	afterCreateCalls := 0
 	hooks.RegisterAfterCreate(func(context.Context, types.ChangeContext, types.StepEvent) error {
+		afterCreateCalls++
 		return assert.AnError
 	})
 	clientID := uuid.NewString()
@@ -111,4 +113,5 @@ func TestStepsService_CreateBatch_AfterCreateHookFails(t *testing.T) {
 	// THEN
 	require.NoError(t, err)
 	assert.Equal(t, created, steps)
+	assert.Equal(t, 1, afterCreateCalls)
 }
