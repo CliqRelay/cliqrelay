@@ -2,11 +2,8 @@ package uploads_test
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
-	authulamodels "github.com/Authula/authula/models"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -15,15 +12,18 @@ import (
 	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
-	uploadsservice "github.com/CliqRelay/cliqrelay/services/uploads"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
+func (f *uploadsFixture) expectGuideLookup() {
+	f.guides.On("GetByID", mock.Anything, f.guide.ID.String()).Return(f.guide, nil).Once()
+}
+
 func TestUploadsService_ReplaceUpload_Hooks(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	testCases := []struct {
 		name       string
 		presignErr error
 		createErr  error
@@ -35,47 +35,34 @@ func TestUploadsService_ReplaceUpload_Hooks(t *testing.T) {
 		{name: "emits nothing when the transaction rolls back", createErr: constants.ErrStoragePathInUse, wantNames: []events.HookEvent{}, wantErr: constants.ErrStoragePathInUse},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New()}
-			step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
-			path := fmt.Sprintf("uploads/guides/%s/steps/%s/2.webp", guide.ID, step.ID)
-			removed := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: "old.webp"}
-			created := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: path}
-
-			guides := new(tests.MockGuidesRepository)
-			guides.On("GetByID", mock.Anything, guide.ID.String()).Return(guide, nil)
-			steps := new(tests.MockStepsRepository)
-			steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
-			media := new(tests.MockMediaAssetsRepository)
-			media.On("LockStepForUpdate", mock.Anything, step.ID).Return(nil).Once()
-			media.On("DeleteByStepID", mock.Anything, step.ID.String()).Return([]*models.MediaAsset{removed}, nil).Once()
-			presign := new(tests.MockPresignService)
-			if tc.createErr != nil {
-				media.On("Create", mock.Anything, mock.Anything).Return(nil, tc.createErr).Once()
-			} else {
-				media.On("Create", mock.Anything, mock.Anything).Return(created, nil).Once()
-				presign.On("GetURL", mock.Anything, "bucket", path).Return("https://cdn/asset", tc.presignErr).Once()
-			}
 			recorder := &tests.HookRecorder{}
-			service := uploadsservice.NewUploadsService(guides, steps, media, presign, tests.NewTestRedisClient(t), nil, "bucket", recorder.MediaAssetHooks())
+			fixture := newUploadsFixtureWith(t, tests.NewTestRedisClient(t), recorder.MediaAssetHooks())
+			request := fixture.replaceRequest()
+			removed := []*models.MediaAsset{fixture.asset(fixture.storagePath("100"))}
+			fixture.expectGetStep(fixture.step, nil)
+			var created *models.MediaAsset
+			if tc.createErr == nil {
+				created = fixture.asset(request.StoragePath)
+				fixture.expectPresignGet(request.StoragePath, tc.presignErr)
+				fixture.expectGuideLookup()
+				fixture.expectGuideLookup()
+			}
+			fixture.expectReplacement(request, removed, created, tc.createErr)
 
 			// WHEN
-			_, err := service.ReplaceUpload(context.Background(), &authulamodels.Actor{ID: "user-1"}, &types.ReplaceUploadDTO{
-				StepID: step.ID.String(), StoragePath: path, MimeType: new(constants.StepUploadContentType), FileSize: new(1024),
-			})
+			_, err := fixture.service.ReplaceUpload(context.Background(), fixture.actor, request)
 
 			// THEN
 			require.ErrorIs(t, err, tc.wantErr)
 			assert.Equal(t, tc.wantNames, recorder.Names())
 			for _, event := range recorder.Events() {
-				assert.Equal(t, types.ChangeContext{ActorID: "user-1", TeamID: guide.TeamID}, event.Change)
+				assert.Equal(t, types.ChangeContext{ActorID: fixture.actor.ID, TeamID: fixture.guide.TeamID}, event.Change)
 			}
-			media.AssertExpectations(t)
-			presign.AssertExpectations(t)
 		})
 	}
 }
@@ -84,76 +71,44 @@ func TestUploadsService_ReplaceUpload_QueuesCleanupBeforeRunningHooks(t *testing
 	t.Parallel()
 
 	// GIVEN
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New()}
-	step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
-	path := fmt.Sprintf("uploads/guides/%s/steps/%s/2.webp", guide.ID, step.ID)
-	removed := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: "old.webp"}
-
-	guides := new(tests.MockGuidesRepository)
-	guides.On("GetByID", mock.Anything, guide.ID.String()).Return(guide, nil)
-	steps := new(tests.MockStepsRepository)
-	steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
-	media := new(tests.MockMediaAssetsRepository)
-	media.On("LockStepForUpdate", mock.Anything, step.ID).Return(nil).Once()
-	media.On("DeleteByStepID", mock.Anything, step.ID.String()).Return([]*models.MediaAsset{removed}, nil).Once()
-	media.On("Create", mock.Anything, mock.Anything).Return(&models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: path}, nil).Once()
-	presign := new(tests.MockPresignService)
-	presign.On("GetURL", mock.Anything, "bucket", path).Return("https://cdn/asset", nil).Once()
-	redisClient := tests.NewTestRedisClient(t)
-
-	var queued int64
-	var queueErr error
 	hooks := &interfaces.MediaAssetHooks{}
-	hooks.RegisterAfterDelete(func(ctx context.Context, _ types.ChangeContext, _ types.MediaAssetDeletedEvent) error {
-		queued, queueErr = redisClient.XLen(ctx, events.TopicMediaAssets).Result()
+	fixture := newUploadsFixtureWith(t, tests.NewTestRedisClient(t), hooks)
+	request := fixture.replaceRequest()
+	var queued int
+	hooks.RegisterAfterDelete(func(context.Context, types.ChangeContext, types.MediaAssetDeletedEvent) error {
+		queued = len(fixture.queuedDeletes(t))
 		return nil
 	})
-	service := uploadsservice.NewUploadsService(guides, steps, media, presign, redisClient, nil, "bucket", hooks)
+	fixture.expectGetStep(fixture.step, nil)
+	fixture.expectReplacement(request, []*models.MediaAsset{fixture.asset(fixture.storagePath("100"))}, fixture.asset(request.StoragePath), nil)
+	fixture.expectGuideLookup()
+	fixture.expectPresignGet(request.StoragePath, nil)
 
 	// WHEN
-	_, err := service.ReplaceUpload(context.Background(), &authulamodels.Actor{ID: "user-1"}, &types.ReplaceUploadDTO{
-		StepID: step.ID.String(), StoragePath: path, MimeType: new(constants.StepUploadContentType), FileSize: new(1024),
-	})
+	_, err := fixture.service.ReplaceUpload(context.Background(), fixture.actor, request)
 
 	// THEN
 	require.NoError(t, err)
-	require.NoError(t, queueErr)
-	assert.Equal(t, int64(1), queued)
+	assert.Equal(t, 1, queued)
 }
 
 func TestUploadsService_ReplaceUpload_QueuesCleanupWhenTheRequestIsCancelled(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New()}
-	step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
-	path := fmt.Sprintf("uploads/guides/%s/steps/%s/2.webp", guide.ID, step.ID)
-	removed := &models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: "old.webp"}
+	fixture := newUploadsFixture(t)
+	request := fixture.replaceRequest()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-
-	guides := new(tests.MockGuidesRepository)
-	steps := new(tests.MockStepsRepository)
-	steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
-	media := new(tests.MockMediaAssetsRepository)
-	media.On("LockStepForUpdate", mock.Anything, step.ID).Return(nil).Once()
-	media.On("DeleteByStepID", mock.Anything, step.ID.String()).Return([]*models.MediaAsset{removed}, nil).Once()
-	media.On("Create", mock.Anything, mock.Anything).
-		Run(func(mock.Arguments) { cancel() }).
-		Return(&models.MediaAsset{ID: uuid.New(), StepID: step.ID, StoragePath: path}, nil).Once()
-	presign := new(tests.MockPresignService)
-	presign.On("GetURL", mock.Anything, "bucket", path).Return("https://cdn/asset", nil).Once()
-	redisClient := tests.NewTestRedisClient(t)
-	service := uploadsservice.NewUploadsService(guides, steps, media, presign, redisClient, nil, "bucket", nil)
+	fixture.expectGetStep(fixture.step, nil)
+	fixture.expectReplacement(request, []*models.MediaAsset{fixture.asset(fixture.storagePath("100"))}, fixture.asset(request.StoragePath), nil).
+		Run(func(mock.Arguments) { cancel() })
+	fixture.expectPresignGet(request.StoragePath, nil)
 
 	// WHEN
-	_, err := service.ReplaceUpload(ctx, &authulamodels.Actor{ID: "user-1"}, &types.ReplaceUploadDTO{
-		StepID: step.ID.String(), StoragePath: path, MimeType: new(constants.StepUploadContentType), FileSize: new(1024),
-	})
+	_, err := fixture.service.ReplaceUpload(ctx, fixture.actor, request)
 
 	// THEN
 	require.NoError(t, err)
-	queued, err := redisClient.XLen(context.Background(), events.TopicMediaAssets).Result()
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), queued)
+	assert.Len(t, fixture.queuedDeletes(t), 1)
 }

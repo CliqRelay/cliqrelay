@@ -2,11 +2,9 @@ package uploads_test
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -14,7 +12,6 @@ import (
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/events"
 	"github.com/CliqRelay/cliqrelay/models"
-	uploadsservice "github.com/CliqRelay/cliqrelay/services/uploads"
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
@@ -22,259 +19,198 @@ import (
 func TestUploadsService_ReplaceUpload(t *testing.T) {
 	t.Parallel()
 
-	const bucket = "test-bucket"
-	stepAction := models.StepActionClick
-	guideID := uuid.New()
-	stepID := uuid.New()
-	newPath := fmt.Sprintf("uploads/guides/%s/steps/%s/200.webp", guideID, stepID)
-	oldPath := fmt.Sprintf("uploads/guides/%s/steps/%s/100.webp", guideID, stepID)
-	mimeType := "image/webp"
-	fileSize := 2048
-
-	step := func() *models.Step {
-		return &models.Step{ID: stepID, GuideID: guideID, SortOrder: "a0", Action: &stepAction}
-	}
-	oldAsset := func() *models.MediaAsset {
-		return &models.MediaAsset{ID: uuid.New(), StepID: stepID, StoragePath: oldPath}
-	}
-	validDTO := func() *types.ReplaceUploadDTO {
-		return &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: newPath, MimeType: &mimeType, FileSize: &fileSize}
-	}
-	newAsset := func() *models.MediaAsset {
-		return &models.MediaAsset{ID: uuid.New(), StepID: stepID, StoragePath: newPath, MimeType: &mimeType, ByteSize: &fileSize}
+	testCases := []struct {
+		name       string
+		existing   string
+		wantQueued string
+	}{
+		{name: "replaces the asset and queues the old file for deletion", existing: "100", wantQueued: "100"},
+		{name: "creates the asset when the step has none"},
+		{name: "queues nothing when the same file is uploaded again", existing: "200"},
 	}
 
-	type testCase struct {
-		name        string
-		dto         *types.ReplaceUploadDTO
-		redis       func(t *testing.T) *redis.Client
-		setup       func(*tests.MockStepsRepository, *tests.MockMediaAssetsRepository, *tests.MockPresignService)
-		wantErr     error
-		wantEvents  int
-		checkResult func(t *testing.T, res *types.ReplaceUploadResponse)
-	}
-
-	cases := []testCase{
-		{
-			name: "replaces existing asset and publishes one delete event",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(nil).Once()
-				mediaRepo.On("DeleteByStepID", mock.Anything, stepID.String()).Return([]*models.MediaAsset{oldAsset()}, nil).Once()
-				mediaRepo.On("Create", mock.Anything, mock.MatchedBy(func(dto *types.CreateMediaAssetDTO) bool {
-					return dto.StepID == stepID && dto.StoragePath == newPath && *dto.MimeType == mimeType && *dto.ByteSize == fileSize
-				})).Return(newAsset(), nil).Once()
-				presign.On("GetURL", mock.Anything, bucket, newPath).Return("https://cdn/"+newPath, nil).Once()
-			},
-			wantEvents: 1,
-			checkResult: func(t *testing.T, res *types.ReplaceUploadResponse) {
-				assert.Equal(t, "https://cdn/"+newPath, res.URL)
-				assert.Equal(t, newPath, res.StoragePath)
-				require.NotNil(t, res.MediaAsset)
-				require.NotNil(t, res.MediaAsset.URL)
-				assert.Equal(t, res.URL, *res.MediaAsset.URL)
-			},
-		},
-		{
-			name: "creates asset when none exists and publishes nothing",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(nil).Once()
-				mediaRepo.On("DeleteByStepID", mock.Anything, stepID.String()).Return([]*models.MediaAsset{}, nil).Once()
-				mediaRepo.On("Create", mock.Anything, mock.Anything).Return(newAsset(), nil).Once()
-				presign.On("GetURL", mock.Anything, bucket, newPath).Return("https://cdn/"+newPath, nil).Once()
-			},
-			wantEvents: 0,
-		},
-		{
-			name: "same-path retry publishes nothing",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(nil).Once()
-				mediaRepo.On("DeleteByStepID", mock.Anything, stepID.String()).Return([]*models.MediaAsset{newAsset()}, nil).Once()
-				mediaRepo.On("Create", mock.Anything, mock.Anything).Return(newAsset(), nil).Once()
-				presign.On("GetURL", mock.Anything, bucket, newPath).Return("https://cdn/"+newPath, nil).Once()
-			},
-			wantEvents: 0,
-		},
-		{
-			name:    "rejects empty step ID",
-			dto:     &types.ReplaceUploadDTO{StepID: "", StoragePath: newPath},
-			setup:   func(*tests.MockStepsRepository, *tests.MockMediaAssetsRepository, *tests.MockPresignService) {},
-			wantErr: constants.ErrInvalidStepID,
-		},
-		{
-			name:    "rejects invalid step ID",
-			dto:     &types.ReplaceUploadDTO{StepID: "not-a-uuid", StoragePath: newPath},
-			setup:   func(*tests.MockStepsRepository, *tests.MockMediaAssetsRepository, *tests.MockPresignService) {},
-			wantErr: constants.ErrInvalidStepID,
-		},
-		{
-			name:    "rejects empty storage path",
-			dto:     &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: ""},
-			setup:   func(*tests.MockStepsRepository, *tests.MockMediaAssetsRepository, *tests.MockPresignService) {},
-			wantErr: constants.ErrInvalidStoragePath,
-		},
-		{
-			name: "returns not found when step is missing",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(nil, nil).Once()
-			},
-			wantErr: constants.ErrStepNotFound,
-		},
-		{
-			name: "returns not found when the step is gone by the time the row is locked",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(constants.ErrStepNotFound).Once()
-			},
-			wantErr: constants.ErrStepNotFound,
-		},
-		{
-			name: "rejects storage path outside the step prefix",
-			dto:  &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: fmt.Sprintf("uploads/guides/%s/steps/%s/1.webp", uuid.New(), uuid.New())},
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-			},
-			wantErr: constants.ErrInvalidStoragePath,
-		},
-		{
-			name: "rejects missing mime type",
-			dto:  &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: newPath, FileSize: &fileSize},
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-			},
-			wantErr: constants.ErrInvalidContentType,
-		},
-		{
-			name: "rejects non-webp mime type",
-			dto:  &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: newPath, MimeType: ptr("image/png"), FileSize: &fileSize},
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-			},
-			wantErr: constants.ErrInvalidContentType,
-		},
-		{
-			name: "rejects missing file size",
-			dto:  &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: newPath, MimeType: &mimeType},
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-			},
-			wantErr: constants.ErrInvalidFileSize,
-		},
-		{
-			name: "rejects empty file",
-			dto:  &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: newPath, MimeType: &mimeType, FileSize: ptr(0)},
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-			},
-			wantErr: constants.ErrInvalidFileSize,
-		},
-		{
-			name: "rejects file over the size cap",
-			dto:  &types.ReplaceUploadDTO{StepID: stepID.String(), StoragePath: newPath, MimeType: &mimeType, FileSize: ptr(constants.StepUploadMaxBytes + 1)},
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-			},
-			wantErr: constants.ErrInvalidFileSize,
-		},
-		{
-			name: "does not create when delete fails",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(nil).Once()
-				mediaRepo.On("DeleteByStepID", mock.Anything, stepID.String()).Return(nil, assert.AnError).Once()
-			},
-			wantErr: assert.AnError,
-		},
-		{
-			name: "propagates create failure and publishes nothing",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(nil).Once()
-				mediaRepo.On("DeleteByStepID", mock.Anything, stepID.String()).Return([]*models.MediaAsset{oldAsset()}, nil).Once()
-				mediaRepo.On("Create", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
-			},
-			wantErr:    assert.AnError,
-			wantEvents: 0,
-		},
-		{
-			name: "surfaces storage path conflict from the repository",
-			dto:  validDTO(),
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(nil).Once()
-				mediaRepo.On("DeleteByStepID", mock.Anything, stepID.String()).Return([]*models.MediaAsset{oldAsset()}, nil).Once()
-				mediaRepo.On("Create", mock.Anything, mock.Anything).Return(nil, constants.ErrStoragePathInUse).Once()
-			},
-			wantErr:    constants.ErrStoragePathInUse,
-			wantEvents: 0,
-		},
-		{
-			name:  "publish failure does not fail the request",
-			dto:   validDTO(),
-			redis: tests.NewUnreachableRedis,
-			setup: func(stepsRepo *tests.MockStepsRepository, mediaRepo *tests.MockMediaAssetsRepository, presign *tests.MockPresignService) {
-				stepsRepo.On("GetByID", mock.Anything, stepID.String()).Return(step(), nil).Once()
-				mediaRepo.On("LockStepForUpdate", mock.Anything, stepID).Return(nil).Once()
-				mediaRepo.On("DeleteByStepID", mock.Anything, stepID.String()).Return([]*models.MediaAsset{oldAsset()}, nil).Once()
-				mediaRepo.On("Create", mock.Anything, mock.Anything).Return(newAsset(), nil).Once()
-				presign.On("GetURL", mock.Anything, bucket, newPath).Return("https://cdn/"+newPath, nil).Once()
-			},
-		},
-	}
-
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			stepsRepo := new(tests.MockStepsRepository)
-			mediaRepo := new(tests.MockMediaAssetsRepository)
-			presign := new(tests.MockPresignService)
-			tt.setup(stepsRepo, mediaRepo, presign)
-
-			var redisClient *redis.Client
-			if tt.redis != nil {
-				redisClient = tt.redis(t)
-			} else {
-				redisClient = tests.NewTestRedisClient(t)
+			// GIVEN
+			fixture := newUploadsFixture(t)
+			request := fixture.replaceRequest()
+			removed := []*models.MediaAsset{}
+			if tc.existing != "" {
+				removed = append(removed, fixture.asset(fixture.storagePath(tc.existing)))
 			}
-			svc := uploadsservice.NewUploadsService(new(tests.MockGuidesRepository), stepsRepo, mediaRepo, presign, redisClient, nil, bucket, nil)
+			created := fixture.asset(request.StoragePath)
+			fixture.expectGetStep(fixture.step, nil)
+			fixture.expectReplacement(request, removed, created, nil)
+			fixture.expectPresignGet(request.StoragePath, nil)
 
-			res, err := svc.ReplaceUpload(context.Background(), nil, tt.dto)
+			// WHEN
+			response, err := fixture.service.ReplaceUpload(context.Background(), fixture.actor, request)
 
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-				assert.Nil(t, res)
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, res)
-				if tt.checkResult != nil {
-					tt.checkResult(t, res)
-				}
+			// THEN
+			require.NoError(t, err)
+			assert.Equal(t, &types.ReplaceUploadResponse{URL: "https://cdn/asset", StoragePath: request.StoragePath, MediaAsset: created}, response)
+			assert.Equal(t, new("https://cdn/asset"), response.MediaAsset.URL)
+			var wantQueued []events.MediaAssetDeletePayload
+			if tc.wantQueued != "" {
+				wantQueued = []events.MediaAssetDeletePayload{{StepID: request.StepID, StoragePath: fixture.storagePath(tc.wantQueued)}}
 			}
-
-			if tt.redis == nil {
-				entries, err := redisClient.XRange(context.Background(), events.TopicMediaAssets, "-", "+").Result()
-				require.NoError(t, err)
-				assert.Len(t, entries, tt.wantEvents)
-				if tt.wantEvents > 0 {
-					assert.Contains(t, entries[0].Values["payload"], oldPath)
-				}
-			}
-
-			stepsRepo.AssertExpectations(t)
-			mediaRepo.AssertExpectations(t)
-			presign.AssertExpectations(t)
+			assert.Equal(t, wantQueued, fixture.queuedDeletes(t))
 		})
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
+func TestUploadsService_ReplaceUpload_MissingIdentifiers(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name    string
+		request types.ReplaceUploadDTO
+		wantErr error
+	}{
+		{name: "rejects an empty step id", request: types.ReplaceUploadDTO{StoragePath: "path"}, wantErr: constants.ErrInvalidStepID},
+		{name: "rejects a step id that is not a uuid", request: types.ReplaceUploadDTO{StepID: "not-a-uuid", StoragePath: "path"}, wantErr: constants.ErrInvalidStepID},
+		{name: "rejects an empty storage path", request: types.ReplaceUploadDTO{StepID: uuid.NewString()}, wantErr: constants.ErrInvalidStoragePath},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newUploadsFixture(t)
+
+			// WHEN
+			response, err := fixture.service.ReplaceUpload(context.Background(), fixture.actor, &tc.request)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Nil(t, response)
+		})
+	}
+}
+
+func TestUploadsService_ReplaceUpload_InvalidUpload(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name        string
+		stepMissing bool
+		storagePath string
+		noMimeType  bool
+		mimeType    string
+		noFileSize  bool
+		fileSize    *int
+		wantErr     error
+	}{
+		{name: "reports a missing step", stepMissing: true, wantErr: constants.ErrStepNotFound},
+		{name: "rejects a path outside the step prefix", storagePath: "uploads/guides/other/steps/other/1.webp", wantErr: constants.ErrInvalidStoragePath},
+		{name: "rejects a missing mime type", noMimeType: true, wantErr: constants.ErrInvalidContentType},
+		{name: "rejects a mime type other than webp", mimeType: "image/png", wantErr: constants.ErrInvalidContentType},
+		{name: "rejects a missing file size", noFileSize: true, wantErr: constants.ErrInvalidFileSize},
+		{name: "rejects an empty file", fileSize: new(0), wantErr: constants.ErrInvalidFileSize},
+		{name: "rejects a file over the size cap", fileSize: new(constants.StepUploadMaxBytes + 1), wantErr: constants.ErrInvalidFileSize},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newUploadsFixture(t)
+			request := fixture.replaceRequest()
+			if tc.storagePath != "" {
+				request.StoragePath = tc.storagePath
+			}
+			if tc.mimeType != "" {
+				request.MimeType = &tc.mimeType
+			}
+			if tc.noMimeType {
+				request.MimeType = nil
+			}
+			if tc.fileSize != nil {
+				request.FileSize = tc.fileSize
+			}
+			if tc.noFileSize {
+				request.FileSize = nil
+			}
+			step := fixture.step
+			if tc.stepMissing {
+				step = nil
+			}
+			fixture.expectGetStep(step, nil)
+
+			// WHEN
+			response, err := fixture.service.ReplaceUpload(context.Background(), fixture.actor, request)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Nil(t, response)
+		})
+	}
+}
+
+func TestUploadsService_ReplaceUpload_TransactionFails(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name      string
+		lockErr   error
+		deleteErr error
+		createErr error
+		wantErr   error
+	}{
+		{name: "reports a step removed before the lock", lockErr: constants.ErrStepNotFound, wantErr: constants.ErrStepNotFound},
+		{name: "does not create when the old asset cannot be deleted", deleteErr: assert.AnError, wantErr: assert.AnError},
+		{name: "propagates a create failure", createErr: assert.AnError, wantErr: assert.AnError},
+		{name: "surfaces a storage path held by another step", createErr: constants.ErrStoragePathInUse, wantErr: constants.ErrStoragePathInUse},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			fixture := newUploadsFixture(t)
+			request := fixture.replaceRequest()
+			removed := []*models.MediaAsset{fixture.asset(fixture.storagePath("100"))}
+			fixture.expectGetStep(fixture.step, nil)
+			switch {
+			case tc.lockErr != nil:
+				fixture.media.On("LockStepForUpdate", mock.Anything, fixture.step.ID).Return(tc.lockErr).Once()
+			case tc.deleteErr != nil:
+				fixture.media.On("LockStepForUpdate", mock.Anything, fixture.step.ID).Return(nil).Once()
+				fixture.media.On("DeleteByStepID", mock.Anything, request.StepID).Return(nil, tc.deleteErr).Once()
+			default:
+				fixture.expectReplacement(request, removed, nil, tc.createErr)
+			}
+
+			// WHEN
+			response, err := fixture.service.ReplaceUpload(context.Background(), fixture.actor, request)
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Nil(t, response)
+			assert.Empty(t, fixture.queuedDeletes(t))
+		})
+	}
+}
+
+func TestUploadsService_ReplaceUpload_SucceedsWhenPublishingFails(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newUploadsFixtureWith(t, tests.NewUnreachableRedis(t), nil)
+	request := fixture.replaceRequest()
+	fixture.expectGetStep(fixture.step, nil)
+	fixture.expectReplacement(request, []*models.MediaAsset{fixture.asset(fixture.storagePath("100"))}, fixture.asset(request.StoragePath), nil)
+	fixture.expectPresignGet(request.StoragePath, nil)
+
+	// WHEN
+	response, err := fixture.service.ReplaceUpload(context.Background(), fixture.actor, request)
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, request.StoragePath, response.StoragePath)
+}
