@@ -62,6 +62,7 @@ jobs:
         run: make test
         env:
           TYPST_REQUIRE: "1"
+          TESTCONTAINERS_RYUK_DISABLED: "true"
 
   lint:
     name: Lint API
