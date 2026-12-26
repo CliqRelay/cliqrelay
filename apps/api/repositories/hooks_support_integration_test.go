@@ -3,6 +3,7 @@ package repositories_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,9 +14,83 @@ import (
 
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/repositories/guides"
 	"github.com/CliqRelay/cliqrelay/repositories/steps"
 	"github.com/CliqRelay/cliqrelay/types"
 )
+
+func TestBunGuidesRepository_BulkOperationsReturnAffectedGuides(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guides.NewBunGuidesRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Affected")
+	requested := []uuid.UUID{guide.ID, uuid.New()}
+
+	// WHEN
+	deleted, deleteErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
+	deletedAgain, deleteAgainErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
+	restored, restoreErr := repo.BulkRestore(ctx, requested, guide.TeamID, userID, false)
+	_, redeleteErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
+	purged, purgeErr := repo.BulkPermanentlyDelete(ctx, requested, guide.TeamID, userID, false)
+	purgedAgain, purgeAgainErr := repo.BulkPermanentlyDelete(ctx, requested, guide.TeamID, userID, false)
+
+	// THEN
+	require.NoError(t, deleteErr)
+	require.NoError(t, deleteAgainErr)
+	require.NoError(t, restoreErr)
+	require.NoError(t, redeleteErr)
+	require.NoError(t, purgeErr)
+	require.NoError(t, purgeAgainErr)
+	assert.Equal(t, []uuid.UUID{guide.ID}, deleted)
+	assert.Empty(t, deletedAgain)
+	require.Len(t, restored, 1)
+	assert.Equal(t, guide.ID, restored[0].ID)
+	assert.Equal(t, guide.TeamID, restored[0].TeamID)
+	assert.Equal(t, "Affected", restored[0].Title)
+	assert.Equal(t, models.StatusDraft, restored[0].Status)
+	assert.Equal(t, []uuid.UUID{guide.ID}, purged)
+	assert.Empty(t, purgedAgain)
+}
+
+func TestBunGuidesRepository_GetMarkedForPurge(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guides.NewBunGuidesRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Pending purge")
+	requested := []uuid.UUID{guide.ID, uuid.New()}
+	_, deleteErr := repo.BulkDelete(ctx, requested, guide.TeamID, userID, false)
+
+	// WHEN
+	beforeMark, beforeMarkErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, userID, false)
+	_, markErr := repo.BulkPermanentlyDelete(ctx, requested, guide.TeamID, userID, false)
+	marked, markedErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, userID, false)
+	otherUser, otherUserErr := repo.GetMarkedForPurge(ctx, requested, guide.TeamID, uuid.NewString(), false)
+	otherTeam, otherTeamErr := repo.GetMarkedForPurge(ctx, requested, uuid.New(), userID, false)
+
+	// THEN
+	require.NoError(t, deleteErr)
+	require.NoError(t, beforeMarkErr)
+	require.NoError(t, markErr)
+	require.NoError(t, markedErr)
+	require.NoError(t, otherUserErr)
+	require.NoError(t, otherTeamErr)
+	assert.Empty(t, beforeMark)
+	assert.Equal(t, []uuid.UUID{guide.ID}, marked)
+	assert.Empty(t, otherUser)
+	assert.Empty(t, otherTeam)
+}
 
 func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 	t.Parallel()
@@ -66,6 +141,81 @@ func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 			assert.Len(t, stored.MediaAssets, 2)
 		})
 	}
+}
+
+func TestBunGuidesRepository_PermanentlyDelete_MarksOnlyOnce(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	guide := seedGuide(t, guidesDB, "", "Purged concurrently")
+	t.Cleanup(func() { _, _ = guidesDB.NewRaw("DELETE FROM guides WHERE id = ?", guide.ID).Exec(ctx) })
+	repo := guides.NewBunGuidesRepository(guidesDB)
+	_, err := repo.Delete(ctx, guide.ID.String())
+	require.NoError(t, err)
+
+	const callers = 5
+	var wg sync.WaitGroup
+	results := make(chan bool, callers)
+	errs := make(chan error, callers)
+
+	// WHEN
+	for range callers {
+		wg.Go(func() {
+			_, marked, err := repo.PermanentlyDelete(ctx, guide.ID.String())
+			results <- marked
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+
+	// THEN
+	for err := range errs {
+		require.NoError(t, err)
+	}
+	firstMarks := 0
+	for marked := range results {
+		if marked {
+			firstMarks++
+		}
+	}
+	assert.Equal(t, 1, firstMarks)
+}
+
+func TestBunGuidesRepository_PurgeAndRestore(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guides.NewBunGuidesRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	marked := seedGuide(t, tx, userID, "Marked")
+	restoredEarlier := seedGuide(t, tx, userID, "Restored while marked")
+	_, err = repo.Delete(ctx, marked.ID.String())
+	require.NoError(t, err)
+	_, _, err = repo.PermanentlyDelete(ctx, marked.ID.String())
+	require.NoError(t, err)
+	_, err = tx.NewRaw("UPDATE guides SET purge_requested_at = NOW() WHERE id = ?", restoredEarlier.ID).Exec(ctx)
+	require.NoError(t, err)
+
+	// WHEN
+	single, singleErr := repo.Restore(ctx, marked.ID.String())
+	bulk, bulkErr := repo.BulkRestore(ctx, []uuid.UUID{marked.ID}, marked.TeamID, userID, false)
+	pending, pendingErr := repo.GetPendingPurge(ctx)
+
+	// THEN
+	require.NoError(t, singleErr)
+	require.NoError(t, bulkErr)
+	require.NoError(t, pendingErr)
+	assert.Nil(t, single)
+	assert.Empty(t, bulk)
+	assert.Contains(t, pending, marked.ID)
+	assert.NotContains(t, pending, restoredEarlier.ID)
 }
 
 type cancelAfterMediaInsert struct{ cancel context.CancelFunc }
