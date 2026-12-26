@@ -372,7 +372,7 @@ func (r *BunGuidesRepository) PermanentlyDelete(ctx context.Context, id string) 
 		return guide, guide != nil, err
 	}
 
-	guide, err = r.updateOne(ctx, id, "deleted_at IS NOT NULL", mark)
+	guide, err = r.updateOne(ctx, id, "deleted_at IS NOT NULL AND purge_requested_at IS NOT NULL", mark)
 	return guide, false, err
 }
 

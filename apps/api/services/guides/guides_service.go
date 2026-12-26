@@ -810,18 +810,19 @@ func (s *GuidesService) BulkPermanentlyDelete(ctx context.Context, guideIDs []st
 		}
 	}
 
-	// Read before marking so that a retry can queue purges whose earlier publish failed.
-	pendingIDs, err := s.guidesRepo.GetMarkedForPurge(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
-	if err != nil {
-		return 0, err
-	}
-
 	purgedIDs, err := s.guidesRepo.BulkPermanentlyDelete(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
 	if err != nil {
 		return 0, err
 	}
 
-	for _, queuedID := range slices.Concat(pendingIDs, purgedIDs) {
+	// Read after marking, to also queue guides that a retry or an overlapping request finds already marked.
+	queuedIDs, err := s.guidesRepo.GetMarkedForPurge(ctx, parsedIDs, parsedTeamID, actorID, isAdmin)
+	if err != nil {
+		slog.Error("failed to read guides marked for purge", "err", err)
+		queuedIDs = purgedIDs
+	}
+
+	for _, queuedID := range queuedIDs {
 		guideID := queuedID.String()
 		if pubErr := s.publishPurgeEvent(ctx, guideID); pubErr != nil {
 			slog.Error("failed to publish purge event", "guide_id", guideID, "err", pubErr)
