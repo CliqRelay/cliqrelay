@@ -81,7 +81,7 @@ func TestUnarchiveGuideHandler(t *testing.T) {
 				mockAuthz.On("CanEditGuide", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			}
 
-			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil), nil)
 			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
 			handler := NewUnarchiveGuideHandler(uc)
 

@@ -135,7 +135,7 @@ func TestGuidesService_PublishGuide(t *testing.T) {
 			mockRepo := new(tests.MockGuidesRepository)
 			mockStepsRepo := new(tests.MockStepsRepository)
 			tt.setup(mockRepo, mockStepsRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, mockStepsRepo, testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, mockStepsRepo, testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			guide, err := svc.Publish(context.Background(), nil, tt.guideID)
 
@@ -252,7 +252,7 @@ func TestGuidesService_UnpublishGuide(t *testing.T) {
 
 			mockRepo := new(tests.MockGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			guide, err := svc.Unpublish(context.Background(), nil, tt.guideID)
 
@@ -381,7 +381,7 @@ func TestGuidesService_ArchiveGuide(t *testing.T) {
 
 			mockRepo := new(tests.MockGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			guide, err := svc.Archive(context.Background(), nil, tt.guideID)
 
@@ -506,7 +506,7 @@ func TestGuidesService_RestoreGuide(t *testing.T) {
 
 			mockRepo := new(tests.MockGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			guide, err := svc.Restore(context.Background(), nil, tt.guideID)
 
@@ -610,7 +610,7 @@ func TestGuidesService_UnarchiveGuide(t *testing.T) {
 
 			mockRepo := new(tests.MockGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			guide, err := svc.Unarchive(context.Background(), nil, tt.guideID)
 
@@ -685,7 +685,7 @@ func TestGuidesService_CreateGuide(t *testing.T) {
 
 			mockRepo := new(tests.MockGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			guide, err := svc.Create(context.Background(), tt.actor, "00000000-0000-0000-0000-000000000001", tt.req)
 
@@ -736,7 +736,7 @@ func TestGuidesService_UpdateGuide(t *testing.T) {
 		}, nil).
 		Once()
 
-	svc := guidesservice.NewGuidesService(repo, nil, nil, testRedisClient(), (*interfaces.GuideHooks)(nil))
+	svc := guidesservice.NewGuidesService(repo, nil, nil, testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 	updated, err := svc.Update(context.Background(), &authulamodels.Actor{ID: "test-user-123"}, guideID.String(), &types.UpdateGuideRequest{
 		Metadata: metadata,
@@ -822,7 +822,7 @@ func TestGuidesService_GetAll(t *testing.T) {
 			mockRepo := new(tests.MockGuidesRepository)
 			mockStarredRepo := new(tests.MockStarredGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, mockStarredRepo, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, mockStarredRepo, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			result, total, err := svc.GetAll(context.Background(), "00000000-0000-0000-0000-000000000001", tt.status, nil, false, 1, 10, "", "")
 
@@ -847,7 +847,7 @@ func TestGuidesService_GetAll(t *testing.T) {
 			mockRepo := new(tests.MockGuidesRepository)
 			mockStarredRepo := new(tests.MockStarredGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, mockStarredRepo, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, mockStarredRepo, new(tests.MockStepsRepository), testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			result, total, err := svc.GetAll(context.Background(), "00000000-0000-0000-0000-000000000001", tt.status, nil, false, 1, 10, "", "")
 
@@ -935,7 +935,7 @@ func TestGuidesService_GetOrgCount(t *testing.T) {
 
 			mockRepo := new(tests.MockGuidesRepository)
 			tt.setup(mockRepo)
-			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, testRedisClient(), (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, testRedisClient(), (*interfaces.GuideHooks)(nil), nil)
 
 			count, err := svc.GetOrgCount(context.Background(), tt.orgID, tt.viewer)
 

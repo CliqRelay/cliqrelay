@@ -24,7 +24,7 @@ type GuidesService interface {
 	Restore(ctx context.Context, actor *authulamodels.Actor, guideID string) (*models.Guide, error)
 	GetCount(ctx context.Context, teamID string, viewerUserID *string) (int, error)
 	GetOrgCount(ctx context.Context, orgID string, viewerUserID *string) (int, error)
-	PermanentlyDelete(ctx context.Context, guideID string) (*models.Guide, error)
+	PermanentlyDelete(ctx context.Context, actor *authulamodels.Actor, guideID string) (*models.Guide, error)
 	RecalculateDuration(ctx context.Context, guideID string) (*models.Guide, error)
 	BulkDelete(ctx context.Context, guideIDs []string, teamID string, actorID string, isAdmin bool) (int64, error)
 	BulkRestore(ctx context.Context, guideIDs []string, teamID string, actor *authulamodels.Actor, isAdmin bool) (int64, error)

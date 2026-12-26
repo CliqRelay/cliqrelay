@@ -29,7 +29,7 @@ func buildServices(o *options, repos *interfaces.Repositories) *builtServices {
 	storageService := storage.NewS3StorageService(o.infraCfg.S3Client)
 	presignService := presign.NewAWSPresignService(o.infraCfg.S3Client, 24*time.Hour)
 
-	guidesService := guidesservice.NewGuidesService(repos.Guides, repos.StarredGuides, repos.Steps, o.infraCfg.RedisClient, o.guideHooks)
+	guidesService := guidesservice.NewGuidesService(repos.Guides, repos.StarredGuides, repos.Steps, o.infraCfg.RedisClient, o.guideHooks, o.stepHooks)
 	starredService := starredguidesservice.NewStarredGuidesService(repos.StarredGuides, repos.Guides)
 	stepsService := stepsservice.NewStepsService(o.infraCfg.RedisClient, repos.Steps, repos.Guides, presignService, storageService, repos.MediaAssets, o.infraCfg.S3Bucket, o.infraCfg.Logger, o.stepHooks, o.mediaHooks)
 	mediaAssetsService := mediaassetsservice.NewMediaAssetsService(repos.MediaAssets, repos.Steps, repos.Guides, o.infraCfg.RedisClient, o.infraCfg.Logger, o.mediaHooks)
