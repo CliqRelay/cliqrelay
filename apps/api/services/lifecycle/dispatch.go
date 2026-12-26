@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,7 +14,7 @@ import (
 )
 
 // Dispatch runs after hooks for an already committed change, so neither a hook error
-// nor a cancelled request may affect the outcome of the operation.
+// or panic nor a cancelled request may affect the outcome of the operation.
 func Dispatch[H any](ctx context.Context, logger *slog.Logger, event events.HookEvent, hooks []H, invoke func(context.Context, H) error) {
 	invokeAll(context.WithoutCancel(ctx), logger, event, hooks, invoke)
 }
@@ -35,6 +36,7 @@ func DispatchWithin[H any](
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		defer recoverPanic(logger, event)
 		if invoke, ok := prepare(ctx); ok {
 			invokeAll(ctx, logger, event, hooks, invoke)
 		}
@@ -49,9 +51,20 @@ func DispatchWithin[H any](
 
 func invokeAll[H any](ctx context.Context, logger *slog.Logger, event events.HookEvent, hooks []H, invoke func(context.Context, H) error) {
 	for _, hook := range hooks {
-		if err := invoke(ctx, hook); err != nil {
-			loggerOrDefault(logger).Error("after hook failed", "event", event, "err", err)
-		}
+		invokeOne(ctx, logger, event, hook, invoke)
+	}
+}
+
+func invokeOne[H any](ctx context.Context, logger *slog.Logger, event events.HookEvent, hook H, invoke func(context.Context, H) error) {
+	defer recoverPanic(logger, event)
+	if err := invoke(ctx, hook); err != nil {
+		loggerOrDefault(logger).Error("after hook failed", "event", event, "err", err)
+	}
+}
+
+func recoverPanic(logger *slog.Logger, event events.HookEvent) {
+	if recovered := recover(); recovered != nil {
+		loggerOrDefault(logger).Error("after hook panicked", "event", event, "panic", recovered, "stack", string(debug.Stack()))
 	}
 }
 
