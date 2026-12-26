@@ -139,9 +139,10 @@ func TestStepsService_CreateWithClientStepID(t *testing.T) {
 				"test-bucket",
 				logger,
 				(*interfaces.StepHooks)(nil),
+				nil,
 			)
 
-			step, err := svc.Create(context.Background(), request())
+			step, err := svc.Create(context.Background(), nil, request())
 
 			if tt.wantErrIs != nil {
 				require.Error(t, err)
@@ -186,9 +187,10 @@ func TestStepsService_CreateWithClientStepID_RejectsDeletedGuide(t *testing.T) {
 		"test-bucket",
 		logger,
 		(*interfaces.StepHooks)(nil),
+		nil,
 	)
 
-	step, err := svc.Create(context.Background(), &types.CreateStepRequest{
+	step, err := svc.Create(context.Background(), nil, &types.CreateStepRequest{
 		GuideID:      guideID,
 		Type:         models.StepTypeInteraction,
 		Action:       new(models.StepActionClick),

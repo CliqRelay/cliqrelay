@@ -165,9 +165,9 @@ func TestStepsService_Create(t *testing.T) {
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 			mockStorageService := new(tests.MockStorageService)
 			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
-			step, err := svc.Create(context.Background(), tt.req)
+			step, err := svc.Create(context.Background(), nil, tt.req)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -274,7 +274,7 @@ func TestStepsService_GetByID(t *testing.T) {
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 			mockStorageService := new(tests.MockStorageService)
 			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
 			step, err := svc.GetByID(context.Background(), tt.stepID)
 
@@ -396,7 +396,7 @@ func TestStepsService_ListByGuideID(t *testing.T) {
 			mockGuidesRepo := new(tests.MockGuidesRepository)
 			mockPresignClient := new(tests.MockPresignService)
 			tt.setup(mockStepsRepo, mockPresignClient)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
 			page, err := svc.ListByGuideID(context.Background(), tt.params)
 
@@ -496,7 +496,7 @@ func TestStepsService_GetByGuideID(t *testing.T) {
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 			mockStorageService := new(tests.MockStorageService)
 			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
 			steps, err := svc.GetByGuideID(context.Background(), tt.guideID)
 
@@ -653,9 +653,9 @@ func TestStepsService_Update(t *testing.T) {
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 			mockStorageService := new(tests.MockStorageService)
 			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
-			step, err := svc.Update(context.Background(), tt.stepID, tt.req)
+			step, err := svc.Update(context.Background(), nil, tt.stepID, tt.req)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -789,9 +789,9 @@ func TestStepsService_Delete(t *testing.T) {
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 			mockPresignClient := new(tests.MockPresignService)
 			mockStorageService := new(tests.MockStorageService)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
-			err := svc.Delete(context.Background(), tt.stepID)
+			err := svc.Delete(context.Background(), nil, tt.stepID)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -858,6 +858,14 @@ func TestStepsService_Reorder(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:         "rejects a malformed target step ID",
+			guideID:      uuid.New().String(),
+			targetStepID: "not-a-uuid",
+			setup: func(_ *testing.T, _ *tests.MockStepsRepository, _ *tests.MockGuidesRepository, _ *tests.MockPresignService) {
+			},
+			wantErr: true,
+		},
+		{
 			name:         "propagates repository error",
 			guideID:      uuid.New().String(),
 			targetStepID: uuid.New().String(),
@@ -882,9 +890,9 @@ func TestStepsService_Reorder(t *testing.T) {
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 			mockStorageService := new(tests.MockStorageService)
 			mockMediaAssetsRepo := new(tests.MockMediaAssetsRepository)
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
-			steps, err := svc.Reorder(context.Background(), tt.guideID, tt.targetStepID, tt.prevStepID, tt.nextStepID)
+			steps, err := svc.Reorder(context.Background(), nil, tt.guideID, tt.targetStepID, tt.prevStepID, tt.nextStepID)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -998,14 +1006,14 @@ func TestStepsService_Duplicate(t *testing.T) {
 				}
 			}
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
-			svc := stepsservice.NewStepsService(redisClient, mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(redisClient, mockStepsRepo, mockGuidesRepo, mockPresignClient, mockStorageService, new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), (*interfaces.StepHooks)(nil), nil)
 			req := tt.req
 			if req == nil {
 				req = &types.DuplicateStepRequest{}
 			}
 
 			// WHEN
-			step, err := svc.Duplicate(context.Background(), tt.stepID, req)
+			step, err := svc.Duplicate(context.Background(), nil, tt.stepID, req)
 
 			// THEN
 			if tt.wantErr != nil {
@@ -1086,9 +1094,9 @@ func TestStepsService_Update_MediaOnCanvasTypeChange(t *testing.T) {
 			}
 			tests.StubGuideDurationRecalculation(mockStepsRepo, mockGuidesRepo)
 			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil))
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), mockMediaAssetsRepo, "test-bucket", logger, (*interfaces.StepHooks)(nil), nil)
 
-			step, err := svc.Update(context.Background(), stepID.String(), req)
+			step, err := svc.Update(context.Background(), nil, stepID.String(), req)
 
 			require.NoError(t, err)
 			require.NotNil(t, step)
@@ -1261,12 +1269,12 @@ func TestStepsService_CreateBatch(t *testing.T) {
 			wantErrIs: assert.AnError,
 		},
 		{
-			name: "propagates an after-create hook error",
+			name: "an after-create hook error does not fail the batch",
 			steps: []types.CreateStepRequest{
 				{GuideID: guideID, Type: models.StepTypeInteraction, ClientStepID: new(uuid.New().String())},
 			},
 			setup: func(t *testing.T, mockStepsRepo *tests.MockStepsRepository, mockGuidesRepo *tests.MockGuidesRepository) {
-				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Once()
+				mockGuidesRepo.On("GetByID", mock.Anything, guideID.String()).Return(guide, nil).Twice()
 				mockStepsRepo.On("GetByClientID", mock.Anything, mock.Anything).Return(nil, nil).Once()
 				mockStepsRepo.On("CreateBatch", mock.Anything, mock.Anything).
 					Return([]*models.Step{{ID: uuid.New(), GuideID: guideID, SortOrder: "a0"}}, nil).
@@ -1274,13 +1282,11 @@ func TestStepsService_CreateBatch(t *testing.T) {
 			},
 			hooks: func() *interfaces.StepHooks {
 				hooks := &interfaces.StepHooks{}
-				hooks.RegisterAfterCreate(func(context.Context, *models.Step) error {
+				hooks.RegisterAfterCreate(func(context.Context, types.ChangeContext, types.StepEvent) error {
 					return assert.AnError
 				})
 				return hooks
 			},
-			wantErr:   true,
-			wantErrIs: assert.AnError,
 		},
 	}
 
@@ -1299,9 +1305,9 @@ func TestStepsService_CreateBatch(t *testing.T) {
 				hooks = tt.hooks()
 			}
 
-			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), hooks)
+			svc := stepsservice.NewStepsService(testRedisClient(), mockStepsRepo, mockGuidesRepo, mockPresignClient, new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", slog.New(slog.NewTextHandler(os.Stdout, nil)), hooks, nil)
 
-			created, err := svc.CreateBatch(context.Background(), &types.CreateStepsRequest{
+			created, err := svc.CreateBatch(context.Background(), nil, &types.CreateStepsRequest{
 				GuideID: guideID,
 				Steps:   tt.steps,
 			})

@@ -273,7 +273,7 @@ func TestCreateMediaAssetHandler(t *testing.T) {
 			}
 
 			maSvc := media_assetsservice.NewMediaAssetsService(mocks.mediaAssetsRepo, mocks.stepsRepo, mocks.guidesRepo, tests.NewTestRedisClient(t), nil, hooks)
-			stepsSvc := stepsservice.NewStepsService(nil, mocks.stepsRepo, mocks.guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil))
+			stepsSvc := stepsservice.NewStepsService(nil, mocks.stepsRepo, mocks.guidesRepo, new(tests.MockPresignService), new(tests.MockStorageService), new(tests.MockMediaAssetsRepository), "test-bucket", nil, (*interfaces.StepHooks)(nil), nil)
 			guidesSvc := guidesservice.NewGuidesService(mocks.guidesRepo, nil, nil, nil, nil)
 			uc := usecases.NewMediaAssetsUseCase(mocks.authz, maSvc, stepsSvc, guidesSvc)
 			handler := handlersmediaassets.NewCreateMediaAssetHandler(uc)
