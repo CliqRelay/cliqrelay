@@ -92,6 +92,36 @@ func TestBunGuidesRepository_GetMarkedForPurge(t *testing.T) {
 	assert.Empty(t, otherTeam)
 }
 
+func TestBunStepsRepository_Reorder_ReturnsMedia(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := stepsDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := steps.NewBunStepsRepository(tx)
+	guide := seedGuide(t, tx, "", "Guide")
+	first, err := repo.Create(ctx, &types.CreateStepDTO{GuideID: guide.ID, Type: models.StepTypeInteraction})
+	require.NoError(t, err)
+	second, err := repo.Create(ctx, &types.CreateStepDTO{
+		ID: uuid.New(), GuideID: guide.ID, Type: models.StepTypeInteraction,
+		MediaAssets: []*types.CreateMediaAssetDTO{{StoragePath: "uploads/reorder/a.webp"}},
+	})
+	require.NoError(t, err)
+
+	// WHEN
+	reordered, err := repo.Reorder(ctx, guide.ID.String(), second.ID.String(), nil, new(first.ID.String()))
+
+	// THEN
+	require.NoError(t, err)
+	require.Len(t, reordered, 2)
+	assert.Equal(t, second.ID, reordered[0].ID)
+	require.Len(t, reordered[0].MediaAssets, 1)
+	assert.Equal(t, "uploads/reorder/a.webp", reordered[0].MediaAssets[0].StoragePath)
+	assert.Empty(t, reordered[1].MediaAssets)
+}
+
 func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 	t.Parallel()
 

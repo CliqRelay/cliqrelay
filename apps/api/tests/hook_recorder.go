@@ -51,6 +51,16 @@ func recording[P any](r *HookRecorder, name events.HookEvent) func(context.Conte
 	}
 }
 
+func (r *HookRecorder) StepHooks() *interfaces.StepHooks {
+	hooks := &interfaces.StepHooks{}
+	hooks.RegisterAfterCreate(recording[types.StepEvent](r, events.HookStepCreated))
+	hooks.RegisterAfterUpdate(recording[types.StepEvent](r, events.HookStepUpdated))
+	hooks.RegisterAfterDuplicate(recording[types.StepEvent](r, events.HookStepDuplicated))
+	hooks.RegisterAfterDelete(recording[types.StepDeletedEvent](r, events.HookStepDeleted))
+	hooks.RegisterAfterReorder(recording[types.StepsReorderedEvent](r, events.HookStepReordered))
+	return hooks
+}
+
 func (r *HookRecorder) MediaAssetHooks() *interfaces.MediaAssetHooks {
 	hooks := &interfaces.MediaAssetHooks{}
 	hooks.RegisterAfterCreate(recording[types.MediaAssetEvent](r, events.HookMediaAssetCreated))
