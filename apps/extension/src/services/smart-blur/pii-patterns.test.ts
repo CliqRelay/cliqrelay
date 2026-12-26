@@ -100,6 +100,31 @@ const phoneCases: PatternCase[] = [
     expected: ["+44 7777 338968"],
   },
   {
+    name: "finds a number before a separate five-digit group",
+    text: "Call +1 415 555 0132 24680 today",
+    expected: ["+1 415 555 0132"],
+  },
+  {
+    name: "finds a number before a short count",
+    text: "Call 415-555-0132 2 lines today",
+    expected: ["415-555-0132"],
+  },
+  {
+    name: "finds a parenthesised number before a separate digit run",
+    text: "Call (415) 555-0132 1234567 today",
+    expected: ["(415) 555-0132"],
+  },
+  {
+    name: "finds a number before a numeric sentence",
+    text: "Call 415-555-0132. 2026 figures are out",
+    expected: ["415-555-0132"],
+  },
+  {
+    name: "finds a number before a six-digit code in the next sentence",
+    text: "Call +1 415 555 0132. 123456 is the code",
+    expected: ["+1 415 555 0132"],
+  },
+  {
     name: "rejects an overlong final group",
     text: "Call +44 7777 3389681 today",
     expected: [],
