@@ -71,6 +71,6 @@ func resolveExportService(
 	}
 	return export.NewExportService(
 		repos.GuideExports, repos.Guides, repos.Steps,
-		storage, presign, o.infraCfg.RedisClient, o.infraCfg.S3Bucket,
+		storage, presign, o.infraCfg.RedisClient, o.infraCfg.S3Bucket, o.guideExportHooks,
 	)
 }
