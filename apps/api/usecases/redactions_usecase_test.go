@@ -34,6 +34,7 @@ type redactionsUseCaseFixture struct {
 	capturedTeamID string
 	capturedGuide  *models.Guide
 
+	capturedApplyActor   *authulamodels.Actor
 	capturedMediaAssetID string
 	capturedRequest      *types.ApplyRedactionsRequest
 }
@@ -166,19 +167,20 @@ func (f *redactionsUseCaseFixture) expectCanEditGuideFailure(err error) {
 }
 
 func (f *redactionsUseCaseFixture) captureApply(args mock.Arguments) {
-	f.capturedMediaAssetID = args.String(1)
-	f.capturedRequest = args.Get(2).(*types.ApplyRedactionsRequest)
+	f.capturedApplyActor = args.Get(1).(*authulamodels.Actor)
+	f.capturedMediaAssetID = args.String(2)
+	f.capturedRequest = args.Get(3).(*types.ApplyRedactionsRequest)
 }
 
 func (f *redactionsUseCaseFixture) expectApplySuccess() {
-	f.redactions.On("Apply", mock.Anything, f.mediaAsset.ID.String(), f.request).
+	f.redactions.On("Apply", mock.Anything, mock.Anything, f.mediaAsset.ID.String(), f.request).
 		Run(f.captureApply).
 		Return(f.updatedAsset, nil).
 		Once()
 }
 
 func (f *redactionsUseCaseFixture) expectApplyFailure(err error) {
-	f.redactions.On("Apply", mock.Anything, f.mediaAsset.ID.String(), f.request).
+	f.redactions.On("Apply", mock.Anything, mock.Anything, f.mediaAsset.ID.String(), f.request).
 		Run(f.captureApply).
 		Return(nil, err).
 		Once()
@@ -216,6 +218,7 @@ func TestRedactionsUseCase_Apply(t *testing.T) {
 	require.NotNil(t, fixture.capturedGuide)
 	assert.Same(t, fixture.guide, fixture.capturedGuide)
 
+	assert.Same(t, fixture.actor, fixture.capturedApplyActor)
 	assert.Equal(t, fixture.mediaAsset.ID.String(), fixture.capturedMediaAssetID)
 	require.NotNil(t, fixture.capturedRequest)
 	assert.Same(t, fixture.request, fixture.capturedRequest)
@@ -359,6 +362,7 @@ func TestRedactionsUseCase_Apply_RedactionsFailure(t *testing.T) {
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
 	assert.Nil(t, asset)
+	assert.Same(t, fixture.actor, fixture.capturedApplyActor)
 	assert.Equal(t, fixture.mediaAsset.ID.String(), fixture.capturedMediaAssetID)
 	require.NotNil(t, fixture.capturedRequest)
 	assert.Same(t, fixture.request, fixture.capturedRequest)

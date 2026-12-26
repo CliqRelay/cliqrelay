@@ -13,6 +13,7 @@ import (
 	"math"
 	"strings"
 
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/deepteams/webp"
 	"github.com/disintegration/imaging"
 	"github.com/google/uuid"
@@ -20,6 +21,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/services/lifecycle"
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
@@ -38,14 +40,18 @@ type RedactionsService struct {
 	presign         interfaces.PresignService
 	bucket          string
 	logger          *slog.Logger
+	events          *lifecycle.MediaAssetEvents
 }
 
 func NewRedactionsService(
 	mediaAssetsRepo interfaces.MediaAssetsRepository,
+	stepsRepo interfaces.StepsRepository,
+	guidesRepo interfaces.GuidesRepository,
 	storage interfaces.StorageService,
 	presign interfaces.PresignService,
 	bucket string,
 	logger *slog.Logger,
+	mediaHooks *interfaces.MediaAssetHooks,
 ) *RedactionsService {
 	return &RedactionsService{
 		mediaAssetsRepo: mediaAssetsRepo,
@@ -53,11 +59,13 @@ func NewRedactionsService(
 		presign:         presign,
 		bucket:          bucket,
 		logger:          logger,
+		events:          lifecycle.NewMediaAssetEvents(mediaHooks, stepsRepo, guidesRepo, logger),
 	}
 }
 
 func (s *RedactionsService) Apply(
 	ctx context.Context,
+	actor *authulamodels.Actor,
 	mediaAssetID string,
 	req *types.ApplyRedactionsRequest,
 ) (*models.MediaAsset, error) {
@@ -114,6 +122,8 @@ func (s *RedactionsService) Apply(
 	if updated == nil {
 		return nil, constants.ErrMediaAssetNotFound
 	}
+
+	s.events.Updated(ctx, actor, updated)
 
 	return s.withURL(ctx, updated)
 }

@@ -50,7 +50,7 @@ func (uc *MediaAssetsUseCase) Create(ctx context.Context, actor *authulamodels.A
 		return nil, err
 	}
 
-	return uc.mediaAssetsService.Create(ctx, req)
+	return uc.mediaAssetsService.Create(ctx, actor, req)
 }
 
 func (uc *MediaAssetsUseCase) CreateBatch(ctx context.Context, actor *authulamodels.Actor, req *types.CreateMediaAssetsRequest) (*types.CreateMediaAssetsResponse, error) {
@@ -148,7 +148,7 @@ func (uc *MediaAssetsUseCase) Update(ctx context.Context, actor *authulamodels.A
 		return nil, err
 	}
 
-	return uc.mediaAssetsService.Update(ctx, mediaAssetID, req)
+	return uc.mediaAssetsService.Update(ctx, actor, mediaAssetID, req)
 }
 
 func (uc *MediaAssetsUseCase) Delete(ctx context.Context, actor *authulamodels.Actor, mediaAssetID string) (*models.MediaAsset, error) {
@@ -178,5 +178,5 @@ func (uc *MediaAssetsUseCase) Delete(ctx context.Context, actor *authulamodels.A
 		return nil, err
 	}
 
-	return uc.mediaAssetsService.Delete(ctx, mediaAssetID)
+	return uc.mediaAssetsService.Delete(ctx, actor, mediaAssetID)
 }
