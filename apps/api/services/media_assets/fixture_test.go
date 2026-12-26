@@ -15,6 +15,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/models"
 	mediaassetsservice "github.com/CliqRelay/cliqrelay/services/media_assets"
 	"github.com/CliqRelay/cliqrelay/tests"
+	"github.com/CliqRelay/cliqrelay/utils"
 )
 
 type mediaAssetsFixture struct {
@@ -58,6 +59,10 @@ func newMediaAssetsFixtureWith(t *testing.T, redisClient *redis.Client, hooks *i
 	})
 
 	return fixture
+}
+
+func (f *mediaAssetsFixture) uploadPath() string {
+	return utils.StepUploadPrefix(f.guide.ID.String(), f.step.ID.String()) + "1.webp"
 }
 
 func (f *mediaAssetsFixture) expectGetStep(step *models.Step, err error) {
