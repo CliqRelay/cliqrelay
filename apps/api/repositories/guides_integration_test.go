@@ -1253,8 +1253,9 @@ func TestBunGuidesRepository_PermanentlyDelete(t *testing.T) {
 			targetID := tt.setup(tx)
 			ctx := context.Background()
 
-			deleted, err := repo.PermanentlyDelete(ctx, targetID)
+			deleted, marked, err := repo.PermanentlyDelete(ctx, targetID)
 			require.NoError(t, err)
+			assert.Equal(t, !tt.wantNil, marked)
 
 			if tt.wantNil {
 				assert.Nil(t, deleted)
