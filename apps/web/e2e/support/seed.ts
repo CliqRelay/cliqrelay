@@ -91,24 +91,6 @@ export async function createGuideOwner(): Promise<GuideOwner> {
   return { api, teamId: await ensureOrganization(api) };
 }
 
-export async function createDemoGuide(
-  owner: GuideOwner,
-  options: { visibility: Visibility; published: boolean },
-): Promise<string> {
-  const { guide_id: guideId } = await send(owner.api, "POST", "/guides/demo", {
-    team_id: owner.teamId,
-  });
-
-  if (options.visibility !== "private") {
-    await send(owner.api, "PATCH", `/guides/${guideId}`, { visibility: options.visibility });
-  }
-  if (options.published) {
-    await send(owner.api, "POST", `/guides/${guideId}/publish`);
-  }
-
-  return guideId;
-}
-
 export type SeedStep = {
   type: "interaction" | "canvas";
   action?: string;
@@ -131,6 +113,8 @@ export async function createGuideWithSteps(
     description: string;
     metadata: Record<string, unknown>;
     steps: SeedStep[];
+    visibility?: Visibility;
+    published?: boolean;
   },
 ): Promise<string> {
   const { guide } = await send(owner.api, "POST", "/guides", {
@@ -145,6 +129,13 @@ export async function createGuideWithSteps(
       guide_id: guide.id,
       ...step,
     });
+  }
+
+  if (input.visibility && input.visibility !== "private") {
+    await send(owner.api, "PATCH", `/guides/${guide.id}`, { visibility: input.visibility });
+  }
+  if (input.published) {
+    await send(owner.api, "POST", `/guides/${guide.id}/publish`);
   }
 
   return guide.id;

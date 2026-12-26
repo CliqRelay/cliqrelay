@@ -11,7 +11,6 @@ import { ExportGuideFormat, GuideStatus, Visibility } from "../../models";
 import type {
   ArchiveGuideResponse,
   BulkGuidesResponse,
-  CreateDemoGuideResponse,
   CreateGuideResponse,
   DeleteGuideResponse,
   ExportGuideResponse,
@@ -212,13 +211,6 @@ export const getBulkGuidesActionResponseMock = (
 export const getGetGuidesCountResponseMock = (
   overrideResponse: Partial<Extract<GetGuidesCountResponse, object>> = {},
 ): GetGuidesCountResponse => ({ count: faker.number.int(), ...overrideResponse });
-
-export const getCreateDemoGuideResponseMock = (
-  overrideResponse: Partial<Extract<CreateDemoGuideResponse, object>> = {},
-): CreateDemoGuideResponse => ({
-  guideId: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  ...overrideResponse,
-});
 
 export const getGetStarredGuidesResponseMock = (
   overrideResponse: Partial<Extract<GetStarredGuidesResponse, object>> = {},

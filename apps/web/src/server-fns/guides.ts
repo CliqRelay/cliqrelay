@@ -265,30 +265,3 @@ export const getTrashGuides = createServerFn({ method: "GET", strict: false })
       return [];
     }
   });
-
-export const createDemoGuide = createServerFn({ method: "POST", strict: false })
-  .validator((input?: { teamId?: string }) => input)
-  .middleware([authMiddleware])
-  .handler(async ({ data, context }) => {
-    try {
-      const teamId = data?.teamId ?? getCookie(COOKIE_CONSTANTS.activeTeamId.name);
-      if (!teamId) {
-        return null;
-      }
-
-      const response = await api.guides.createDemoGuide(
-        { teamId },
-        {
-          headers: {
-            Cookie: context.headers.get("Cookie") ?? "",
-            ...getCsrfTokenHeader(context.headers.get("Cookie") ?? ""),
-          },
-        },
-      );
-
-      return response.guideId;
-    } catch (error) {
-      console.error("Failed to create demo guide:", error);
-      return null;
-    }
-  });

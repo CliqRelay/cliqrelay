@@ -258,15 +258,3 @@ type UnstarGuideResponse struct {
 type RecalculateDurationResponse struct {
 	Guide *models.Guide `json:"guide" required:"true" nullable:"false"`
 }
-
-type CreateDemoGuideRequest struct {
-	TeamID uuid.UUID `json:"team_id" validate:"required,uuid" required:"true" nullable:"false"`
-}
-
-func (r *CreateDemoGuideRequest) Validate() error {
-	return validator.Validate.Struct(r)
-}
-
-type CreateDemoGuideResponse struct {
-	GuideID string `json:"guide_id" required:"true"`
-}

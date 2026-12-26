@@ -26,8 +26,6 @@ import type {
   BulkGuidesActionParams,
   BulkGuidesRequest,
   BulkGuidesResponse,
-  CreateDemoGuideRequest,
-  CreateDemoGuideResponse,
   CreateGuideRequest,
   CreateGuideResponse,
   DeleteGuideResponse,
@@ -705,91 +703,6 @@ export function useGetGuidesCount<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getCreateDemoGuideUrl = () => {
-  return `${import.meta.env.VITE_API_URL}/api/v1/guides/demo`;
-};
-
-/**
- * Creates a demo guide with predefined steps
- * @summary Create demo guide
- */
-export const createDemoGuide = async (
-  createDemoGuideRequest?: CreateDemoGuideRequest,
-  options?: Parameters<typeof customFetch>[1],
-): Promise<CreateDemoGuideResponse> => {
-  return customFetch<CreateDemoGuideResponse>(getCreateDemoGuideUrl(), {
-    ...options,
-    method: "POST",
-    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
-    body: JSON.stringify(createDemoGuideRequest),
-  });
-};
-
-export const getCreateDemoGuideMutationKey = () => ["createDemoGuide"] as const;
-
-export const getCreateDemoGuideMutationOptions = <TError = unknown, TContext = unknown>(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof createDemoGuide>>,
-    TError,
-    CreateDemoGuideMutationVariables,
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof createDemoGuide>>,
-  TError,
-  CreateDemoGuideMutationVariables,
-  TContext
-> => {
-  const mutationKey = getCreateDemoGuideMutationKey();
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof createDemoGuide>>,
-    CreateDemoGuideMutationVariables
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return createDemoGuide(data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type CreateDemoGuideMutationResult = NonNullable<
-  Awaited<ReturnType<typeof createDemoGuide>>
->;
-export type CreateDemoGuideMutationBody = CreateDemoGuideRequest | undefined;
-export type CreateDemoGuideMutationError = unknown;
-export type CreateDemoGuideMutationVariables = { data?: CreateDemoGuideRequest };
-
-/**
- * Creates a demo guide with predefined steps
- * @summary Create demo guide
- */
-export const useCreateDemoGuide = <TError = unknown, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof createDemoGuide>>,
-      TError,
-      CreateDemoGuideMutationVariables,
-      TContext
-    >;
-    request?: SecondParameter<typeof customFetch>;
-  },
-  queryClient?: QueryClient,
-): UseMutationResult<
-  Awaited<ReturnType<typeof createDemoGuide>>,
-  TError,
-  CreateDemoGuideMutationVariables,
-  TContext
-> => {
-  return useMutation(getCreateDemoGuideMutationOptions(options), queryClient);
-};
 export const getGetStarredGuidesUrl = (params?: GetStarredGuidesParams) => {
   const normalizedParams = new URLSearchParams();
 

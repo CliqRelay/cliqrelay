@@ -240,37 +240,6 @@
         }
       }
     },
-    "/api/v1/guides/demo": {
-      "post": {
-        "tags": [
-          "Guides"
-        ],
-        "summary": "Create demo guide",
-        "description": "Creates a demo guide with predefined steps",
-        "operationId": "createDemoGuide",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateDemoGuideRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateDemoGuideResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/guides/starred": {
       "get": {
         "tags": [
@@ -1491,28 +1460,6 @@
         },
         "required": [
           "message"
-        ],
-        "type": "object"
-      },
-      "CreateDemoGuideRequest": {
-        "properties": {
-          "team_id": {
-            "$ref": "#/components/schemas/UUID"
-          }
-        },
-        "required": [
-          "team_id"
-        ],
-        "type": "object"
-      },
-      "CreateDemoGuideResponse": {
-        "properties": {
-          "guide_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "guide_id"
         ],
         "type": "object"
       },

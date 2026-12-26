@@ -240,33 +240,3 @@ func TestGuidesService_Update_Hooks(t *testing.T) {
 		})
 	}
 }
-
-func TestGuidesService_CreateDemoGuide_EmitsGuideAndStepEvents(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newGuidesFixture(t)
-	step := &models.Step{ID: uuid.New(), GuideID: fixture.guide.ID, SortOrder: "a0"}
-	fixture.guides.On("LockOrganizationForUpdate", mock.Anything, fixture.teamID).Return(nil).Once()
-	fixture.guides.On("Create", mock.Anything, &types.CreateGuideDTO{
-		TeamID:      fixture.teamID,
-		CreatorID:   new(fixture.actor.ID),
-		Title:       "Getting Started with CliqRelay",
-		Description: new("A sample guide to show you how CliqRelay works"),
-	}).Return(fixture.guide, nil).Once()
-	fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Times(5)
-	belongsToGuide := mock.MatchedBy(func(dto *types.CreateStepDTO) bool { return dto.GuideID == fixture.guide.ID })
-	fixture.steps.On("Create", mock.Anything, belongsToGuide).Return(step, nil).Times(5)
-	fixture.expectDurationRecalculation([]*models.Step{step})
-
-	// WHEN
-	guideID, err := fixture.service.CreateDemoGuide(context.Background(), fixture.actor, testTeamID)
-
-	// THEN
-	require.NoError(t, err)
-	assert.Equal(t, fixture.guide.ID.String(), guideID)
-	assert.Equal(t, []events.HookEvent{events.HookGuideCreated, events.HookStepCreated, events.HookStepCreated, events.HookStepCreated, events.HookStepCreated, events.HookStepCreated}, fixture.recorder.Names())
-	for _, event := range fixture.recorder.Events() {
-		assert.Equal(t, fixture.change(), event.Change)
-	}
-}

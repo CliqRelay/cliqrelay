@@ -28,7 +28,6 @@ type GuidesService struct {
 	stepsRepo         interfaces.StepsRepository
 	redisClient       *redis.Client
 	hooks             *interfaces.GuideHooks
-	stepEvents        *lifecycle.StepEvents
 }
 
 func NewGuidesService(
@@ -37,7 +36,6 @@ func NewGuidesService(
 	stepsRepo interfaces.StepsRepository,
 	redisClient *redis.Client,
 	hooks *interfaces.GuideHooks,
-	stepHooks *interfaces.StepHooks,
 ) *GuidesService {
 	if hooks == nil {
 		hooks = &interfaces.GuideHooks{}
@@ -48,7 +46,6 @@ func NewGuidesService(
 		stepsRepo:         stepsRepo,
 		redisClient:       redisClient,
 		hooks:             hooks,
-		stepEvents:        lifecycle.NewStepEvents(stepHooks, guidesRepo, nil),
 	}
 }
 
@@ -220,90 +217,6 @@ func sameGuideCreatePayload(guide *models.Guide, teamID uuid.UUID, req *types.Cr
 		guide.Title == req.Title &&
 		reflect.DeepEqual(guide.Description, req.Description) &&
 		reflect.DeepEqual(guide.Metadata, req.Metadata)
-}
-
-func (s *GuidesService) CreateDemoGuide(ctx context.Context, actor *authulamodels.Actor, teamID string) (string, error) {
-	parsedTeamID, err := uuid.Parse(teamID)
-	if err != nil {
-		return "", constants.ErrTeamNotFound
-	}
-
-	demoRequest := &types.CreateGuideRequest{
-		TeamID:      parsedTeamID,
-		Title:       "Getting Started with CliqRelay",
-		Description: new("A sample guide to show you how CliqRelay works"),
-	}
-
-	var guide *models.Guide
-	err = s.guidesRepo.Tx(ctx, func(ctx context.Context, txRepo interfaces.GuidesRepository) error {
-		if err := txRepo.LockOrganizationForUpdate(ctx, parsedTeamID); err != nil {
-			return err
-		}
-
-		if err := runCreateGuideHooks(s.hooks.BeforeCreateHooks(), ctx, actor, teamID, demoRequest); err != nil {
-			return err
-		}
-
-		guide, err = txRepo.Create(ctx, &types.CreateGuideDTO{
-			TeamID:      parsedTeamID,
-			CreatorID:   new(actor.ID),
-			Title:       demoRequest.Title,
-			Description: demoRequest.Description,
-		})
-		return err
-	})
-	if err != nil {
-		return "", err
-	}
-
-	emitGuideChanged(ctx, events.HookGuideCreated, s.hooks.AfterCreateHooks(), actor, guide)
-
-	guideID := guide.ID.String()
-	clickAction := models.StepActionClick
-
-	demoSteps := []*types.CreateStepDTO{
-		{
-			GuideID:       guide.ID,
-			Type:          models.StepTypeCanvas,
-			CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeHeader, HeadingText: new("Overview of CliqRelay"), BodyText: new("You can use this step to provide an overview or introduction to your guide.")},
-		},
-		{
-			GuideID:    guide.ID,
-			Type:       models.StepTypeInteraction,
-			Action:     &clickAction,
-			ActionText: new("Click \"Some Button\""),
-			Notes:      new("This step demonstrates a click step which will be accompanied by a screenshot of the action."),
-		},
-		{
-			GuideID:       guide.ID,
-			Type:          models.StepTypeCanvas,
-			CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeTip, HeadingText: new("This is a note"), BodyText: new("You can use this step to provide additional information or tips related to the guide.")},
-		},
-		{
-			GuideID:       guide.ID,
-			Type:          models.StepTypeCanvas,
-			CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCallout, HeadingText: new("Callout"), BodyText: new("This is a callout step, which can be used to draw attention to important information or warnings.")},
-		},
-		{
-			GuideID:       guide.ID,
-			Type:          models.StepTypeCanvas,
-			CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeAlert, HeadingText: new("Alert"), BodyText: new("This is an alert step, which can be used to highlight critical information or errors that users should be aware of.")},
-		},
-	}
-
-	for _, stepDTO := range demoSteps {
-		step, err := s.stepsRepo.Create(ctx, stepDTO)
-		if err != nil {
-			return "", err
-		}
-		s.stepEvents.Created(ctx, actor, guide.ID, step)
-	}
-
-	if err := s.recalculateDuration(ctx, guideID); err != nil {
-		return "", err
-	}
-
-	return guideID, nil
 }
 
 func (s *GuidesService) GetAll(ctx context.Context, teamID string, status *string, viewerUserID *string, excludeArchived bool, page, limit int, sortBy, sortDir string) ([]*models.Guide, int, error) {

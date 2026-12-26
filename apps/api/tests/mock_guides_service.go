@@ -22,11 +22,6 @@ func (m *MockGuidesService) Create(ctx context.Context, actor *authulamodels.Act
 	return args.Get(0).(*models.Guide), args.Error(1)
 }
 
-func (m *MockGuidesService) CreateDemoGuide(ctx context.Context, actor *authulamodels.Actor, teamID string) (string, error) {
-	args := m.Called(ctx, actor, teamID)
-	return args.String(0), args.Error(1)
-}
-
 func (m *MockGuidesService) GetAll(ctx context.Context, teamID string, status *string, viewerUserID *string, excludeArchived bool, page, limit int, sortBy, sortDir string) ([]*models.Guide, int, error) {
 	args := m.Called(ctx, teamID, status, viewerUserID, excludeArchived, page, limit, sortBy, sortDir)
 	if args.Get(0) == nil {
