@@ -69,7 +69,7 @@ func TestGetGuideHandler(t *testing.T) {
 					Once()
 			}
 
-			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil), nil)
 			uc := usecases.NewGuidesUseCase(mockAuthz, svc, nil, nil)
 			handler := handlersguides.NewGetGuideByIDHandler(uc)
 
@@ -140,7 +140,7 @@ func TestGetGuideHandler_AnonymousVisitor(t *testing.T) {
 
 			mockStarredRepo := new(tests.MockStarredGuidesRepository)
 
-			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil))
+			svc := guidesservice.NewGuidesService(mockRepo, nil, nil, nil, (*interfaces.GuideHooks)(nil), nil)
 			starredSvc := starredguidesservice.NewStarredGuidesService(mockStarredRepo, mockRepo)
 			uc := usecases.NewGuidesUseCase(mockAuthz, svc, starredSvc, nil)
 			handler := handlersguides.NewGetGuideByIDHandler(uc)

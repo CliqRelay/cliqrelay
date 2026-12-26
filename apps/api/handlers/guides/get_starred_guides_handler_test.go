@@ -70,7 +70,7 @@ func TestGetStarredGuidesHandler(t *testing.T) {
 			mockAuthz := new(tests.MockAuthorizationService)
 			mockAuthz.On("GuideListFilter", mock.Anything, mock.Anything, mock.Anything).Return(&types.GuideFilter{}, nil)
 			starredSvc := starredguidesservice.NewStarredGuidesService(mockRepo, mockGuidesRepo)
-			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, mockRepo, nil, nil, nil)
+			guidesSvc := guidesservice.NewGuidesService(mockGuidesRepo, mockRepo, nil, nil, nil, nil)
 			uc := usecases.NewGuidesUseCase(mockAuthz, guidesSvc, starredSvc, nil)
 			handler := handlersguides.NewGetStarredGuidesHandler(uc)
 
