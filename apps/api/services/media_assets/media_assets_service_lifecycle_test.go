@@ -43,7 +43,7 @@ func TestMediaAssetsService_Mutations_EmitParentIdentifiers(t *testing.T) {
 			fixture.guides.On("GetByID", mock.Anything, fixture.guide.ID.String()).Return(fixture.guide, nil).Once()
 			switch tc.operation {
 			case "Create":
-				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID}).Return(fixture.asset, nil).Once()
+				fixture.assets.On("Create", mock.Anything, &types.CreateMediaAssetDTO{StepID: fixture.step.ID, StoragePath: fixture.uploadPath()}).Return(fixture.asset, nil).Once()
 			case "Update":
 				fixture.expectGetAsset(fixture.asset, nil)
 				fixture.assets.On("Update", mock.Anything, &types.UpdateMediaAssetDTO{ID: fixture.asset.ID, AltText: new("alt")}).Return(fixture.asset, nil).Once()
@@ -57,7 +57,7 @@ func TestMediaAssetsService_Mutations_EmitParentIdentifiers(t *testing.T) {
 			var err error
 			switch tc.operation {
 			case "Create":
-				_, err = fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID})
+				_, err = fixture.service.Create(context.Background(), fixture.actor, &types.CreateMediaAssetRequest{StepID: fixture.step.ID, StoragePath: fixture.uploadPath()})
 			case "Update":
 				_, err = fixture.service.Update(context.Background(), fixture.actor, assetID, &types.UpdateMediaAssetRequest{AltText: new("alt")})
 			case "Delete":
