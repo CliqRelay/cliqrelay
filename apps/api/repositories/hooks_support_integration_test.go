@@ -14,6 +14,7 @@ import (
 
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/models"
+	guideexports "github.com/CliqRelay/cliqrelay/repositories/guide_exports"
 	"github.com/CliqRelay/cliqrelay/repositories/guides"
 	"github.com/CliqRelay/cliqrelay/repositories/steps"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -173,6 +174,66 @@ func TestBunStepsRepository_Create_WithMedia(t *testing.T) {
 	}
 }
 
+func TestBunGuideExportsRepository_UpdateStatus(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guideexports.NewBunGuideExportsRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Exported")
+	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
+	require.NoError(t, err)
+
+	// WHEN
+	updated, updateErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusCompleted, "exports/a.pdf", "")
+	missing, missingErr := repo.UpdateStatus(ctx, uuid.New(), models.ExportStatusFailed, "", "boom")
+
+	// THEN
+	require.NoError(t, updateErr)
+	require.NotNil(t, updated)
+	assert.Equal(t, guide.ID, updated.GuideID)
+	assert.Equal(t, userID, updated.UserID)
+	assert.Equal(t, models.ExportStatusCompleted, updated.Status)
+	require.NotNil(t, updated.StoragePath)
+	assert.Equal(t, "exports/a.pdf", *updated.StoragePath)
+	require.NoError(t, missingErr)
+	assert.Nil(t, missing)
+}
+
+func TestBunGuideExportsRepository_UpdateStatus_CompletedIsTerminal(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guideexports.NewBunGuideExportsRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Exported")
+	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
+	require.NoError(t, err)
+	_, err = repo.UpdateStatus(ctx, export.ID, models.ExportStatusCompleted, "exports/a.pdf", "")
+	require.NoError(t, err)
+
+	// WHEN
+	reprocessed, updateErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
+	stored, getErr := repo.GetByID(ctx, export.ID, userID)
+
+	// THEN
+	require.NoError(t, updateErr)
+	require.NoError(t, getErr)
+	assert.Nil(t, reprocessed)
+	require.NotNil(t, stored)
+	assert.Equal(t, models.ExportStatusCompleted, stored.Status)
+	require.NotNil(t, stored.StoragePath)
+	assert.Equal(t, "exports/a.pdf", *stored.StoragePath)
+}
+
 func TestBunGuidesRepository_PermanentlyDelete_MarksOnlyOnce(t *testing.T) {
 	t.Parallel()
 
@@ -246,6 +307,33 @@ func TestBunGuidesRepository_PurgeAndRestore(t *testing.T) {
 	assert.Empty(t, bulk)
 	assert.Contains(t, pending, marked.ID)
 	assert.NotContains(t, pending, restoredEarlier.ID)
+}
+
+func TestBunGuideExportsRepository_UpdateStatus_ReportsThePreviousStatus(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	tx, err := guidesDB.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	repo := guideexports.NewBunGuideExportsRepository(tx)
+	userID := insertTestUser(ctx, tx, t)
+	guide := seedGuide(t, tx, userID, "Exported")
+	export, err := repo.Create(ctx, guide.ID, userID, models.ExportGuideFormatPDF)
+	require.NoError(t, err)
+
+	// WHEN
+	first, firstErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
+	again, againErr := repo.UpdateStatus(ctx, export.ID, models.ExportStatusProcessing, "", "")
+
+	// THEN
+	require.NoError(t, firstErr)
+	require.NoError(t, againErr)
+	require.NotNil(t, first)
+	require.NotNil(t, again)
+	assert.Equal(t, models.ExportStatusPending, first.PreviousStatus)
+	assert.Equal(t, models.ExportStatusProcessing, again.PreviousStatus)
 }
 
 type cancelAfterMediaInsert struct{ cancel context.CancelFunc }

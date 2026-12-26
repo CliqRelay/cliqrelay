@@ -85,3 +85,12 @@ func (r *HookRecorder) MediaAssetHooks() *interfaces.MediaAssetHooks {
 	hooks.RegisterAfterDelete(recording[types.MediaAssetDeletedEvent](r, events.HookMediaAssetDeleted))
 	return hooks
 }
+
+func (r *HookRecorder) GuideExportHooks() *interfaces.GuideExportHooks {
+	hooks := &interfaces.GuideExportHooks{}
+	hooks.RegisterAfterRequested(recording[types.GuideExportEvent](r, events.HookGuideExportRequested))
+	hooks.RegisterAfterProcessing(recording[types.GuideExportEvent](r, events.HookGuideExportProcessing))
+	hooks.RegisterAfterCompleted(recording[types.GuideExportEvent](r, events.HookGuideExportCompleted))
+	hooks.RegisterAfterFailed(recording[types.GuideExportEvent](r, events.HookGuideExportFailed))
+	return hooks
+}
