@@ -1,7 +1,9 @@
 package lifecycle_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -93,6 +95,77 @@ func TestDispatchWithin(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("stalled work was not told to stop")
 			}
+		})
+	}
+}
+
+func TestDispatch_PanickingHook(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	var logs bytes.Buffer
+	var calls []int
+	hooks := []func(){
+		func() {
+			calls = append(calls, 1)
+			panic("boom")
+		},
+		func() { calls = append(calls, 2) },
+	}
+
+	// WHEN
+	lifecycle.Dispatch(context.Background(), slog.New(slog.NewTextHandler(&logs, nil)), "test.event", hooks, func(_ context.Context, hook func()) error {
+		hook()
+		return nil
+	})
+
+	// THEN
+	assert.Equal(t, []int{1, 2}, calls)
+	assert.Contains(t, logs.String(), "event=test.event panic=boom")
+}
+
+func TestDispatchWithin_Panic(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name          string
+		panicsPrepare bool
+		wantCalls     []int
+	}{
+		{name: "runs the later hooks after a hook panics", wantCalls: []int{1, 2}},
+		{name: "recovers a panic in the preparation", panicsPrepare: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			var logs bytes.Buffer
+			var calls []int
+			hooks := []func(){
+				func() {
+					calls = append(calls, 1)
+					panic("boom")
+				},
+				func() { calls = append(calls, 2) },
+			}
+			prepare := func(context.Context) (func(context.Context, func()) error, bool) {
+				if tc.panicsPrepare {
+					panic("boom")
+				}
+				return func(_ context.Context, hook func()) error {
+					hook()
+					return nil
+				}, true
+			}
+
+			// WHEN
+			lifecycle.DispatchWithin(context.Background(), time.Hour, slog.New(slog.NewTextHandler(&logs, nil)), "test.event", hooks, prepare)
+
+			// THEN
+			assert.Equal(t, tc.wantCalls, calls)
+			assert.Contains(t, logs.String(), "event=test.event panic=boom")
 		})
 	}
 }

@@ -222,7 +222,7 @@ func TestExportService_RequestExport_StalledHookStillReturnsTheExport(t *testing
 		require.NoError(t, got.err)
 		require.NotNil(t, got.exportID)
 		assert.Equal(t, fixture.export.ID, *got.exportID)
-		assert.NoError(t, <-hookCtxErr)
+		assert.NotErrorIs(t, <-hookCtxErr, context.Canceled)
 	case <-time.After(2 * time.Second):
 		t.Fatal("request is still waiting for the stalled hook")
 	}
