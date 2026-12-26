@@ -16,6 +16,11 @@ type HandlerTestRequest struct {
 	ReqCtx *authulamodels.RequestContext
 }
 
+// NewTestActor is the actor every handler test request carries.
+func NewTestActor() *authulamodels.Actor {
+	return &authulamodels.Actor{ID: "test-user-123", Type: authulamodels.ActorUser}
+}
+
 func NewHandlerRequest(t *testing.T, method, path string, payload any) HandlerTestRequest {
 	t.Helper()
 
@@ -35,13 +40,8 @@ func NewHandlerRequest(t *testing.T, method, path string, payload any) HandlerTe
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	actor := &authulamodels.Actor{
-		ID:   "test-user-123",
-		Type: authulamodels.ActorUser,
-	}
-
 	rc := &authulamodels.RequestContext{
-		Actor:  actor,
+		Actor:  NewTestActor(),
 		Values: make(map[string]any),
 	}
 
@@ -61,13 +61,8 @@ func NewRawHandlerRequest(t *testing.T, method, path string, body []byte) Handle
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	actor := &authulamodels.Actor{
-		ID:   "test-user-123",
-		Type: authulamodels.ActorUser,
-	}
-
 	rc := &authulamodels.RequestContext{
-		Actor:  actor,
+		Actor:  NewTestActor(),
 		Values: make(map[string]any),
 	}
 
