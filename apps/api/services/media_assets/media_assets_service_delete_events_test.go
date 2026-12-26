@@ -87,7 +87,7 @@ func TestMediaAssetsService_Delete_PublishesEvent(t *testing.T) {
 				(*interfaces.MediaAssetHooks)(nil),
 			)
 
-			deleted, err := svc.Delete(context.Background(), tt.mediaAssetID)
+			deleted, err := svc.Delete(context.Background(), nil, tt.mediaAssetID)
 
 			require.NoError(t, err)
 

@@ -87,7 +87,7 @@ func newRedactionsServiceFixture(t *testing.T) *redactionsServiceFixture {
 		asset:    newTestMediaAsset("image/webp"),
 		original: encodeTestWebP(t, checkerImage()),
 	}
-	fixture.service = NewRedactionsService(repo, storage, presign, testBucket, nil)
+	fixture.service = NewRedactionsService(repo, new(tests.MockStepsRepository), new(tests.MockGuidesRepository), storage, presign, testBucket, nil, nil)
 
 	t.Cleanup(func() {
 		fixture.repo.AssertExpectations(t)
@@ -248,7 +248,7 @@ func TestRedactionsService_Apply(t *testing.T) {
 			request := &types.ApplyRedactionsRequest{Boxes: tc.boxes}
 
 			// WHEN
-			asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+			asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 			// THEN
 			require.NoError(t, err)
@@ -324,7 +324,7 @@ func TestRedactionsService_Apply_InvalidRequest(t *testing.T) {
 			request := &types.ApplyRedactionsRequest{Boxes: tc.boxes}
 
 			// WHEN
-			asset, err := fixture.service.Apply(context.Background(), tc.mediaAssetID, request)
+			asset, err := fixture.service.Apply(context.Background(), nil, tc.mediaAssetID, request)
 
 			// THEN
 			require.ErrorIs(t, err, tc.wantErr)
@@ -347,7 +347,7 @@ func TestRedactionsService_Apply_UnsupportedMedia(t *testing.T) {
 	request := &types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}}}
 
 	// WHEN
-	asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+	asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrRedactionUnsupported)
@@ -366,7 +366,7 @@ func TestRedactionsService_Apply_AssetNotFound(t *testing.T) {
 	request := &types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}}}
 
 	// WHEN
-	asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+	asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrMediaAssetNotFound)
@@ -385,7 +385,7 @@ func TestRedactionsService_Apply_GetByIDFailure(t *testing.T) {
 	request := &types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}}}
 
 	// WHEN
-	asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+	asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
@@ -405,7 +405,7 @@ func TestRedactionsService_Apply_LockByIDFailure(t *testing.T) {
 	request := &types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}}}
 
 	// WHEN
-	asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+	asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
@@ -426,7 +426,7 @@ func TestRedactionsService_Apply_GetObjectFailure(t *testing.T) {
 	request := &types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}}}
 
 	// WHEN
-	asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+	asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
@@ -449,7 +449,7 @@ func TestRedactionsService_Apply_UpdateFailure(t *testing.T) {
 	request := &types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}}}
 
 	// WHEN
-	asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+	asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
@@ -474,7 +474,7 @@ func TestRedactionsService_Apply_PresignFailure(t *testing.T) {
 	request := &types.ApplyRedactionsRequest{Boxes: []models.RedactionBox{{X: 0.1, Y: 0.1, Width: 0.2, Height: 0.2, Mode: models.MaskModeBlur}}}
 
 	// WHEN
-	asset, err := fixture.service.Apply(context.Background(), fixture.asset.ID.String(), request)
+	asset, err := fixture.service.Apply(context.Background(), nil, fixture.asset.ID.String(), request)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)

@@ -246,9 +246,9 @@ func TestUploadsService_ReplaceUpload(t *testing.T) {
 			} else {
 				redisClient = tests.NewTestRedisClient(t)
 			}
-			svc := uploadsservice.NewUploadsService(new(tests.MockGuidesRepository), stepsRepo, mediaRepo, presign, redisClient, nil, bucket)
+			svc := uploadsservice.NewUploadsService(new(tests.MockGuidesRepository), stepsRepo, mediaRepo, presign, redisClient, nil, bucket, nil)
 
-			res, err := svc.ReplaceUpload(context.Background(), tt.dto)
+			res, err := svc.ReplaceUpload(context.Background(), nil, tt.dto)
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
