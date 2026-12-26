@@ -4,12 +4,13 @@ type PatternDefinition = {
   presetKey: SmartBlurPresetKey;
   regex: RegExp;
   validate?: (text: string) => boolean;
+  getValidMatchText?: (text: string) => string | null;
 };
 
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\b/g;
 
 const PHONE_CANDIDATE_REGEX =
-  /(?<![\d.,])(?:\+\d{1,3}(?:[\s.-]+\(?\d{2,4}\)?){1,4}|\(\d{2,4}\)(?:[\s.-]*\d{2,4}){1,3}|\d{2,4}(?:[\s.-]\d{2,4}){1,3}|\+?\d{7,15})(?!\d)(?![.,]\d)/g;
+  /(?<![\d.,])(?:\+\d{1,3}(?:[\s.-]+\(?\d{2,4}\)?){0,3}(?:[\s.-]+\(?\d{2,6}\)?)|0\d{4}[\s.-]\d{2,6}|\(\d{2,4}\)(?:[\s.-]*\d{2,4}){1,3}|\d{2,4}(?:[\s.-]\d{2,4}){1,3}|\+?\d{7,15})(?!\d)(?![.,]\d)/g;
 
 const isValidEmailCandidate = (text: string): boolean => {
   if (text.length > 254) {
@@ -49,6 +50,22 @@ const isValidPhoneCandidate = (text: string): boolean => {
   return true;
 };
 
+// A candidate can absorb a following separated number, so retry without its last group.
+const getValidPhoneMatchText = (text: string): string | null => {
+  let candidate = text;
+  while (candidate) {
+    if (isValidPhoneCandidate(candidate)) {
+      return candidate;
+    }
+    const shortened = candidate.replace(/[\s.-]+\(?\d+\)?$/, "");
+    if (shortened === candidate) {
+      return null;
+    }
+    candidate = shortened;
+  }
+  return null;
+};
+
 const API_KEY_REGEXES: RegExp[] = [
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
   /\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{20,255})\b/g,
@@ -68,7 +85,7 @@ const createPatternDefinitions = (): PatternDefinition[] => [
   {
     presetKey: "phoneNumbers",
     regex: new RegExp(PHONE_CANDIDATE_REGEX.source, "g"),
-    validate: isValidPhoneCandidate,
+    getValidMatchText: getValidPhoneMatchText,
   },
   ...API_KEY_REGEXES.map((regex) => ({
     presetKey: "apiKeys" as const,
@@ -96,8 +113,14 @@ export const findPiiMatches = (
       continue;
     }
     for (const match of text.matchAll(definition.regex)) {
-      const matched = match[0];
-      if (definition.validate && !definition.validate(matched)) {
+      let matched = match[0];
+      if (definition.getValidMatchText) {
+        const validMatch = definition.getValidMatchText(matched);
+        if (!validMatch) {
+          continue;
+        }
+        matched = validMatch;
+      } else if (definition.validate && !definition.validate(matched)) {
         continue;
       }
       const start = match.index;
