@@ -3,6 +3,7 @@ package media_assets
 import (
 	"context"
 	"log/slog"
+	"path"
 	"strings"
 
 	authulamodels "github.com/Authula/authula/models"
@@ -15,6 +16,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/services/lifecycle"
 	"github.com/CliqRelay/cliqrelay/types"
+	"github.com/CliqRelay/cliqrelay/utils"
 )
 
 type MediaAssetsService struct {
@@ -86,6 +88,11 @@ func (s *MediaAssetsService) Create(ctx context.Context, actor *authulamodels.Ac
 	}
 	if step == nil {
 		return nil, constants.ErrStepNotFound
+	}
+
+	uploadPrefix := utils.StepUploadPrefix(step.GuideID.String(), req.StepID.String())
+	if path.Clean(req.StoragePath) != req.StoragePath || !strings.HasPrefix(req.StoragePath, uploadPrefix) {
+		return nil, constants.ErrInvalidStoragePath
 	}
 
 	if err := runCreateMediaAssetHooks(s.hooks.BeforeCreateHooks(), ctx, req); err != nil {

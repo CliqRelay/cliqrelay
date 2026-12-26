@@ -41,7 +41,10 @@ func (h *CreateMediaAssetHandler) Handle() http.HandlerFunc {
 		mediaAsset, err := h.mediaAssetsUseCase.Create(ctx, actor, &request)
 		if err != nil {
 			status := http.StatusInternalServerError
-			if errors.Is(err, constants.ErrStoragePathInUse) {
+			switch {
+			case errors.Is(err, constants.ErrInvalidStoragePath):
+				status = http.StatusBadRequest
+			case errors.Is(err, constants.ErrStoragePathInUse):
 				status = http.StatusConflict
 			}
 			reqCtx.SetJSONResponse(status, map[string]any{"message": err.Error()})
