@@ -4,6 +4,8 @@ package events
 type HookEvent string
 
 const (
+	HookUserSignedUp HookEvent = "user.signed_up"
+
 	HookGuideCreated                HookEvent = "guide.created"
 	HookGuideUpdated                HookEvent = "guide.updated"
 	HookGuidePublished              HookEvent = "guide.published"
