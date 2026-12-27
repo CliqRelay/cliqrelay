@@ -20,7 +20,6 @@ export type ElementMetadata = z.infer<typeof elementMetadataSchema>;
 export const targetElementSchema = z
   .object({
     ...elementMetadataSchema.shape,
-    url: z.string().optional(),
     tabId: z.string().min(1).optional(),
     clickX: z.number().optional(),
     clickY: z.number().optional(),

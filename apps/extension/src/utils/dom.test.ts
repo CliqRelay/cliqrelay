@@ -126,13 +126,11 @@ describe("getCaptureAction", () => {
 });
 
 describe("getEventTargetElement", () => {
-  const url = "https://example.com/page";
-
   test("includes value for normal inputs", () => {
     const input = createInput({ name: "username" });
     input.value = "jane";
 
-    expect(getEventTargetElement(input, url)).toMatchObject({
+    expect(getEventTargetElement(input)).toMatchObject({
       name: "username",
       value: "jane",
     });
@@ -144,7 +142,7 @@ describe("getEventTargetElement", () => {
     const card = createInput({ autocomplete: "cc-number" });
     card.value = "4242424242424242";
 
-    expect(getEventTargetElement(password, url)?.value).toBeUndefined();
-    expect(getEventTargetElement(card, url)?.value).toBeUndefined();
+    expect(getEventTargetElement(password)?.value).toBeUndefined();
+    expect(getEventTargetElement(card)?.value).toBeUndefined();
   });
 });
