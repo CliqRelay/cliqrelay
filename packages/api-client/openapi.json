@@ -649,6 +649,38 @@
         }
       }
     },
+    "/api/v1/guides/{id}/summarize-all-steps": {
+      "post": {
+        "tags": [
+          "Guides"
+        ],
+        "summary": "Summarize all steps in a guide",
+        "description": "Generates and persists AI titles and summaries for every step in a guide",
+        "operationId": "summarizeAllSteps",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummarizeAllStepsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/guides/{id}/unarchive": {
       "post": {
         "tags": [
@@ -1271,6 +1303,38 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DuplicateStepResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/steps/{id}/summarize": {
+      "post": {
+        "tags": [
+          "Steps"
+        ],
+        "summary": "Summarize step",
+        "description": "Generates and persists an AI title and summary for a step",
+        "operationId": "summarizeStep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummarizeStepResponse"
                 }
               }
             }
@@ -2683,11 +2747,23 @@
           "sort_order": {
             "type": "string"
           },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "target_element": {
             "additionalProperties": {},
             "type": [
               "object",
               "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
             ]
           },
           "type": {
@@ -2776,6 +2852,66 @@
         ],
         "type": "string"
       },
+      "StepSummarizeResult": {
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepSummaryOutput"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Step"
+              }
+            ]
+          },
+          "step_id": {
+            "type": "string"
+          },
+          "vision_used": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "step_id",
+          "status",
+          "vision_used"
+        ],
+        "type": "object"
+      },
+      "StepSummaryOutput": {
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "summary"
+        ],
+        "type": "object"
+      },
       "StepType": {
         "description": "The browser interaction type captured for the step",
         "enum": [
@@ -2783,6 +2919,51 @@
           "canvas"
         ],
         "type": "string"
+      },
+      "SummarizeAllStepsResponse": {
+        "properties": {
+          "failed_count": {
+            "type": "integer"
+          },
+          "guide_id": {
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/StepSummarizeResult"
+            },
+            "type": "array"
+          },
+          "succeeded_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "guide_id",
+          "results",
+          "succeeded_count",
+          "failed_count"
+        ],
+        "type": "object"
+      },
+      "SummarizeStepResponse": {
+        "properties": {
+          "output": {
+            "$ref": "#/components/schemas/StepSummaryOutput"
+          },
+          "step": {
+            "$ref": "#/components/schemas/Step"
+          },
+          "vision_used": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "step",
+          "vision_used",
+          "output"
+        ],
+        "type": "object"
       },
       "Team": {
         "description": "A team within an organization",

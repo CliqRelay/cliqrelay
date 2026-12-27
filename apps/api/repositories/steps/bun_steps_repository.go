@@ -412,6 +412,14 @@ func (r *BunStepsRepository) Update(ctx context.Context, dto *types.UpdateStepDT
 		query.Set("canvas_content = ?", dto.CanvasContent)
 		hasUpdates = true
 	}
+	if dto.Title != nil {
+		query.Set("title = ?", dto.Title)
+		hasUpdates = true
+	}
+	if dto.Summary != nil {
+		query.Set("summary = ?", dto.Summary)
+		hasUpdates = true
+	}
 
 	if !hasUpdates {
 		err := r.db.NewSelect().

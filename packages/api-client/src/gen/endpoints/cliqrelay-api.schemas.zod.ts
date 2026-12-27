@@ -254,7 +254,9 @@ export const Step = zod.object({
   mediaAssets: zod.array(MediaAsset).optional(),
   notes: zod.string().nullish(),
   sortOrder: zod.string(),
+  summary: zod.string().nullish(),
   targetElement: zod.record(zod.string(), zod.unknown()).nullish(),
+  title: zod.string().nullish(),
   type: StepType,
   updatedAt: zod.iso.datetime({ offset: true }),
   url: zod.string().nullish(),
@@ -608,6 +610,45 @@ export const StarGuideResponse = zod.object({
 
 export type StarGuideResponse = zod.input<typeof StarGuideResponse>;
 export type StarGuideResponseOutput = zod.output<typeof StarGuideResponse>;
+
+export const StepSummaryOutput = zod.object({
+  summary: zod.string(),
+  title: zod.string(),
+});
+
+export type StepSummaryOutput = zod.input<typeof StepSummaryOutput>;
+export type StepSummaryOutputOutput = zod.output<typeof StepSummaryOutput>;
+
+export const StepSummarizeResult = zod.object({
+  error: zod.string().nullish(),
+  output: zod.union([zod.null(), StepSummaryOutput]).optional(),
+  status: zod.string(),
+  step: zod.union([zod.null(), Step]).optional(),
+  stepId: zod.string(),
+  visionUsed: zod.boolean(),
+});
+
+export type StepSummarizeResult = zod.input<typeof StepSummarizeResult>;
+export type StepSummarizeResultOutput = zod.output<typeof StepSummarizeResult>;
+
+export const SummarizeAllStepsResponse = zod.object({
+  failedCount: zod.int(),
+  guideId: zod.string(),
+  results: zod.array(StepSummarizeResult),
+  succeededCount: zod.int(),
+});
+
+export type SummarizeAllStepsResponse = zod.input<typeof SummarizeAllStepsResponse>;
+export type SummarizeAllStepsResponseOutput = zod.output<typeof SummarizeAllStepsResponse>;
+
+export const SummarizeStepResponse = zod.object({
+  output: StepSummaryOutput,
+  step: Step,
+  visionUsed: zod.boolean(),
+});
+
+export type SummarizeStepResponse = zod.input<typeof SummarizeStepResponse>;
+export type SummarizeStepResponseOutput = zod.output<typeof SummarizeStepResponse>;
 
 export const UnarchiveGuideResponse = zod.object({
   guide: Guide,

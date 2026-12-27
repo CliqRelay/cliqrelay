@@ -38,6 +38,7 @@ import type {
   GetStepByIDResponse,
   ReorderStepsRequest,
   ReorderStepsResponse,
+  SummarizeStepResponse,
   UpdateStepRequest,
   UpdateStepResponse,
 } from "../../models";
@@ -1061,4 +1062,85 @@ export const useDuplicateStep = <TError = unknown, TContext = unknown>(
   TContext
 > => {
   return useMutation(getDuplicateStepMutationOptions(options), queryClient);
+};
+export const getSummarizeStepUrl = (id: string) => {
+  return `${import.meta.env.VITE_API_URL}/api/v1/steps/${id}/summarize`;
+};
+
+/**
+ * Generates and persists an AI title and summary for a step
+ * @summary Summarize step
+ */
+export const summarizeStep = async (
+  id: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<SummarizeStepResponse> => {
+  return customFetch<SummarizeStepResponse>(getSummarizeStepUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSummarizeStepMutationKey = () => ["summarizeStep"] as const;
+
+export const getSummarizeStepMutationOptions = <TError = unknown, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof summarizeStep>>,
+    TError,
+    SummarizeStepMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof summarizeStep>>,
+  TError,
+  SummarizeStepMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSummarizeStepMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof summarizeStep>>,
+    SummarizeStepMutationVariables
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return summarizeStep(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SummarizeStepMutationResult = NonNullable<Awaited<ReturnType<typeof summarizeStep>>>;
+
+export type SummarizeStepMutationError = unknown;
+export type SummarizeStepMutationVariables = { id: string };
+
+/**
+ * Generates and persists an AI title and summary for a step
+ * @summary Summarize step
+ */
+export const useSummarizeStep = <TError = unknown, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof summarizeStep>>,
+      TError,
+      SummarizeStepMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof summarizeStep>>,
+  TError,
+  SummarizeStepMutationVariables,
+  TContext
+> => {
+  return useMutation(getSummarizeStepMutationOptions(options), queryClient);
 };

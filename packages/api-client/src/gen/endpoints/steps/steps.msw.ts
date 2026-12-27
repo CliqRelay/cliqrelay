@@ -20,6 +20,7 @@ import type {
   GetStepByIDResponse,
   ReorderStepsRequest,
   ReorderStepsResponse,
+  SummarizeStepResponse,
   UpdateStepRequest,
   UpdateStepResponse,
 } from "../../models";
@@ -32,6 +33,7 @@ import {
   getGetAllStepsByGuideIdResponseMock,
   getGetStepByIdResponseMock,
   getReorderStepsResponseMock,
+  getSummarizeStepResponseMock,
   getUpdateStepResponseMock,
 } from "./steps.faker";
 
@@ -44,6 +46,7 @@ export {
   getDeleteStepResponseMock,
   getUpdateStepResponseMock,
   getDuplicateStepResponseMock,
+  getSummarizeStepResponseMock,
 } from "./steps.faker";
 
 export const getGetAllStepsByGuideIdMockHandler = (
@@ -237,6 +240,30 @@ export const getDuplicateStepMockHandler = (
     options,
   );
 };
+
+export const getSummarizeStepMockHandler = (
+  overrideResponse?:
+    | SummarizeStepResponse
+    | ((
+        info: Parameters<HttpResponseResolver<{ id: string }>>[0],
+      ) => Promise<SummarizeStepResponse> | SummarizeStepResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ id: string }>(
+    "*/api/v1/steps/:id/summarize",
+    async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSummarizeStepResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getStepsMock = () => [
   getGetAllStepsByGuideIdMockHandler(),
   getCreateStepMockHandler(),
@@ -246,4 +273,5 @@ export const getStepsMock = () => [
   getDeleteStepMockHandler(),
   getUpdateStepMockHandler(),
   getDuplicateStepMockHandler(),
+  getSummarizeStepMockHandler(),
 ];

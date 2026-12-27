@@ -16,6 +16,7 @@ import type {
   GetAllStepsResponse,
   GetStepByIDResponse,
   ReorderStepsResponse,
+  SummarizeStepResponse,
   UpdateStepResponse,
 } from "../../models";
 
@@ -95,12 +96,17 @@ export const getGetAllStepsByGuideIdResponseMock = (
     ]),
     notes: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
     targetElement: faker.helpers.arrayElement([
       {
         [faker.string.alphanumeric(5)]: {},
       },
       null,
     ]),
+    title: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     type: faker.helpers.arrayElement(Object.values(StepType)),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
@@ -181,12 +187,17 @@ export const getCreateStepResponseMock = (
     ]),
     notes: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
     targetElement: faker.helpers.arrayElement([
       {
         [faker.string.alphanumeric(5)]: {},
       },
       null,
     ]),
+    title: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     type: faker.helpers.arrayElement(Object.values(StepType)),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
@@ -266,12 +277,17 @@ export const getCreateStepsBatchResponseMock = (
     ]),
     notes: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
     targetElement: faker.helpers.arrayElement([
       {
         [faker.string.alphanumeric(5)]: {},
       },
       null,
     ]),
+    title: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     type: faker.helpers.arrayElement(Object.values(StepType)),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
@@ -351,12 +367,17 @@ export const getReorderStepsResponseMock = (
     ]),
     notes: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
     targetElement: faker.helpers.arrayElement([
       {
         [faker.string.alphanumeric(5)]: {},
       },
       null,
     ]),
+    title: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     type: faker.helpers.arrayElement(Object.values(StepType)),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
@@ -441,10 +462,18 @@ export const getGetStepByIdResponseMock = (
         null,
       ]),
       sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      summary: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
       targetElement: faker.helpers.arrayElement([
         {
           [faker.string.alphanumeric(5)]: {},
         },
+        null,
+      ]),
+      title: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
       type: faker.helpers.arrayElement(Object.values(StepType)),
@@ -534,12 +563,17 @@ export const getUpdateStepResponseMock = (
     ]),
     notes: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
     targetElement: faker.helpers.arrayElement([
       {
         [faker.string.alphanumeric(5)]: {},
       },
       null,
     ]),
+    title: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     type: faker.helpers.arrayElement(Object.values(StepType)),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
@@ -619,15 +653,115 @@ export const getDuplicateStepResponseMock = (
     ]),
     notes: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
     targetElement: faker.helpers.arrayElement([
       {
         [faker.string.alphanumeric(5)]: {},
       },
       null,
     ]),
+    title: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
     type: faker.helpers.arrayElement(Object.values(StepType)),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
   },
+  ...overrideResponse,
+});
+
+export const getSummarizeStepResponseMock = (
+  overrideResponse: Partial<Extract<SummarizeStepResponse, object>> = {},
+): SummarizeStepResponse => ({
+  output: {
+    summary: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+  step: {
+    action: faker.helpers.arrayElement([
+      null,
+      faker.helpers.arrayElement(Object.values(StepAction)),
+    ]),
+    actionText: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    canvasContent: faker.helpers.arrayElement([
+      null,
+      {
+        bodyText: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        caption: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        code: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        headingText: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        language: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        type: faker.helpers.arrayElement(Object.values(StepCanvasType)),
+      },
+    ]),
+    createdAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    guideId: faker.string.uuid(),
+    id: faker.string.uuid(),
+    mediaAssets: faker.helpers.arrayElement([
+      Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+        altText: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        byteSize: faker.helpers.arrayElement([faker.number.int(), null]),
+        createdAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        height: faker.helpers.arrayElement([faker.number.int(), null]),
+        id: faker.string.uuid(),
+        mimeType: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        stepId: faker.string.uuid(),
+        storagePath: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        thumbnail: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        url: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        width: faker.helpers.arrayElement([faker.number.int(), null]),
+      })),
+      undefined,
+    ]),
+    notes: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+    sortOrder: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    targetElement: faker.helpers.arrayElement([
+      {
+        [faker.string.alphanumeric(5)]: {},
+      },
+      null,
+    ]),
+    title: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+    type: faker.helpers.arrayElement(Object.values(StepType)),
+    updatedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    url: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+  },
+  visionUsed: faker.datatype.boolean(),
   ...overrideResponse,
 });

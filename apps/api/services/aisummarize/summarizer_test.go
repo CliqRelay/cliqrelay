@@ -1,0 +1,328 @@
+package aisummarize
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/CliqRelay/cliqrelay/ai"
+	"github.com/CliqRelay/cliqrelay/constants"
+	"github.com/CliqRelay/cliqrelay/models"
+	"github.com/CliqRelay/cliqrelay/types"
+)
+
+type fakeGenerationPort struct {
+	structuredOutputs []types.StepSummaryOutput
+	structuredErrs    []error
+	structuredVision  []bool
+	structuredReqs    []ai.Request
+
+	textModel string
+	textErr   error
+	textReqs  []ai.Request
+}
+
+func (f *fakeGenerationPort) GenerateStructured(_ context.Context, req ai.Request) (ai.Result[types.StepSummaryOutput], error) {
+	index := len(f.structuredReqs)
+	f.structuredReqs = append(f.structuredReqs, req)
+	if index < len(f.structuredErrs) && f.structuredErrs[index] != nil {
+		return ai.Result[types.StepSummaryOutput]{}, f.structuredErrs[index]
+	}
+	output := types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."}
+	if index < len(f.structuredOutputs) {
+		output = f.structuredOutputs[index]
+	}
+	vision := false
+	if index < len(f.structuredVision) {
+		vision = f.structuredVision[index]
+	}
+	return ai.Result[types.StepSummaryOutput]{Output: output, VisionUsed: vision, ModelID: "test-model"}, nil
+}
+
+func (f *fakeGenerationPort) GenerateText(_ context.Context, req ai.Request) (ai.Result[string], error) {
+	f.textReqs = append(f.textReqs, req)
+	if f.textErr != nil {
+		return ai.Result[string]{}, f.textErr
+	}
+	return ai.Result[string]{Output: f.textModel, Text: f.textModel, ModelID: "test-model"}, nil
+}
+
+func newTestSummarizer(port generationPort) *Summarizer {
+	return &Summarizer{
+		port:    port,
+		enabled: true,
+		vision:  true,
+		logger:  slog.New(slog.DiscardHandler),
+	}
+}
+
+func testInput() types.StepSummaryInput {
+	return types.StepSummaryInput{
+		Type:       models.StepTypeInteraction,
+		ActionText: new("Click the save button"),
+	}
+}
+
+func TestSummarizer_Summarize_StructuredPrimary(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	port := &fakeGenerationPort{
+		structuredOutputs: []types.StepSummaryOutput{{Title: " Click save ", Summary: " Saves the form. "}},
+		structuredVision:  []bool{true},
+	}
+	summarizer := newTestSummarizer(port)
+	input := testInput()
+	input.ImageData = []byte("png-bytes")
+	input.ImageMimeType = "image/png"
+
+	// WHEN
+	result, err := summarizer.Summarize(context.Background(), input)
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."}, result.Output)
+	assert.True(t, result.VisionUsed)
+	require.Len(t, port.structuredReqs, 1)
+	assert.Equal(t, "summarize-step", port.structuredReqs[0].Name)
+	require.Len(t, port.structuredReqs[0].Media, 1)
+	assert.Equal(t, "image/png", port.structuredReqs[0].Media[0].MimeType)
+	assert.Empty(t, port.textReqs)
+}
+
+func TestSummarizer_Summarize_Disabled(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	port := &fakeGenerationPort{}
+	summarizer := newTestSummarizer(port)
+	summarizer.enabled = false
+
+	// WHEN
+	_, err := summarizer.Summarize(context.Background(), testInput())
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrAISummarizationNotConfigured)
+	assert.Empty(t, port.structuredReqs)
+	assert.Empty(t, port.textReqs)
+}
+
+func TestSummarizer_Summarize_StructuredRetryWithoutMedia(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name string
+		port *fakeGenerationPort
+	}{
+		{
+			name: "malformed primary output retries structured text-only",
+			port: &fakeGenerationPort{
+				structuredOutputs: []types.StepSummaryOutput{
+					{Title: "", Summary: "Has no title."},
+					{Title: "Click save", Summary: "Saves the form."},
+				},
+				structuredVision: []bool{true, true},
+			},
+		},
+		{
+			name: "primary model failure retries structured text-only",
+			port: &fakeGenerationPort{
+				structuredErrs: []error{ai.ErrModelFailure},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			summarizer := newTestSummarizer(tc.port)
+			input := testInput()
+			input.ImageData = []byte("png-bytes")
+			input.ImageMimeType = "image/png"
+
+			// WHEN
+			result, err := summarizer.Summarize(context.Background(), input)
+
+			// THEN
+			require.NoError(t, err)
+			assert.Equal(t, "Click save", result.Output.Title)
+			assert.False(t, result.VisionUsed)
+			require.Len(t, tc.port.structuredReqs, 2)
+			assert.Empty(t, tc.port.structuredReqs[1].Media)
+			assert.Empty(t, tc.port.textReqs)
+		})
+	}
+}
+
+func TestSummarizer_Summarize_TextFallbackAfterBothStructuredAttempts(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	port := &fakeGenerationPort{
+		structuredErrs: []error{ai.ErrInvalidOutput, ai.ErrModelFailure},
+		textModel:      "  Clicks the save button\nand submits the form. ",
+	}
+	summarizer := newTestSummarizer(port)
+
+	// WHEN
+	result, err := summarizer.Summarize(context.Background(), testInput())
+
+	// THEN
+	require.NoError(t, err)
+	require.Len(t, port.structuredReqs, 2)
+	require.Len(t, port.textReqs, 1)
+	assert.Equal(t, "Click the save button", result.Output.Title)
+	assert.Equal(t, "Clicks the save button and submits the form.", result.Output.Summary)
+	assert.False(t, result.VisionUsed)
+}
+
+func TestSummarizer_Summarize_TextFallbackTitleChain(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name      string
+		input     types.StepSummaryInput
+		wantTitle string
+	}{
+		{
+			name:      "uses action text",
+			input:     types.StepSummaryInput{Type: models.StepTypeInteraction, ActionText: new("Open settings")},
+			wantTitle: "Open settings",
+		},
+		{
+			name:      "uses canvas heading",
+			input:     types.StepSummaryInput{Type: models.StepTypeCanvas, CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCallout, HeadingText: new("Heads up")}},
+			wantTitle: "Heads up",
+		},
+		{
+			name:      "uses code caption",
+			input:     types.StepSummaryInput{Type: models.StepTypeCanvas, CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCode, Caption: new("install.sh")}},
+			wantTitle: "install.sh",
+		},
+		{
+			name:      "falls back to untitled step",
+			input:     types.StepSummaryInput{Type: models.StepTypeCanvas, CanvasContent: &models.StepCanvasContent{Type: models.StepCanvasTypeCallout}},
+			wantTitle: "Untitled step",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			port := &fakeGenerationPort{
+				structuredErrs: []error{ai.ErrModelFailure, ai.ErrModelFailure},
+				textModel:      "A short summary.",
+			}
+			summarizer := newTestSummarizer(port)
+
+			// WHEN
+			result, err := summarizer.Summarize(context.Background(), tc.input)
+
+			// THEN
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantTitle, result.Output.Title)
+		})
+	}
+}
+
+func TestSummarizer_Summarize_Failures(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name    string
+		port    *fakeGenerationPort
+		wantErr error
+	}{
+		{
+			name: "empty fallback text fails with failed sentinel",
+			port: &fakeGenerationPort{
+				structuredErrs: []error{ai.ErrModelFailure, ai.ErrModelFailure},
+				textModel:      "   ",
+			},
+			wantErr: constants.ErrAISummarizationFailed,
+		},
+		{
+			name: "fallback model error fails with failed sentinel",
+			port: &fakeGenerationPort{
+				structuredErrs: []error{ai.ErrModelFailure, ai.ErrModelFailure},
+				textErr:        errors.New("provider exploded with detail"),
+			},
+			wantErr: constants.ErrAISummarizationFailed,
+		},
+		{
+			name: "not configured maps to not configured sentinel",
+			port: &fakeGenerationPort{
+				structuredErrs: []error{ai.ErrNotConfigured, ai.ErrNotConfigured},
+				textErr:        ai.ErrNotConfigured,
+			},
+			wantErr: constants.ErrAISummarizationNotConfigured,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			summarizer := newTestSummarizer(tc.port)
+
+			// WHEN
+			_, err := summarizer.Summarize(context.Background(), testInput())
+
+			// THEN
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.NotContains(t, err.Error(), "provider exploded")
+		})
+	}
+}
+
+func TestSummarizer_Summarize_TruncatesOutput(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	port := &fakeGenerationPort{
+		structuredOutputs: []types.StepSummaryOutput{{
+			Title:   strings.Repeat("t", 200),
+			Summary: strings.Repeat("s", 600),
+		}},
+	}
+	summarizer := newTestSummarizer(port)
+
+	// WHEN
+	result, err := summarizer.Summarize(context.Background(), testInput())
+
+	// THEN
+	require.NoError(t, err)
+	assert.Len(t, []rune(result.Output.Title), 120)
+	assert.Len(t, []rune(result.Output.Summary), 500)
+}
+
+func TestSummarizer_Summarize_RejectsEmptyStructuredFields(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	port := &fakeGenerationPort{
+		structuredOutputs: []types.StepSummaryOutput{
+			{Title: "Has title", Summary: "  "},
+			{Title: "Click save", Summary: "Saves the form."},
+		},
+	}
+	summarizer := newTestSummarizer(port)
+
+	// WHEN
+	result, err := summarizer.Summarize(context.Background(), testInput())
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, "Click save", result.Output.Title)
+	require.Len(t, port.structuredReqs, 2)
+}

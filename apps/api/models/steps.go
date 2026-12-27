@@ -97,6 +97,8 @@ type Step struct {
 	Notes         *string            `json:"notes,omitempty" bun:"column:notes" nullable:"true"`
 	Action        *StepAction        `json:"action,omitempty" bun:"column:action" nullable:"true"`
 	ActionText    *string            `json:"action_text,omitempty" bun:"column:action_text" nullable:"true"`
+	Title         *string            `json:"title,omitempty" bun:"column:title" nullable:"true"`
+	Summary       *string            `json:"summary,omitempty" bun:"column:summary" nullable:"true"`
 	URL           *string            `json:"url,omitempty" bun:"column:url" nullable:"true"`
 	TargetElement map[string]any     `json:"target_element,omitempty" bun:"column:target_element,type:jsonb" nullable:"true"`
 	CanvasContent *StepCanvasContent `json:"canvas_content,omitempty" bun:"column:canvas_content,type:jsonb" nullable:"true"`

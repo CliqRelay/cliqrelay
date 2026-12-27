@@ -1016,6 +1016,47 @@ func TestBunStepsRepository_Update(t *testing.T) {
 	}
 }
 
+func TestBunStepsRepository_UpdateTitleSummary(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	ctx := context.Background()
+	repo := stepsrepositories.NewBunStepsRepository(stepsDB)
+	guide := seedGuide(t, stepsDB, "", "Test Guide")
+	step := seedStep(t, stepsDB, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+	step.ActionText = new("Click the save button")
+	step.Notes = new("Original notes")
+	_, err := stepsDB.NewUpdate().Model(step).WherePK().Exec(ctx)
+	require.NoError(t, err)
+
+	// WHEN
+	updated, err := repo.Update(ctx, &types.UpdateStepDTO{
+		ID:      step.ID,
+		Title:   new("Click save"),
+		Summary: new("Saves the form."),
+	})
+
+	// THEN
+	require.NoError(t, err)
+	require.NotNil(t, updated)
+	require.NotNil(t, updated.Title)
+	assert.Equal(t, "Click save", *updated.Title)
+	require.NotNil(t, updated.Summary)
+	assert.Equal(t, "Saves the form.", *updated.Summary)
+
+	reloaded, err := repo.GetByID(ctx, step.ID.String())
+	require.NoError(t, err)
+	require.NotNil(t, reloaded)
+	require.NotNil(t, reloaded.Title)
+	assert.Equal(t, "Click save", *reloaded.Title)
+	require.NotNil(t, reloaded.Summary)
+	assert.Equal(t, "Saves the form.", *reloaded.Summary)
+	require.NotNil(t, reloaded.ActionText)
+	assert.Equal(t, "Click the save button", *reloaded.ActionText, "title/summary update must not change action_text")
+	require.NotNil(t, reloaded.Notes)
+	assert.Equal(t, "Original notes", *reloaded.Notes)
+}
+
 func TestBunStepsRepository_Delete(t *testing.T) {
 	t.Parallel()
 

@@ -21,16 +21,17 @@ import (
 )
 
 type stepsFixture struct {
-	service *stepsservice.StepsService
-	steps   *tests.MockStepsRepository
-	guides  *tests.MockGuidesRepository
-	media   *tests.MockMediaAssetsRepository
-	presign *tests.MockPresignService
-	storage *tests.MockStorageService
-	redis   *redis.Client
-	actor   *authulamodels.Actor
-	guide   *models.Guide
-	step    *models.Step
+	service    *stepsservice.StepsService
+	steps      *tests.MockStepsRepository
+	guides     *tests.MockGuidesRepository
+	media      *tests.MockMediaAssetsRepository
+	presign    *tests.MockPresignService
+	storage    *tests.MockStorageService
+	summarizer *fakeStepSummarizer
+	redis      *redis.Client
+	actor      *authulamodels.Actor
+	guide      *models.Guide
+	step       *models.Step
 }
 
 func newStepsFixture(t *testing.T) *stepsFixture {
@@ -44,19 +45,20 @@ func newStepsFixtureWith(t *testing.T, redisClient *redis.Client, hooks *interfa
 
 	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide", Status: models.StatusDraft}
 	fixture := &stepsFixture{
-		steps:   new(tests.MockStepsRepository),
-		guides:  new(tests.MockGuidesRepository),
-		media:   new(tests.MockMediaAssetsRepository),
-		presign: new(tests.MockPresignService),
-		storage: new(tests.MockStorageService),
-		redis:   redisClient,
-		actor:   tests.NewTestActor(),
-		guide:   guide,
-		step:    &models.Step{ID: uuid.New(), GuideID: guide.ID, Type: models.StepTypeInteraction, SortOrder: "a0"},
+		steps:      new(tests.MockStepsRepository),
+		guides:     new(tests.MockGuidesRepository),
+		media:      new(tests.MockMediaAssetsRepository),
+		presign:    new(tests.MockPresignService),
+		storage:    new(tests.MockStorageService),
+		summarizer: newFakeStepSummarizer(),
+		redis:      redisClient,
+		actor:      tests.NewTestActor(),
+		guide:      guide,
+		step:       &models.Step{ID: uuid.New(), GuideID: guide.ID, Type: models.StepTypeInteraction, SortOrder: "a0"},
 	}
 	fixture.service = stepsservice.NewStepsService(
 		fixture.redis, fixture.steps, fixture.guides, fixture.presign, fixture.storage, fixture.media,
-		"test-bucket", slog.New(slog.DiscardHandler), hooks, mediaHooks,
+		"test-bucket", slog.New(slog.DiscardHandler), hooks, mediaHooks, fixture.summarizer,
 	)
 	t.Cleanup(func() {
 		fixture.steps.AssertExpectations(t)

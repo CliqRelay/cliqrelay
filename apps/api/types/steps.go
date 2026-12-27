@@ -193,6 +193,8 @@ type UpdateStepDTO struct {
 	Notes         *string                   `json:"notes,omitempty" nullable:"true"`
 	TargetElement map[string]any            `json:"target_element,omitempty" nullable:"true"`
 	CanvasContent *models.StepCanvasContent `json:"canvas_content,omitempty" nullable:"true"`
+	Title         *string                   `json:"title,omitempty" nullable:"true"`
+	Summary       *string                   `json:"summary,omitempty" nullable:"true"`
 }
 
 type UpdateStepResponse struct {

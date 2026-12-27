@@ -27,6 +27,7 @@ import type {
   RecalculateDurationResponse,
   RestoreGuideResponse,
   StarGuideResponse,
+  SummarizeAllStepsResponse,
   UnarchiveGuideResponse,
   UnpublishGuideResponse,
   UnstarGuideResponse,
@@ -50,6 +51,7 @@ import {
   getRecalculateGuideDurationResponseMock,
   getRestoreGuideResponseMock,
   getStarGuideResponseMock,
+  getSummarizeAllStepsResponseMock,
   getUnarchiveGuideResponseMock,
   getUnpublishGuideResponseMock,
   getUnstarGuideResponseMock,
@@ -74,6 +76,7 @@ export {
   getRestoreGuideResponseMock,
   getStarGuideResponseMock,
   getUnstarGuideResponseMock,
+  getSummarizeAllStepsResponseMock,
   getUnarchiveGuideResponseMock,
   getUnpublishGuideResponseMock,
 } from "./guides.faker";
@@ -486,6 +489,30 @@ export const getUnstarGuideMockHandler = (
   );
 };
 
+export const getSummarizeAllStepsMockHandler = (
+  overrideResponse?:
+    | SummarizeAllStepsResponse
+    | ((
+        info: Parameters<HttpResponseResolver<{ id: string }>>[0],
+      ) => Promise<SummarizeAllStepsResponse> | SummarizeAllStepsResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ id: string }>(
+    "*/api/v1/guides/:id/summarize-all-steps",
+    async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSummarizeAllStepsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getUnarchiveGuideMockHandler = (
   overrideResponse?:
     | UnarchiveGuideResponse
@@ -551,6 +578,7 @@ export const getGuidesMock = () => [
   getRestoreGuideMockHandler(),
   getStarGuideMockHandler(),
   getUnstarGuideMockHandler(),
+  getSummarizeAllStepsMockHandler(),
   getUnarchiveGuideMockHandler(),
   getUnpublishGuideMockHandler(),
 ];

@@ -25,7 +25,11 @@ export type Step = {
   notes?: string | null;
   sortOrder: string;
   /** @nullable */
+  summary?: string | null;
+  /** @nullable */
   targetElement?: StepTargetElement;
+  /** @nullable */
+  title?: string | null;
   type: StepType;
   updatedAt: string;
   /** @nullable */

@@ -49,6 +49,7 @@ func RunTestMigrations(ctx context.Context, db *bun.DB) error {
 			starredGuidesInitial(),
 			guideExportsInitial(),
 			clientIDsInitial(),
+			stepSummariesInitial(),
 		},
 	}
 
