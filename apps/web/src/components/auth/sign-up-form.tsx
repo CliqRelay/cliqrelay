@@ -80,6 +80,7 @@ export function SignUpForm({ onSubmit, onError }: SignUpFormProps) {
                 <Input
                   id={field.name}
                   value={field.state.value}
+                  aria-invalid={field.state.meta.isTouched && field.state.meta.errors.length > 0}
                   className="pl-10"
                   onChange={(e) => field.handleChange(e.target.value)}
                   onBlur={field.handleBlur}
@@ -99,6 +100,7 @@ export function SignUpForm({ onSubmit, onError }: SignUpFormProps) {
                 <Input
                   id={field.name}
                   type="email"
+                  aria-invalid={field.state.meta.isTouched && field.state.meta.errors.length > 0}
                   value={field.state.value}
                   className="pl-10"
                   onChange={(e) => field.handleChange(e.target.value)}
@@ -119,6 +121,7 @@ export function SignUpForm({ onSubmit, onError }: SignUpFormProps) {
                 <Input
                   id={field.name}
                   type={showPassword ? "text" : "password"}
+                  aria-invalid={field.state.meta.isTouched && field.state.meta.errors.length > 0}
                   value={field.state.value}
                   className="pr-10 pl-10"
                   onChange={(e) => field.handleChange(e.target.value)}
@@ -148,6 +151,7 @@ export function SignUpForm({ onSubmit, onError }: SignUpFormProps) {
                 <Input
                   id={field.name}
                   type={showConfirmPassword ? "text" : "password"}
+                  aria-invalid={field.state.meta.isTouched && field.state.meta.errors.length > 0}
                   value={field.state.value}
                   className="pr-10 pl-10"
                   onChange={(e) => field.handleChange(e.target.value)}

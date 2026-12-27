@@ -68,6 +68,7 @@ export const ShowsValidationErrors: Story = {
 
     await userEvent.type(canvas.getByLabelText("Email"), "not-an-email");
     await expect(await canvas.findByText("Please enter a valid email address")).toBeInTheDocument();
+    await expect(canvas.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
 
     await userEvent.type(canvas.getByLabelText("Full Name"), "John Doe");
     await userEvent.clear(canvas.getByLabelText("Email"));
