@@ -245,10 +245,7 @@ export const getCaptureAction = (
   return null;
 };
 
-export const getEventTargetElement = (
-  target: EventTarget | null,
-  url: string,
-): TargetElement | undefined => {
+export const getEventTargetElement = (target: EventTarget | null): TargetElement | undefined => {
   if (!(target instanceof Element)) {
     return undefined;
   }
@@ -290,7 +287,6 @@ export const getEventTargetElement = (
       isInput && (target.type === "checkbox" || target.type === "radio")
         ? target.checked
         : undefined,
-    url,
   };
 };
 

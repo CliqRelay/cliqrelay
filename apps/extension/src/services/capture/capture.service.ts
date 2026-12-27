@@ -80,7 +80,7 @@ export const buildCaptureEventPayload = (
     action,
     url,
     capturedAt,
-    targetElement: getEventTargetElement(event.target, url),
+    targetElement: getEventTargetElement(event.target),
   };
 
   if (event instanceof MouseEvent) {
