@@ -1,7 +1,7 @@
 ---
 description: Implements code against a handoff plan and verifies the changes
 mode: primary
-model: "opencode-go/muse-ember-1.1#high"
+model: "opencode-go/muse-ember-1.1#max"
 color: "#22c55e"
 permissions:
   - action: edit
