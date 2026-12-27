@@ -39,6 +39,14 @@ Skills live in `.agents/skills/` and contain the playbooks to follow for each do
 - When in plan mode → follow the **productivity** skills.
 - Always invoke and use the **don't waffle** skill by default when planning, summarising, writing documents, or writing pull request descriptions.
 
+### Issue tracker
+
+Issues and specs live as GitHub issues in `CliqRelay/cliqrelay`, accessed via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context layout: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
 ## Frontend (TypeScript)
 
 - Don't use `useMemo`, `useCallback` or similar memoisation hooks; the React compiler handles this.

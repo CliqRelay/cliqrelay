@@ -24,3 +24,7 @@ Compacts the current conversation into a handoff document so a fresh agent can p
 ### [Don't Waffle](./dont-waffle/SKILL.md)
 
 A skill that encourages the agent to avoid waffling and be more concise in its responses.
+
+### [Code Review](./code-review/SKILL.md)
+
+Reviews the changes since a fixed point (commit, branch, tag, or merge-base) along two axes — Standards (does the code follow this repo's documented standards?) and Spec (does it match what the originating issue/spec asked for?) — run as parallel sub-agents and reported side by side, so a pass on one axis doesn't mask a fail on the other.
