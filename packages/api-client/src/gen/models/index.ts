@@ -12,8 +12,6 @@ export * from "./archive-guide-response";
 export * from "./bulk-guides-action-params";
 export * from "./bulk-guides-request";
 export * from "./bulk-guides-response";
-export * from "./create-demo-guide-request";
-export * from "./create-demo-guide-response";
 export * from "./create-guide-request-metadata";
 export * from "./create-guide-request";
 export * from "./create-guide-response";

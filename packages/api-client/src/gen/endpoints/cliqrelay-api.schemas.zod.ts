@@ -133,20 +133,6 @@ export const BulkGuidesResponse = zod.object({
 export type BulkGuidesResponse = zod.input<typeof BulkGuidesResponse>;
 export type BulkGuidesResponseOutput = zod.output<typeof BulkGuidesResponse>;
 
-export const CreateDemoGuideRequest = zod.object({
-  teamId: Uuid,
-});
-
-export type CreateDemoGuideRequest = zod.input<typeof CreateDemoGuideRequest>;
-export type CreateDemoGuideRequestOutput = zod.output<typeof CreateDemoGuideRequest>;
-
-export const CreateDemoGuideResponse = zod.object({
-  guideId: zod.string(),
-});
-
-export type CreateDemoGuideResponse = zod.input<typeof CreateDemoGuideResponse>;
-export type CreateDemoGuideResponseOutput = zod.output<typeof CreateDemoGuideResponse>;
-
 export const CreateGuideRequest = zod.object({
   clientGuideId: zod.string().nullish(),
   description: zod.string().nullish(),

@@ -49,14 +49,6 @@ func (uc *GuidesUseCase) Create(ctx context.Context, actor *authulamodels.Actor,
 	return uc.guidesService.Create(ctx, actor, teamID, req)
 }
 
-func (uc *GuidesUseCase) CreateDemoGuide(ctx context.Context, actor *authulamodels.Actor, teamID string) (string, error) {
-	if err := uc.authzService.CanCreateGuide(ctx, actor, teamID); err != nil {
-		return "", err
-	}
-
-	return uc.guidesService.CreateDemoGuide(ctx, actor, teamID)
-}
-
 func (uc *GuidesUseCase) List(ctx context.Context, actor *authulamodels.Actor, teamID string, status *string, excludeArchived bool, page, limit int, sortBy, sortDir string) ([]*models.Guide, int, error) {
 	if _, err := uc.authzService.GuideListFilter(ctx, actor, teamID); err != nil {
 		return nil, 0, err

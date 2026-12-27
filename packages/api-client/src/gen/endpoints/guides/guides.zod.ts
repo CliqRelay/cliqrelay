@@ -11,8 +11,6 @@ import {
   ArchiveGuideResponse,
   BulkGuidesRequest,
   BulkGuidesResponse,
-  CreateDemoGuideRequest,
-  CreateDemoGuideResponse,
   CreateGuideRequest,
   CreateGuideResponse,
   DeleteGuideResponse,
@@ -93,14 +91,6 @@ export const GetGuidesCountQueryParams = zod.object({
 });
 
 export const GetGuidesCountResponseSchema = GetGuidesCountResponse;
-
-/**
- * Creates a demo guide with predefined steps
- * @summary Create demo guide
- */
-export const CreateDemoGuideBody = CreateDemoGuideRequest;
-
-export const CreateDemoGuideResponseSchema = CreateDemoGuideResponse;
 
 /**
  * Get all guides starred by the current user

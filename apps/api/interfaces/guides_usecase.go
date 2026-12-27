@@ -12,7 +12,6 @@ import (
 
 type GuidesUseCase interface {
 	Create(ctx context.Context, actor *authulamodels.Actor, req *types.CreateGuideRequest) (*models.Guide, error)
-	CreateDemoGuide(ctx context.Context, actor *authulamodels.Actor, teamID string) (string, error)
 	List(ctx context.Context, actor *authulamodels.Actor, teamID string, status *string, excludeArchived bool, page, limit int, sortBy, sortDir string) ([]*models.Guide, int, error)
 	Get(ctx context.Context, actor *authulamodels.Actor, guideID string) (*models.Guide, error)
 	Update(ctx context.Context, actor *authulamodels.Actor, guideID string, req *types.UpdateGuideRequest) (*models.Guide, error)

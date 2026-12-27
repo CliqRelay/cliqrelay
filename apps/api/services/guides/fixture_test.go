@@ -49,7 +49,7 @@ func newGuidesFixture(t *testing.T) *guidesFixture {
 		guide:    &models.Guide{ID: uuid.New(), TeamID: teamID, Title: "Guide", Status: models.StatusDraft},
 		secondID: uuid.New(),
 	}
-	fixture.service = guidesservice.NewGuidesService(fixture.guides, nil, fixture.steps, fixture.redis, fixture.hooks, recorder.StepHooks())
+	fixture.service = guidesservice.NewGuidesService(fixture.guides, nil, fixture.steps, fixture.redis, fixture.hooks)
 	t.Cleanup(func() {
 		fixture.guides.AssertExpectations(t)
 		fixture.steps.AssertExpectations(t)

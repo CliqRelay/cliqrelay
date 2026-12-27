@@ -16,7 +16,6 @@ import (
 
 func GuidesRoutes(cfg *config.HTTPConfig, guidesUseCase interfaces.GuidesUseCase) []authulamodels.Route {
 	createHandler := guides.NewCreateGuideHandler(guidesUseCase)
-	createDemoGuideHandler := guides.NewCreateDemoGuideHandler(guidesUseCase)
 	getAllHandler := guides.NewGetAllGuidesHandler(guidesUseCase)
 	getByIDHandler := guides.NewGetGuideByIDHandler(guidesUseCase)
 	updateHandler := guides.NewUpdateGuideHandler(guidesUseCase)
@@ -49,12 +48,6 @@ func GuidesRoutes(cfg *config.HTTPConfig, guidesUseCase interfaces.GuidesUseCase
 	base := cfg.BasePath
 
 	return []authulamodels.Route{
-		{
-			Method:     "POST",
-			Path:       fmt.Sprintf("%s/guides/demo", base),
-			Middleware: authMiddleware,
-			Handler:    createDemoGuideHandler.Handle(),
-		},
 		{
 			Method:     "POST",
 			Path:       fmt.Sprintf("%s/guides", base),
@@ -173,17 +166,6 @@ func GuidesRoutes(cfg *config.HTTPConfig, guidesUseCase interfaces.GuidesUseCase
 }
 
 func RegisterGuidesOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
-	_ = svc.AddOperation(
-		http.MethodPost,
-		fmt.Sprintf("%s/guides/demo", basePath),
-		openapi.WithOperationID("createDemoGuide"),
-		openapi.WithSummary("Create demo guide"),
-		openapi.WithDescription("Creates a demo guide with predefined steps"),
-		openapi.WithTags("Guides"),
-		openapi.WithRequest(&types.CreateDemoGuideRequest{}),
-		openapi.WithResponseStatus(http.StatusCreated, &types.CreateDemoGuideResponse{}),
-	)
-
 	_ = svc.AddOperation(
 		http.MethodPost,
 		fmt.Sprintf("%s/guides", basePath),

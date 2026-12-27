@@ -9,10 +9,10 @@ import {
   type GuideOwner,
 } from "./support/seed";
 
-const DEMO_GUIDE_TITLE = "Getting Started with CliqRelay";
-const DEMO_STEP_COUNT = 5;
+const FIXTURE_GUIDE_TITLE = "Getting Started with CliqRelay";
+const FIXTURE_STEP_COUNT = 5;
 
-const DEMO_STEPS = [
+const FIXTURE_STEPS = [
   {
     type: "canvas" as const,
     canvas_content: {
@@ -69,10 +69,10 @@ test("exports a guide ZIP and imports it as a new draft guide", async ({
 }, testInfo) => {
   test.setTimeout(120_000);
   const guideId = await createGuideWithSteps(owner, {
-    title: DEMO_GUIDE_TITLE,
+    title: FIXTURE_GUIDE_TITLE,
     description: "A sample guide to show how CliqRelay works",
     metadata: { source: "e2e", marker: "guide-zip-backup" },
-    steps: DEMO_STEPS,
+    steps: FIXTURE_STEPS,
   });
 
   await context.addCookies(await getAuthCookies(owner));
@@ -85,7 +85,7 @@ test("exports a guide ZIP and imports it as a new draft guide", async ({
     );
   }
 
-  await expect(page.getByRole("heading", { name: DEMO_GUIDE_TITLE }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: FIXTURE_GUIDE_TITLE }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Guide actions" }).click();
   await page.getByRole("menuitem", { name: "Export" }).click();
@@ -106,7 +106,7 @@ test("exports a guide ZIP and imports it as a new draft guide", async ({
   const importDialog = page.getByRole("dialog");
   await importDialog.locator('input[type="file"]').setInputFiles(zipPath);
   await expect(
-    importDialog.getByText(`Imported ${DEMO_STEP_COUNT} of ${DEMO_STEP_COUNT} steps.`),
+    importDialog.getByText(`Imported ${FIXTURE_STEP_COUNT} of ${FIXTURE_STEP_COUNT} steps.`),
   ).toBeVisible({ timeout: 60_000 });
 
   await importDialog.getByRole("button", { name: "Open guide" }).click();
@@ -116,7 +116,7 @@ test("exports a guide ZIP and imports it as a new draft guide", async ({
   expect(importedId).toBeTruthy();
 
   const importedGuide = await getGuide(owner, importedId!);
-  expect(importedGuide.title).toBe(DEMO_GUIDE_TITLE);
+  expect(importedGuide.title).toBe(FIXTURE_GUIDE_TITLE);
   expect(importedGuide.metadata).toEqual({
     source: "e2e",
     marker: "guide-zip-backup",
@@ -125,5 +125,5 @@ test("exports a guide ZIP and imports it as a new draft guide", async ({
   expect(importedGuide.visibility).toBe("private");
 
   const importedSteps = await getGuideSteps(owner, importedId!);
-  expect(importedSteps).toHaveLength(DEMO_STEP_COUNT);
+  expect(importedSteps).toHaveLength(FIXTURE_STEP_COUNT);
 });

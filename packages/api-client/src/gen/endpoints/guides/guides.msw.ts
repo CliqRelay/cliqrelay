@@ -12,8 +12,6 @@ import type {
   ArchiveGuideResponse,
   BulkGuidesRequest,
   BulkGuidesResponse,
-  CreateDemoGuideRequest,
-  CreateDemoGuideResponse,
   CreateGuideRequest,
   CreateGuideResponse,
   DeleteGuideResponse,
@@ -39,7 +37,6 @@ import type {
 import {
   getArchiveGuideResponseMock,
   getBulkGuidesActionResponseMock,
-  getCreateDemoGuideResponseMock,
   getCreateGuideResponseMock,
   getDeleteGuideResponseMock,
   getExportGuideResponseMock,
@@ -65,7 +62,6 @@ export {
   getCreateGuideResponseMock,
   getBulkGuidesActionResponseMock,
   getGetGuidesCountResponseMock,
-  getCreateDemoGuideResponseMock,
   getGetStarredGuidesResponseMock,
   getGetGuideByIdResponseMock,
   getDeleteGuideResponseMock,
@@ -196,30 +192,6 @@ export const getGetGuidesCountMockHandler = (
             : overrideResponse
           : getGetGuidesCountResponseMock(),
         { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getCreateDemoGuideMockHandler = (
-  overrideResponse?:
-    | CreateDemoGuideResponse
-    | ((
-        info: Parameters<HttpResponseResolver<PathParams, CreateDemoGuideRequest>>[0],
-      ) => Promise<CreateDemoGuideResponse> | CreateDemoGuideResponse),
-  options?: RequestHandlerOptions,
-) => {
-  return http.post<PathParams, CreateDemoGuideRequest>(
-    "*/api/v1/guides/demo",
-    async (info: Parameters<HttpResponseResolver<PathParams, CreateDemoGuideRequest>>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getCreateDemoGuideResponseMock(),
-        { status: 201 },
       );
     },
     options,
@@ -567,7 +539,6 @@ export const getGuidesMock = () => [
   getCreateGuideMockHandler(),
   getBulkGuidesActionMockHandler(),
   getGetGuidesCountMockHandler(),
-  getCreateDemoGuideMockHandler(),
   getGetStarredGuidesMockHandler(),
   getGetGuideByIdMockHandler(),
   getDeleteGuideMockHandler(),

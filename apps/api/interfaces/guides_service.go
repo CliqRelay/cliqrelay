@@ -11,7 +11,6 @@ import (
 
 type GuidesService interface {
 	Create(ctx context.Context, actor *authulamodels.Actor, teamID string, req *types.CreateGuideRequest) (*models.Guide, error)
-	CreateDemoGuide(ctx context.Context, actor *authulamodels.Actor, teamID string) (string, error)
 	GetAll(ctx context.Context, teamID string, status *string, viewerUserID *string, excludeArchived bool, page, limit int, sortBy, sortDir string) ([]*models.Guide, int, error)
 	GetByID(ctx context.Context, guideID string) (*models.Guide, error)
 	GetByIDUnfiltered(ctx context.Context, guideID string) (*models.Guide, error)
