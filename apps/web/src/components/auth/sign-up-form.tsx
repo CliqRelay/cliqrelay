@@ -50,6 +50,7 @@ export function SignUpForm({ onSubmit, onError }: SignUpFormProps) {
       marketingConsent: false,
     } as SignUpFormValues,
     validators: {
+      onMount: signUpSchema,
       onChange: signUpSchema,
     },
     onSubmit: async ({ value }) => {

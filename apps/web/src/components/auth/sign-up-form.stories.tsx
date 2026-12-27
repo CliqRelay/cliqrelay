@@ -32,6 +32,7 @@ export const MarketingConsentIsUncheckedByDefault: Story = {
     });
 
     await expect(consent).not.toBeChecked();
+    await expect(canvas.getByRole("button", { name: "Sign Up" })).toBeDisabled();
 
     await fillValidForm(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Sign Up" }));
