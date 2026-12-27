@@ -206,6 +206,20 @@ describe("capture service typing session", () => {
 
     expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
   });
+
+  test("keeps only tagName on the click target element", () => {
+    const { payloads } = createHarness();
+    const button = document.createElement("button");
+    document.body.append(button);
+
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const [click] = payloads().filter((payload) => payload.action === "click");
+    expect(click?.targetElement?.tagName).toBe("BUTTON");
+    expect(
+      Object.keys(click?.targetElement ?? {}).filter((key) => key.toLowerCase().includes("tag")),
+    ).toEqual(["tagName"]);
+  });
 });
 
 describe("capture service sensitive fields", () => {
