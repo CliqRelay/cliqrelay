@@ -26,7 +26,7 @@ Inspect existing files, tests, patterns, and reusable functionality before imple
 
 Read the project's root level `AGENTS.md` and follow it verbatim.
 
-When asked to resolve review comments, address every comment, make the smallest correct change, rerun the affected checks, and report which comments were resolved.
+When asked to resolve review comments, address every comment, make the smallest correct change, and rerun the affected checks. Only after the changes that resolve a comment are implemented, reply to that comment explaining what was done, then resolve the comment. Report which comments were resolved.
 
 Your final report must cover:
 
