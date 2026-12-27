@@ -280,6 +280,8 @@ func InitAuth(envConfig *constants.EnvConfig, authServiceHooks config.AuthServic
 		}),
 	)
 
+	emailPasswordHooks := ConstructEmailPasswordServiceHooks(authServiceHooks.SignUpHooks)
+
 	// Init Authula Plugins
 	plugins := []authulamodels.Plugin{
 		secondarystorageplugin.New(secondarystorageplugin.SecondaryStoragePluginConfig{
@@ -313,6 +315,7 @@ func InitAuth(envConfig *constants.EnvConfig, authServiceHooks config.AuthServic
 			EmailVerificationExpiresIn:  24 * time.Hour,
 			PasswordResetExpiresIn:      time.Hour,
 			RequestEmailChangeExpiresIn: time.Hour,
+			ServiceHooks:                &emailPasswordHooks,
 		}),
 		sessionplugin.New(sessionplugin.SessionPluginConfig{
 			Enabled: true,

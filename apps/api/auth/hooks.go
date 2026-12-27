@@ -7,5 +7,6 @@ import (
 func InitAuthServiceHooks() config.AuthServiceHooks {
 	return config.AuthServiceHooks{
 		OrganizationsServiceHooksConfig: ConstructOrganizationsServiceHooks(),
+		SignUpHooks:                     ConstructSignUpHooks(),
 	}
 }
