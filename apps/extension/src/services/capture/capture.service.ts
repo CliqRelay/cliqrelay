@@ -84,14 +84,12 @@ export const buildCaptureEventPayload = (
   };
 
   if (event instanceof MouseEvent) {
-    const target = event.target as Element | null;
     payload.targetElement = {
       ...payload.targetElement,
       clickX: event.clientX,
       clickY: event.clientY,
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
-      elementTag: target?.tagName?.toLowerCase() ?? null,
     };
   }
 

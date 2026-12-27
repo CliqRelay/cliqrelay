@@ -26,7 +26,6 @@ export const targetElementSchema = z
     clickY: z.number().optional(),
     viewportWidth: z.number().optional(),
     viewportHeight: z.number().optional(),
-    elementTag: z.string().nullable().optional(),
   })
   .loose();
 export type TargetElement = z.infer<typeof targetElementSchema>;
