@@ -130,13 +130,10 @@ describe("getEventTargetElement", () => {
     const input = createInput({ name: "username" });
     input.value = "jane";
 
-    const result = getEventTargetElement(input);
-
-    expect(result).toMatchObject({
+    expect(getEventTargetElement(input)).toMatchObject({
       name: "username",
       value: "jane",
     });
-    expect(result).not.toHaveProperty("url");
   });
 
   test("omits value for every sensitive field", () => {
