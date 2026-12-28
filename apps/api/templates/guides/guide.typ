@@ -119,7 +119,7 @@
 #let canvas-header(heading) = {
   block(above: 0pt, below: 0pt)[
     #align(center, text(size: 14pt, weight: "bold", fill: muted-fg, heading))
-    #v(4pt)
+    #v(8pt)
   ]
 }
 
@@ -146,14 +146,14 @@
       )
     ]
     #if body != none {
-      v(2pt)
+      v(6pt)
       block(breakable: true, above: 0pt, below: 0pt, inset: (left: icon-column-width + 8pt))[
         #set text(fill: fg, size: 10pt)
         #body
       ]
     }
     #if media != none {
-      v(2pt)
+      v(10pt)
       block(breakable: false, above: 0pt, below: 0pt)[
         #screenshot-block(media, none)
       ]
@@ -211,11 +211,11 @@
           )
         ],
       )
-      #v(2pt)
+      #v(10pt)
       #screenshot-block(step.media, step.target_element)
     ]
     #if step.notes != none {
-      v(2pt)
+      v(10pt)
       notes-block(step.notes)
     }
   ]
@@ -240,7 +240,7 @@
   if is-first-step {
     is-first-step = false
   } else {
-    v(8pt)
+    v(16pt)
   }
   if step.type == "interaction" {
     step-num = step-num + 1
