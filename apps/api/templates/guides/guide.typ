@@ -204,8 +204,10 @@
           )
         ],
       )
-      #v(10pt)
-      #screenshot-block(step.media, step.target_element)
+      #if step.media != none {
+        v(10pt)
+        screenshot-block(step.media, step.target_element)
+      }
     ]
     #if step.notes != none {
       v(10pt)
@@ -230,10 +232,13 @@
 #let step-num = 0
 #let is-first-step = true
 #for step in steps {
-  if is-first-step {
-    is-first-step = false
-  } else {
-    v(16pt)
+  let will-render = step.type == "interaction" or (step.type == "canvas" and step.canvas_content != none)
+  if will-render {
+    if is-first-step {
+      is-first-step = false
+    } else {
+      v(16pt)
+    }
   }
   if step.type == "interaction" {
     step-num = step-num + 1

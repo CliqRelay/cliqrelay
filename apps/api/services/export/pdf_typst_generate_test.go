@@ -379,6 +379,25 @@ func TestGeneratePDFWithTypst_Pagination(t *testing.T) {
 			wantMarkersPerPage: [][]string{{"Alpha step", "Bravo step"}},
 		},
 		{
+			name: "eleven title-only navigation steps fit on one content page",
+			steps: func() []*models.Step {
+				markers := []string{"NavAlpha", "NavBravo", "NavCharlie", "NavDelta", "NavEcho", "NavFoxtrot", "NavGolf", "NavHotel", "NavIndia", "NavJuliett", "NavKilo"}
+				steps := make([]*models.Step, 0, len(markers))
+				for i, marker := range markers {
+					steps = append(steps, &models.Step{
+						ID:         uuid.New(),
+						Type:       models.StepTypeInteraction,
+						SortOrder:  fmt.Sprintf("%c", 'a'+i),
+						Action:     new(models.StepActionNavigation),
+						ActionText: new(marker),
+					})
+				}
+				return steps
+			},
+			wantExact:          2,
+			wantMarkersPerPage: [][]string{{"NavAlpha", "NavBravo", "NavCharlie", "NavDelta", "NavEcho", "NavFoxtrot", "NavGolf", "NavHotel", "NavIndia", "NavJuliett", "NavKilo"}},
+		},
+		{
 			name:    "long notes span pages",
 			steps:   func() []*models.Step { return []*models.Step{longNotesStep()} },
 			media:   map[string][]byte{"uploads/shot-0.png": png16x9},
