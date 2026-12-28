@@ -8,7 +8,7 @@ type ModelSpec struct {
 }
 
 var visionModelPrefixes = []string{
-	"gpt-4o",
+	"gpt-6-luna",
 	"gpt-4.1",
 	"claude-",
 	"gemini-",

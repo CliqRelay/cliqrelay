@@ -78,7 +78,7 @@ func newOpenAIStub(t *testing.T, content, finishReason string) *openAIStub {
 			"id":      "chatcmpl-test",
 			"object":  "chat.completion",
 			"created": 1,
-			"model":   "gpt-4o",
+			"model":   "gpt-6-luna",
 			"choices": []map[string]any{
 				{
 					"index":         0,
@@ -167,14 +167,14 @@ func TestNewEngine_EnabledWithVisionModel(t *testing.T) {
 	// GIVEN
 	engine, err := NewEngine(Config{
 		BaseURL: "http://localhost:11434/v1",
-		Model:   "gpt-4o",
+		Model:   "gpt-6-luna",
 	})
 
 	// THEN
 	require.NoError(t, err)
 	assert.True(t, engine.Enabled())
 	assert.True(t, engine.SupportsVision())
-	assert.Equal(t, ModelSpec{ID: "gpt-4o", SupportsVision: true}, engine.Model())
+	assert.Equal(t, ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, engine.Model())
 }
 
 func TestGenerateData_DecodesStructuredOutput(t *testing.T) {
@@ -201,7 +201,7 @@ func TestGenerateData_DecodesStructuredOutput(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+			engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
 				resp := textResponse(tc.text)
 				resp.FinishReason = tc.finishReason
 				return resp, tc.generateErr
@@ -220,7 +220,7 @@ func TestGenerateData_DecodesStructuredOutput(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantTitle, result.Output.Title)
-			assert.Equal(t, "gpt-4o", result.ModelID)
+			assert.Equal(t, "gpt-6-luna", result.ModelID)
 			assert.False(t, result.VisionUsed)
 		})
 	}
@@ -230,7 +230,7 @@ func TestGenerateData_GenkitInvalidOutputMapsToInvalidOutput(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
 		return nil, status.Errorf(status.ErrInvalidOutput, "model failed to generate output matching expected schema")
 	})
 
@@ -266,9 +266,9 @@ func TestGenerateData_MediaAttachments(t *testing.T) {
 		wantVision  bool
 		promptMedia []MediaPart
 	}{
-		{name: "vision model attaches media", spec: ModelSpec{ID: "gpt-4o", SupportsVision: true}, promptMedia: []MediaPart{{Data: []byte("png-bytes"), MimeType: "image/png"}}, wantMedia: 1, wantVision: true},
+		{name: "vision model attaches media", spec: ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, promptMedia: []MediaPart{{Data: []byte("png-bytes"), MimeType: "image/png"}}, wantMedia: 1, wantVision: true},
 		{name: "non-vision model strips media", spec: ModelSpec{ID: "llama3.2", SupportsVision: false}, promptMedia: []MediaPart{{Data: []byte("png-bytes"), MimeType: "image/png"}}, wantMedia: 0, wantVision: false},
-		{name: "text request sends no media", spec: ModelSpec{ID: "gpt-4o", SupportsVision: true}, wantMedia: 0, wantVision: false},
+		{name: "text request sends no media", spec: ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, wantMedia: 0, wantVision: false},
 	}
 
 	for _, tc := range testCases {
@@ -328,7 +328,7 @@ func TestGenerateText_AbnormalFinishIsModelFailure(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+			engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
 				resp := textResponse("")
 				resp.FinishReason = tc.finishReason
 				return resp, nil
@@ -382,7 +382,7 @@ func TestGenerate_ForwardsCallerContextWithTimeout(t *testing.T) {
 
 	// GIVEN
 	var capturedCtx context.Context
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
 		capturedCtx = ctx
 		return textResponse("ok"), nil
 	})
@@ -404,7 +404,7 @@ func TestGenerate_CancelledContextWrapsContextError(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
 		return nil, ctx.Err()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -423,7 +423,7 @@ func TestGenerateText_RealGenkitPath(t *testing.T) {
 
 	// GIVEN
 	stub := newOpenAIStub(t, "plain text result", "")
-	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-4o"})
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-6-luna"})
 	require.NoError(t, err)
 	media := []byte("png-bytes")
 
@@ -444,7 +444,7 @@ func TestGenerateText_RealGenkitPath(t *testing.T) {
 	require.NotEmpty(t, body)
 	var captured capturedChatRequest
 	require.NoError(t, json.Unmarshal(body, &captured))
-	assert.Equal(t, "gpt-4o", captured.Model)
+	assert.Equal(t, "gpt-6-luna", captured.Model)
 	require.Len(t, captured.Messages, 2)
 	assert.Equal(t, "system", captured.Messages[0].Role)
 	assert.Equal(t, "You are concise.", messageText(t, captured.Messages[0].Content))
@@ -462,7 +462,7 @@ func TestGenerateData_RealGenkitPath(t *testing.T) {
 
 	// GIVEN
 	stub := newOpenAIStub(t, `{"title":"Click save","summary":"Saves the form."}`, "")
-	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-4o"})
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-6-luna"})
 	require.NoError(t, err)
 
 	// WHEN
@@ -481,7 +481,7 @@ func TestGenerateData_RealGenkitPath(t *testing.T) {
 	require.NotEmpty(t, body)
 	var captured capturedChatRequest
 	require.NoError(t, json.Unmarshal(body, &captured))
-	assert.Equal(t, "gpt-4o", captured.Model)
+	assert.Equal(t, "gpt-6-luna", captured.Model)
 	require.NotEmpty(t, captured.Messages)
 	assert.Equal(t, "system", captured.Messages[0].Role)
 	assert.Contains(t, messageText(t, captured.Messages[0].Content), "You are concise.")
@@ -492,7 +492,7 @@ func TestGenerateData_RealGenkitPath_InvalidOutputIncludesRawText(t *testing.T) 
 
 	// GIVEN
 	stub := newOpenAIStub(t, "not json", "")
-	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-4o"})
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-6-luna"})
 	require.NoError(t, err)
 
 	// WHEN
@@ -510,7 +510,7 @@ func TestGenerate_LogsMetadataWithoutSecrets(t *testing.T) {
 	// GIVEN
 	var buf bytes.Buffer
 	stub := newOpenAIStub(t, `{"title":"T","summary":"S"}`, "")
-	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-secret", Model: "gpt-4o"})
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-secret", Model: "gpt-6-luna"})
 	require.NoError(t, err)
 	engine.logger = slog.New(slog.NewTextHandler(&buf, nil))
 
@@ -527,7 +527,7 @@ func TestGenerate_LogsMetadataWithoutSecrets(t *testing.T) {
 	require.Equal(t, "Bearer sk-secret", auth)
 	output := buf.String()
 	assert.Contains(t, output, "summarize-step")
-	assert.Contains(t, output, "gpt-4o")
+	assert.Contains(t, output, "gpt-6-luna")
 	assert.Contains(t, output, "vision_used=true")
 	assert.NotContains(t, output, "SECRET_PROMPT_TEXT")
 	assert.NotContains(t, output, "SECRET_MEDIA_BYTES")
