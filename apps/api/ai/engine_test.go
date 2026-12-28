@@ -166,7 +166,8 @@ func TestNewEngine_EnabledWithVisionModel(t *testing.T) {
 
 	// GIVEN
 	engine, err := NewEngine(Config{
-		BaseURL: "http://localhost:11434/v1",
+		BaseURL: "https://api.openai.com/v1",
+		APIKey:  "sk-test",
 		Model:   "gpt-6-luna",
 	})
 
@@ -246,7 +247,7 @@ func TestNewEngine_GenkitAccessor(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	enabled, err := NewEngine(Config{BaseURL: "http://localhost:11434/v1", Model: "llama3.2"})
+	enabled, err := NewEngine(Config{BaseURL: "http://localhost:11434/v1", Model: "gemma4:e2b"})
 	require.NoError(t, err)
 	disabled, err := NewEngine(Config{})
 	require.NoError(t, err)
