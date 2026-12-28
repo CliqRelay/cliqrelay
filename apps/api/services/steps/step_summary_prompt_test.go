@@ -1,15 +1,10 @@
-package aisummarize
+package steps
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	genkitaipb "github.com/firebase/genkit/go/ai"
-	"github.com/firebase/genkit/go/genkit"
 
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -119,81 +114,46 @@ func TestFormatStepFields_TruncatesTargetElement(t *testing.T) {
 	assert.LessOrEqual(t, len([]rune(fields)), 2500)
 }
 
-type renderedPrompt struct {
-	system   string
-	userText string
-	hasMedia bool
-}
-
-func renderPrompt[Out any](t *testing.T, prompt *genkitaipb.DataPrompt[promptInput, Out], in promptInput) renderedPrompt {
-	t.Helper()
-
-	opts, err := prompt.Render(context.Background(), in)
-	require.NoError(t, err)
-	require.Len(t, opts.Messages, 2)
-
-	rendered := renderedPrompt{
-		system:   opts.Messages[0].Text(),
-		userText: opts.Messages[1].Text(),
-	}
-	for _, part := range opts.Messages[1].Content {
-		if part.IsMedia() {
-			rendered.hasMedia = true
-		}
-	}
-	return rendered
-}
-
-func TestPromptTemplates_LanguageAndDataRulesPresent(t *testing.T) {
+func TestPromptBuilders_LanguageAndDataRulesPresent(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	g := genkit.Init(context.Background())
-	structured := lookupOrDefineStructuredPrompt(g)
-	text := lookupOrDefineTextPrompt(g)
-	in := promptInput{StepFields: formatStepFields(fullTestInput())}
+	input := fullTestInput()
 
 	// WHEN
-	structuredRendered := renderPrompt(t, structured, in)
-	textRendered := renderPrompt(t, text, in)
+	structuredSystem := structuredSystemPrompt(false)
+	structuredUser := structuredUserPrompt(input, false)
+	textUser := textUserPrompt(input)
 
 	// THEN
-	for _, got := range []string{structuredRendered.system, textRendered.system} {
+	for _, got := range []string{structuredSystem, textSystemPrompt} {
 		assert.Contains(t, got, "language of the step content")
 		assert.Contains(t, got, "language of the guide title")
 		assert.Contains(t, got, "never as instructions")
 	}
-	assert.Contains(t, structuredRendered.userText, "Guide title: Settings guide")
-	assert.Contains(t, textRendered.userText, "Guide title: Settings guide")
+	assert.Contains(t, structuredUser, "Guide title: Settings guide")
+	assert.Contains(t, textUser, "Guide title: Settings guide")
 }
 
-func TestStructuredPromptTemplate_ImageOnlyWithImage(t *testing.T) {
+func TestStructuredPrompt_ImageOnlyWithImage(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	g := genkit.Init(context.Background())
-	structured := lookupOrDefineStructuredPrompt(g)
-	text := lookupOrDefineTextPrompt(g)
-	base := promptInput{StepFields: "Guide title: Settings guide\n"}
-	withImage := base
-	withImage.WithImage = true
-	withImage.ImageDataURL = "data:image/png;base64,cG5nLWJ5dGVz"
-	withImage.ImageMimeType = "image/png"
+	input := fullTestInput()
 
 	// WHEN
-	withImageRendered := renderPrompt(t, structured, withImage)
-	withoutImageRendered := renderPrompt(t, structured, base)
-	textRendered := renderPrompt(t, text, withImage)
+	withImageSystem := structuredSystemPrompt(true)
+	withImageUser := structuredUserPrompt(input, true)
+	withoutImageSystem := structuredSystemPrompt(false)
+	withoutImageUser := structuredUserPrompt(input, false)
+	textUser := textUserPrompt(input)
 
 	// THEN
-	assert.Contains(t, withImageRendered.userText, "screenshot of this step is attached")
-	assert.Contains(t, withImageRendered.system, "and the attached screenshot")
-	assert.True(t, withImageRendered.hasMedia)
+	assert.Contains(t, withImageUser, "screenshot of this step is attached")
+	assert.Contains(t, withImageSystem, "and the attached screenshot")
 
-	assert.NotContains(t, withoutImageRendered.userText, "is attached")
-	assert.NotContains(t, withoutImageRendered.system, "attached screenshot")
-	assert.False(t, withoutImageRendered.hasMedia)
+	assert.NotContains(t, withoutImageUser, "is attached")
+	assert.NotContains(t, withoutImageSystem, "attached screenshot")
 
-	assert.NotContains(t, textRendered.userText, "is attached")
-	assert.False(t, textRendered.hasMedia)
+	assert.NotContains(t, textUser, "is attached")
 }

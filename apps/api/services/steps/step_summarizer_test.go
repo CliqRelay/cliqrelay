@@ -1,4 +1,4 @@
-package aisummarize
+package steps
 
 import (
 	"bytes"
@@ -17,8 +17,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/firebase/genkit/go/genkit"
 
 	"github.com/CliqRelay/cliqrelay/ai"
 	"github.com/CliqRelay/cliqrelay/constants"
@@ -64,8 +62,8 @@ func (f *fakeGenerationPort) GenerateText(_ context.Context, input types.StepSum
 	return ai.Result[string]{Output: f.textModel, Text: f.textModel, ModelID: "test-model"}, nil
 }
 
-func newTestSummarizer(port generationPort) *summarizer {
-	return &summarizer{
+func newTestSummarizer(port generationPort) *stepSummarizer {
+	return &stepSummarizer{
 		port:    port,
 		enabled: true,
 		vision:  true,
@@ -402,7 +400,7 @@ func TestSummarizer_Summarize_RejectsEmptyStructuredFields(t *testing.T) {
 	require.Len(t, port.structuredInputs, 2)
 }
 
-func TestNewSummarizer_RealEnginePortAgainstOpenAIStub(t *testing.T) {
+func TestNewStepSummarizer_AgainstOpenAIStub(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN an OpenAI-compatible stub serving a structured completion.
@@ -439,7 +437,7 @@ func TestNewSummarizer_RealEnginePortAgainstOpenAIStub(t *testing.T) {
 
 	engine, err := ai.NewEngine(ai.Config{BaseURL: stub.URL, APIKey: "sk-test", Model: "gpt-6-luna"})
 	require.NoError(t, err)
-	summarizer := NewSummarizer(engine, slog.New(slog.DiscardHandler))
+	summarizer := NewStepSummarizer(engine, slog.New(slog.DiscardHandler))
 	imageData := []byte("png-bytes")
 	input := testInput()
 	input.ImageData = imageData
@@ -493,30 +491,26 @@ func TestFormatStepFields_OversizedNotesAndCodeAreCapped(t *testing.T) {
 	assert.Contains(t, fields, "Canvas code:")
 }
 
-func TestNewSummarizer_RegistersFlowAndPromptsOnSharedGenkit(t *testing.T) {
+func TestNewStepSummarizer_EnabledAndVisionFromEngine(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine, err := ai.NewEngine(ai.Config{BaseURL: "http://localhost:11434/v1", Model: "gpt-4o"})
+	visionEngine, err := ai.NewEngine(ai.Config{BaseURL: "http://localhost:11434/v1", Model: "gpt-6-luna"})
+	require.NoError(t, err)
+	disabledEngine, err := ai.NewEngine(ai.Config{})
 	require.NoError(t, err)
 
-	// WHEN
-	summarizer := NewSummarizer(engine, slog.New(slog.DiscardHandler))
-
-	// THEN
+	// WHEN / THEN
+	summarizer := NewStepSummarizer(visionEngine, slog.New(slog.DiscardHandler))
 	assert.True(t, summarizer.Enabled())
-	require.NotNil(t, engine.Genkit())
+	assert.True(t, summarizer.SupportsVision())
 
-	flowNames := make([]string, 0)
-	for _, flow := range genkit.ListFlows(engine.Genkit()) {
-		flowNames = append(flowNames, flow.Name())
-	}
-	assert.Contains(t, flowNames, summarizeFlowName)
-	assert.NotNil(t, genkit.LookupDataPrompt[promptInput, *types.StepSummaryOutput](engine.Genkit(), structuredPromptName))
-	assert.NotNil(t, genkit.LookupDataPrompt[promptInput, string](engine.Genkit(), textPromptName))
+	summarizer = NewStepSummarizer(disabledEngine, slog.New(slog.DiscardHandler))
+	assert.False(t, summarizer.Enabled())
+	assert.False(t, summarizer.SupportsVision())
 
-	// A second summarizer on the same engine reuses the registrations.
-	assert.NotPanics(t, func() {
-		NewSummarizer(engine, slog.New(slog.DiscardHandler))
-	})
+	summarizer = NewStepSummarizer(nil, nil)
+	assert.False(t, summarizer.Enabled())
+	_, err = summarizer.Summarize(context.Background(), testInput())
+	require.ErrorIs(t, err, constants.ErrAISummarizationNotConfigured)
 }
