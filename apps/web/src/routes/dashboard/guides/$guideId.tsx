@@ -6,14 +6,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Eye, PenLine } from "lucide-react";
 
 import { api, type Guide } from "@repo/api-client";
-import {
-  getGuideDomains,
-  getGuideExcludedDomains,
-  getGuideLogo,
-  setGuideDomains,
-  setGuideExcludedDomains,
-  setGuideLogo,
-} from "@repo/data-commons";
 import { ExtensionSlot } from "@repo/extensions-sdk";
 
 import { GuideEditor } from "@/components/editor/guides/guide-editor";
@@ -28,6 +20,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ExtensionSlotKeys } from "@/constants/extension-slots";
 import { useStepMediaReplace } from "@/hooks/useStepMediaReplace";
 import { toast } from "@/lib/toast";
+import { mergeGuideMetadataUpdates } from "@/models/guides";
 import { updateGuide } from "@/server-fns/guides";
 import { useOrgStore } from "@/stores";
 import { invalidateGuideLists } from "@/utils/guides-cache.utils";
@@ -149,26 +142,12 @@ function GuideDetailPage() {
       let effectiveUpdates = updates;
       if (updates.metadata !== undefined) {
         const freshGuide = (await guideQuery.refetch()).data?.guide ?? currentGuide;
-        let nextMetadata = freshGuide.metadata as Record<string, unknown> | null | undefined;
-        if (!updates.metadata) {
-          nextMetadata = setGuideLogo(nextMetadata, null);
-        } else {
-          if ("logo" in updates.metadata) {
-            nextMetadata = setGuideLogo(nextMetadata, getGuideLogo(updates.metadata));
-          }
-          if ("domains" in updates.metadata) {
-            nextMetadata = setGuideDomains(nextMetadata, getGuideDomains(updates.metadata));
-          }
-          if ("excludedDomains" in updates.metadata || "excluded_domains" in updates.metadata) {
-            nextMetadata = setGuideExcludedDomains(
-              nextMetadata,
-              getGuideExcludedDomains(updates.metadata),
-            );
-          }
-        }
         effectiveUpdates = {
           ...updates,
-          metadata: nextMetadata ?? null,
+          metadata: mergeGuideMetadataUpdates(
+            freshGuide.metadata as Record<string, unknown> | null | undefined,
+            updates.metadata,
+          ),
         };
       }
 

@@ -1,7 +1,15 @@
 import { iconNames } from "lucide-react/dynamic";
 
 import type { Guide } from "@repo/api-client";
-import { normalizeGuideDomain } from "@repo/data-commons";
+import {
+  getGuideDomains,
+  getGuideExcludedDomains,
+  getGuideLogo,
+  normalizeGuideDomain,
+  setGuideDomains,
+  setGuideExcludedDomains,
+  setGuideLogo,
+} from "@repo/data-commons";
 
 export type GuideAction = "publish" | "archive" | "unarchive" | "restore" | "duplicate" | "delete";
 
@@ -68,6 +76,30 @@ export function getStepGuideDomains(steps: Array<{ url?: string | null }>): stri
     }
   }
   return [...domains];
+}
+
+export function mergeGuideMetadataUpdates(
+  freshMetadata: Record<string, unknown> | null | undefined,
+  updatesMetadata: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  if (!updatesMetadata) {
+    return setGuideLogo(freshMetadata, null);
+  }
+
+  let nextMetadata = freshMetadata as Record<string, unknown> | null | undefined;
+  if ("logo" in updatesMetadata) {
+    nextMetadata = setGuideLogo(
+      nextMetadata,
+      updatesMetadata.logo === null ? null : getGuideLogo(updatesMetadata),
+    );
+  }
+  if ("domains" in updatesMetadata) {
+    nextMetadata = setGuideDomains(nextMetadata, getGuideDomains(updatesMetadata));
+  }
+  if ("excludedDomains" in updatesMetadata || "excluded_domains" in updatesMetadata) {
+    nextMetadata = setGuideExcludedDomains(nextMetadata, getGuideExcludedDomains(updatesMetadata));
+  }
+  return nextMetadata ?? null;
 }
 
 export function getGuideLinkAudience(guide: Pick<Guide, "visibility" | "status">): string {

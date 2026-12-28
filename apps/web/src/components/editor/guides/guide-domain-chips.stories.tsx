@@ -261,6 +261,31 @@ export const RemovalIsOptimisticWhileSaveIsPending: Story = {
   },
 };
 
+export const RemoveButtonsDisabledWhileSaveIsPending: Story = {
+  args: { onSaveMetadata: fn(() => new Promise<void>(() => undefined)) },
+  render: ({ onSaveMetadata }) => (
+    <GuideDomainChips
+      metadata={{ domains: ["react.dev", "angular.dev"] }}
+      stepDomains={[]}
+      isEditMode
+      faviconServiceUrl="https://invalid.example/{hostname}"
+      probeFavicon={probeSucceeds}
+      onSaveMetadata={onSaveMetadata}
+    />
+  ),
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove React" }));
+    await expect(canvas.queryByText("React")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Remove Angular" })).toBeDisabled();
+    await expect(args.onSaveMetadata).toHaveBeenCalledTimes(1);
+    await expect(args.onSaveMetadata).toHaveBeenCalledWith({
+      domains: ["angular.dev"],
+      excludedDomains: [],
+    });
+  },
+};
+
 export const AdditionIsOptimisticWhileSaveIsPending: Story = {
   render: () => (
     <GuideDomainChips

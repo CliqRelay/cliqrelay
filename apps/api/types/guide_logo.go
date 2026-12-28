@@ -33,7 +33,9 @@ func validateGuideLogo(metadata map[string]any) error {
 		if !ok {
 			return fmt.Errorf("invalid metadata.logo: url must be a string")
 		}
-		if value != strings.TrimSpace(value) || !strings.Contains(value, "://") {
+		separator := strings.Index(value, "://")
+		if value != strings.TrimSpace(value) || separator < 0 ||
+			(separator+3 < len(value) && (value[separator+3] == '/' || value[separator+3] == '\\')) {
 			return fmt.Errorf("invalid metadata.logo: url must be an absolute http or https URL")
 		}
 		parsed, err := url.Parse(value)

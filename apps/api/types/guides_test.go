@@ -25,6 +25,8 @@ var invalidLogoMetadataCases = map[string]map[string]any{
 	"missing url":           {"logo": map[string]any{"url": ""}},
 	"relative url":          {"logo": map[string]any{"url": "/favicon.png"}},
 	"missing slash url":     {"logo": map[string]any{"url": "https:/example.com/logo.png"}},
+	"triple slash url":      {"logo": map[string]any{"url": "https:///example.com/logo.png"}},
+	"backslash host url":    {"logo": map[string]any{"url": "https://\\example.com/logo.png"}},
 	"whitespace padded url": {"logo": map[string]any{"url": " https://example.com/logo.png "}},
 	"empty hostname url":    {"logo": map[string]any{"url": "https://:443/logo.png"}},
 	"out of range port url": {"logo": map[string]any{"url": "https://example.com:65536/logo.png"}},

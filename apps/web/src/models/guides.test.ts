@@ -8,6 +8,7 @@ import {
   getStepGuideDomains,
   kebabToLucideIconName,
   lucideIconNameToKebab,
+  mergeGuideMetadataUpdates,
   PUBLIC_DRAFT_HINT,
 } from "./guides";
 
@@ -98,6 +99,57 @@ describe("getStepGuideDomains", () => {
         { url: "https://svelte.dev/tutorial" },
       ]),
     ).toEqual(["svelte.dev"]);
+  });
+});
+
+describe("mergeGuideMetadataUpdates", () => {
+  const freshMetadata = {
+    source: "extension",
+    logo: { url: "https://example.com/old.png" },
+    domains: ["react.dev"],
+  };
+
+  test("clears the logo when the update carries an explicit logo null", () => {
+    const merged = mergeGuideMetadataUpdates(freshMetadata, { logo: null });
+
+    expect(merged).toEqual({ source: "extension", domains: ["react.dev"] });
+    expect(merged).not.toHaveProperty("logo");
+  });
+
+  test("sets the logo from the update onto fresh metadata", () => {
+    expect(
+      mergeGuideMetadataUpdates(freshMetadata, {
+        logo: { icon: "Rocket", backgroundColor: "#abc123" },
+      }),
+    ).toEqual({
+      source: "extension",
+      logo: { icon: "Rocket", backgroundColor: "#abc123" },
+      domains: ["react.dev"],
+    });
+  });
+
+  test("keeps the fresh logo when the update only changes domains", () => {
+    expect(mergeGuideMetadataUpdates(freshMetadata, { domains: ["angular.dev"] })).toEqual({
+      source: "extension",
+      logo: { url: "https://example.com/old.png" },
+      domains: ["angular.dev"],
+    });
+  });
+
+  test("applies excluded domains from the snake_case key", () => {
+    expect(mergeGuideMetadataUpdates(freshMetadata, { excluded_domains: ["react.dev"] })).toEqual({
+      source: "extension",
+      logo: { url: "https://example.com/old.png" },
+      domains: ["react.dev"],
+      excludedDomains: ["react.dev"],
+    });
+  });
+
+  test("clears the logo for a null metadata update", () => {
+    expect(mergeGuideMetadataUpdates(freshMetadata, null)).toEqual({
+      source: "extension",
+      domains: ["react.dev"],
+    });
   });
 });
 

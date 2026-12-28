@@ -25,10 +25,12 @@ function DomainChip({
   hostname,
   faviconServiceUrl,
   onRemove,
+  removeDisabled = false,
 }: {
   hostname: string;
   faviconServiceUrl: string;
   onRemove?: () => void;
+  removeDisabled?: boolean;
 }): React.JSX.Element {
   const [imageError, setImageError] = useState(false);
   const [previousUrl, setPreviousUrl] = useState<string | null>(null);
@@ -59,6 +61,7 @@ function DomainChip({
           type="button"
           variant="ghost"
           size="icon-xs"
+          disabled={removeDisabled}
           aria-label={`Remove ${label}`}
           className="-mr-0.5 size-4 rounded-full text-muted-foreground hover:text-foreground focus-visible:text-foreground"
           onClick={onRemove}
@@ -100,6 +103,7 @@ export function GuideDomainChips({
       hostname={hostname}
       faviconServiceUrl={faviconServiceUrl}
       onRemove={isEditMode ? () => void domains.removeDomain(hostname) : undefined}
+      removeDisabled={domains.isSaving}
     />
   ));
 
@@ -155,7 +159,8 @@ export function GuideDomainChips({
           {domains.probedHostname && probedLabel && (
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent"
+              disabled={domains.isSaving}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void domains.addProbedDomain()}
             >

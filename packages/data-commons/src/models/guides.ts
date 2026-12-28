@@ -3,7 +3,7 @@ import { z } from "zod";
 export const GUIDE_LOGO_BACKGROUND_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 const httpUrlSchema = z.string().refine((value) => {
-  if (value !== value.trim() || !/^https?:\/\//i.test(value)) {
+  if (value !== value.trim() || !/^https?:\/\/[^/\s\\]/i.test(value)) {
     return false;
   }
   try {

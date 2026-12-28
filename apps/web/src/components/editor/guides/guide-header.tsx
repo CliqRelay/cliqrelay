@@ -41,7 +41,9 @@ export function GuideHeader({
     if (!onUpdateGuide) {
       throw new Error("Guide cannot be updated");
     }
-    const result = await onUpdateGuide({ metadata });
+    const metadataWithoutLogo = { ...metadata };
+    delete metadataWithoutLogo.logo;
+    const result = await onUpdateGuide({ metadata: metadataWithoutLogo });
     if (result === false) {
       throw new Error("Guide update failed");
     }
@@ -51,8 +53,9 @@ export function GuideHeader({
     if (!onUpdateGuide) {
       throw new Error("Guide cannot be updated");
     }
+    const metadata = setGuideLogo(guide.metadata, nextLogo);
     const result = await onUpdateGuide({
-      metadata: setGuideLogo(guide.metadata, nextLogo),
+      metadata: nextLogo === null ? { ...metadata, logo: null } : metadata,
     });
     if (result === false) {
       throw new Error("Guide update failed");

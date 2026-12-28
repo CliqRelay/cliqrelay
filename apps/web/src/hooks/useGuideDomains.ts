@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   buildFaviconUrl,
@@ -69,6 +69,8 @@ export function useGuideDomains({
     base: Record<string, unknown> | null | undefined;
     next: Record<string, unknown>;
   } | null>(null);
+  const saveChainRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const inFlightSavesRef = useRef(0);
 
   if (
     pendingMetadata &&
@@ -110,17 +112,27 @@ export function useGuideDomains({
       return false;
     }
     setPendingMetadata({ base: effectiveMetadata, next: nextMetadata });
+    inFlightSavesRef.current += 1;
     setIsSaving(true);
     setError(null);
+    const runSave = saveChainRef.current.then(async () => {
+      try {
+        await onSaveMetadata(nextMetadata);
+        return true;
+      } catch {
+        setPendingMetadata((current) => (current?.next === nextMetadata ? null : current));
+        setError("Failed to save domains. Please try again.");
+        return false;
+      }
+    });
+    saveChainRef.current = runSave;
     try {
-      await onSaveMetadata(nextMetadata);
-      return true;
-    } catch {
-      setPendingMetadata((current) => (current?.next === nextMetadata ? null : current));
-      setError("Failed to save domains. Please try again.");
-      return false;
+      return await runSave;
     } finally {
-      setIsSaving(false);
+      inFlightSavesRef.current -= 1;
+      if (inFlightSavesRef.current === 0) {
+        setIsSaving(false);
+      }
     }
   };
 
