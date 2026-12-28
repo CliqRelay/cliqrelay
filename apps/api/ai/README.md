@@ -54,7 +54,7 @@ tags; add `jsonschema:"description=..."` tags for field descriptions.
 ## Vision
 
 Whether a model supports vision is resolved by `ResolveModelSpec` from known
-model prefixes (`gpt-6-luna`, `gpt-4.1`, `claude-`, `gemini-`, `llava`) or
+model prefixes (`gpt-6-luna`, `claude-`, `gemini-`, `llava`) or
 `-vision` anywhere in the model name. A leading `openai/` prefix on the model ID
 is stripped. `Config.VisionOverride` replaces this detection when set.
 
