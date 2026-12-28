@@ -1,5 +1,12 @@
 {
   "skills": {
+    "developing-genkit-go": {
+      "commit": "e2afeed6be3f5812fcbcedd8eada92a93837f792",
+      "computedHash": "e00ba2638d32e5245fbcba16de36d165a88a1c8632fd6b684653de767b98db7b",
+      "skillPath": "skills/developing-genkit-go/SKILL.md",
+      "source": "genkit-ai/skills",
+      "sourceType": "github"
+    },
     "grill-me": {
       "commit": "d65391149dbb5fe76478e76fa8d5122b2aa5a70e",
       "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
