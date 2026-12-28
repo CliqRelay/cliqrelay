@@ -152,7 +152,7 @@ func TestNewEngine_DisabledWithoutModel(t *testing.T) {
 	require.NoError(t, err)
 
 	// WHEN
-	result, genErr := GenerateData[testOutput](context.Background(), engine, Request{Name: "test", Prompt: "hello"})
+	result, genErr := GenerateData[testOutput](context.Background(), engine, GenerationRequest{Name: "test", Prompt: "hello"})
 
 	// THEN
 	require.ErrorIs(t, genErr, ErrNotConfigured)
@@ -201,14 +201,14 @@ func TestGenerateData_DecodesStructuredOutput(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+			engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, GenerationRequest) (*genkitaipb.ModelResponse, error) {
 				resp := textResponse(tc.text)
 				resp.FinishReason = tc.finishReason
 				return resp, tc.generateErr
 			})
 
 			// WHEN
-			result, err := GenerateData[testOutput](context.Background(), engine, Request{Name: "test", Prompt: "prompt"})
+			result, err := GenerateData[testOutput](context.Background(), engine, GenerationRequest{Name: "test", Prompt: "prompt"})
 
 			// THEN
 			if tc.wantErr != nil {
@@ -230,12 +230,12 @@ func TestGenerateData_GenkitInvalidOutputMapsToInvalidOutput(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, GenerationRequest) (*genkitaipb.ModelResponse, error) {
 		return nil, status.Errorf(status.ErrInvalidOutput, "model failed to generate output matching expected schema")
 	})
 
 	// WHEN
-	_, err := GenerateData[testOutput](context.Background(), engine, Request{Name: "test", Prompt: "prompt"})
+	_, err := GenerateData[testOutput](context.Background(), engine, GenerationRequest{Name: "test", Prompt: "prompt"})
 
 	// THEN
 	require.ErrorIs(t, err, ErrInvalidOutput)
@@ -277,13 +277,13 @@ func TestGenerateData_MediaAttachments(t *testing.T) {
 
 			// GIVEN
 			var capturedMedia int
-			engine := newFakeEngine(tc.spec, func(_ context.Context, _ *Engine, req Request) (*genkitaipb.ModelResponse, error) {
+			engine := newFakeEngine(tc.spec, func(_ context.Context, _ *Engine, req GenerationRequest) (*genkitaipb.ModelResponse, error) {
 				capturedMedia = len(req.Media)
 				return textResponse(`{"title":"T","summary":"S"}`), nil
 			})
 
 			// WHEN
-			result, err := GenerateData[testOutput](context.Background(), engine, Request{Name: "test", Prompt: "p", Media: tc.promptMedia})
+			result, err := GenerateData[testOutput](context.Background(), engine, GenerationRequest{Name: "test", Prompt: "p", Media: tc.promptMedia})
 
 			// THEN
 			require.NoError(t, err)
@@ -297,12 +297,12 @@ func TestGenerateText_ReturnsText(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "llama3.2"}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "llama3.2"}, func(context.Context, *Engine, GenerationRequest) (*genkitaipb.ModelResponse, error) {
 		return textResponse("plain text result"), nil
 	})
 
 	// WHEN
-	result, err := GenerateText(context.Background(), engine, Request{Name: "test", Prompt: "p"})
+	result, err := GenerateText(context.Background(), engine, GenerationRequest{Name: "test", Prompt: "p"})
 
 	// THEN
 	require.NoError(t, err)
@@ -328,14 +328,14 @@ func TestGenerateText_AbnormalFinishIsModelFailure(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+			engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(context.Context, *Engine, GenerationRequest) (*genkitaipb.ModelResponse, error) {
 				resp := textResponse("")
 				resp.FinishReason = tc.finishReason
 				return resp, nil
 			})
 
 			// WHEN
-			result, err := GenerateText(context.Background(), engine, Request{Name: "test", Prompt: "p"})
+			result, err := GenerateText(context.Background(), engine, GenerationRequest{Name: "test", Prompt: "p"})
 
 			// THEN
 			require.ErrorIs(t, err, ErrModelFailure)
@@ -382,14 +382,14 @@ func TestGenerate_ForwardsCallerContextWithTimeout(t *testing.T) {
 
 	// GIVEN
 	var capturedCtx context.Context
-	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ GenerationRequest) (*genkitaipb.ModelResponse, error) {
 		capturedCtx = ctx
 		return textResponse("ok"), nil
 	})
 	parent := context.WithValue(context.Background(), ctxKey("k"), "v")
 
 	// WHEN
-	_, err := GenerateText(parent, engine, Request{Name: "test", Prompt: "p"})
+	_, err := GenerateText(parent, engine, GenerationRequest{Name: "test", Prompt: "p"})
 
 	// THEN
 	require.NoError(t, err)
@@ -404,14 +404,14 @@ func TestGenerate_CancelledContextWrapsContextError(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ GenerationRequest) (*genkitaipb.ModelResponse, error) {
 		return nil, ctx.Err()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	// WHEN
-	_, err := GenerateText(ctx, engine, Request{Name: "test", Prompt: "p"})
+	_, err := GenerateText(ctx, engine, GenerationRequest{Name: "test", Prompt: "p"})
 
 	// THEN
 	require.ErrorIs(t, err, ErrModelFailure)
@@ -428,7 +428,7 @@ func TestGenerateText_RealGenkitPath(t *testing.T) {
 	media := []byte("png-bytes")
 
 	// WHEN
-	result, err := GenerateText(context.Background(), engine, Request{
+	result, err := GenerateText(context.Background(), engine, GenerationRequest{
 		Name:   "test",
 		System: "You are concise.",
 		Prompt: "Say hello",
@@ -466,7 +466,7 @@ func TestGenerateData_RealGenkitPath(t *testing.T) {
 	require.NoError(t, err)
 
 	// WHEN
-	result, err := GenerateData[testOutput](context.Background(), engine, Request{
+	result, err := GenerateData[testOutput](context.Background(), engine, GenerationRequest{
 		Name:   "test",
 		System: "You are concise.",
 		Prompt: "Summarize this step",
@@ -496,7 +496,7 @@ func TestGenerateData_RealGenkitPath_InvalidOutputIncludesRawText(t *testing.T) 
 	require.NoError(t, err)
 
 	// WHEN
-	_, err = GenerateData[testOutput](context.Background(), engine, Request{Name: "test", Prompt: "prompt"})
+	_, err = GenerateData[testOutput](context.Background(), engine, GenerationRequest{Name: "test", Prompt: "prompt"})
 
 	// THEN
 	require.ErrorIs(t, err, ErrInvalidOutput)
@@ -515,7 +515,7 @@ func TestGenerate_LogsMetadataWithoutSecrets(t *testing.T) {
 	engine.logger = slog.New(slog.NewTextHandler(&buf, nil))
 
 	// WHEN
-	_, err = GenerateData[testOutput](context.Background(), engine, Request{
+	_, err = GenerateData[testOutput](context.Background(), engine, GenerationRequest{
 		Name:   "summarize-step",
 		Prompt: "SECRET_PROMPT_TEXT",
 		Media:  []MediaPart{{Data: []byte("SECRET_MEDIA_BYTES"), MimeType: "image/png"}},

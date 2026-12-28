@@ -18,7 +18,7 @@ import (
 const defaultBaseURL = "https://api.openai.com/v1"
 const defaultRequestTimeout = 60 * time.Second
 
-type generateFunc func(ctx context.Context, e *Engine, req Request) (*genkitaipb.ModelResponse, error)
+type generateFunc func(ctx context.Context, e *Engine, req GenerationRequest) (*genkitaipb.ModelResponse, error)
 
 type Engine struct {
 	g        *genkit.Genkit
@@ -135,7 +135,7 @@ func (e *Engine) Genkit() *genkit.Genkit {
 	return e.g
 }
 
-func generateOptions(e *Engine, req Request) []genkitaipb.GenerateOption {
+func generateOptions(e *Engine, req GenerationRequest) []genkitaipb.GenerateOption {
 	opts := []genkitaipb.GenerateOption{
 		genkitaipb.WithModelName(e.modelRef),
 	}
@@ -155,10 +155,10 @@ func generateOptions(e *Engine, req Request) []genkitaipb.GenerateOption {
 	return opts
 }
 
-func runGenerateText(ctx context.Context, e *Engine, req Request) (*genkitaipb.ModelResponse, error) {
+func runGenerateText(ctx context.Context, e *Engine, req GenerationRequest) (*genkitaipb.ModelResponse, error) {
 	return genkit.Generate(ctx, e.g, generateOptions(e, req)...)
 }
 
-func runGenerateData[Out any](ctx context.Context, e *Engine, req Request) (*Out, *genkitaipb.ModelResponse, error) {
+func runGenerateData[Out any](ctx context.Context, e *Engine, req GenerationRequest) (*Out, *genkitaipb.ModelResponse, error) {
 	return genkit.GenerateData[Out](ctx, e.g, generateOptions(e, req)...)
 }

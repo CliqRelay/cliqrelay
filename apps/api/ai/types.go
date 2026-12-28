@@ -16,7 +16,7 @@ type MediaPart struct {
 	MimeType string
 }
 
-type Request struct {
+type GenerationRequest struct {
 	Name   string
 	System string
 	Prompt string

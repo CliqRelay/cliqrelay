@@ -12,7 +12,7 @@ import (
 	"github.com/firebase/genkit/go/core/status"
 )
 
-func GenerateData[Out any](ctx context.Context, e *Engine, req Request) (Result[Out], error) {
+func GenerateData[Out any](ctx context.Context, e *Engine, req GenerationRequest) (Result[Out], error) {
 	var zero Result[Out]
 
 	start := time.Now()
@@ -30,7 +30,7 @@ func GenerateData[Out any](ctx context.Context, e *Engine, req Request) (Result[
 	}, nil
 }
 
-func GenerateText(ctx context.Context, e *Engine, req Request) (Result[string], error) {
+func GenerateText(ctx context.Context, e *Engine, req GenerationRequest) (Result[string], error) {
 	var zero Result[string]
 
 	start := time.Now()
@@ -48,14 +48,14 @@ func GenerateText(ctx context.Context, e *Engine, req Request) (Result[string], 
 	}, nil
 }
 
-func (e *Engine) callText(ctx context.Context, req Request) (string, bool, error) {
+func (e *Engine) callText(ctx context.Context, req GenerationRequest) (string, bool, error) {
 	if e == nil || !e.Enabled() {
 		e.logCall(req.Name, e.modelID(), 0, false, ErrNotConfigured)
 		return "", false, ErrNotConfigured
 	}
 
 	start := time.Now()
-	req, visionUsed := e.prepareRequest(req)
+	req, visionUsed := e.prepareGenerationRequest(req)
 
 	callCtx, cancel := e.callContext(ctx)
 	defer cancel()
@@ -98,21 +98,21 @@ func abnormalFinishError(resp *genkitaipb.ModelResponse) error {
 	return fmt.Errorf("%w: generation finished with reason %q", ErrModelFailure, resp.FinishReason)
 }
 
-func (e *Engine) generateText(ctx context.Context, req Request) (*genkitaipb.ModelResponse, error) {
+func (e *Engine) generateText(ctx context.Context, req GenerationRequest) (*genkitaipb.ModelResponse, error) {
 	if e.generate != nil {
 		return e.generate(ctx, e, req)
 	}
 	return runGenerateText(ctx, e, req)
 }
 
-func callData[Out any](ctx context.Context, e *Engine, req Request) (*Out, string, bool, error) {
+func callData[Out any](ctx context.Context, e *Engine, req GenerationRequest) (*Out, string, bool, error) {
 	if e == nil || !e.Enabled() {
 		e.logCall(req.Name, e.modelID(), 0, false, ErrNotConfigured)
 		return nil, "", false, ErrNotConfigured
 	}
 
 	start := time.Now()
-	req, visionUsed := e.prepareRequest(req)
+	req, visionUsed := e.prepareGenerationRequest(req)
 
 	callCtx, cancel := e.callContext(ctx)
 	defer cancel()
@@ -138,14 +138,14 @@ func callData[Out any](ctx context.Context, e *Engine, req Request) (*Out, strin
 	return out, responseText(resp), visionUsed, nil
 }
 
-func generateData[Out any](ctx context.Context, e *Engine, req Request) (*Out, *genkitaipb.ModelResponse, error) {
+func generateData[Out any](ctx context.Context, e *Engine, req GenerationRequest) (*Out, *genkitaipb.ModelResponse, error) {
 	if e.generate != nil {
 		return decodeGeneratedData[Out](ctx, e, req)
 	}
 	return runGenerateData[Out](ctx, e, req)
 }
 
-func decodeGeneratedData[Out any](ctx context.Context, e *Engine, req Request) (*Out, *genkitaipb.ModelResponse, error) {
+func decodeGeneratedData[Out any](ctx context.Context, e *Engine, req GenerationRequest) (*Out, *genkitaipb.ModelResponse, error) {
 	resp, err := e.generate(ctx, e, req)
 	if err != nil {
 		return nil, resp, err
@@ -182,7 +182,7 @@ func (e *Engine) modelID() string {
 	return e.spec.ID
 }
 
-func (e *Engine) prepareRequest(req Request) (Request, bool) {
+func (e *Engine) prepareGenerationRequest(req GenerationRequest) (GenerationRequest, bool) {
 	if !e.SupportsVision() || len(req.Media) == 0 {
 		req.Media = nil
 		return req, false
