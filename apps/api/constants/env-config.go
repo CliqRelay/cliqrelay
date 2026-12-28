@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -31,6 +32,11 @@ type EnvConfig struct {
 	Port                  string
 	GoEnvironment         string
 	LogLevel              string
+	OpenAIBaseURL         string
+	OpenAIAPIKey          string
+	OpenAIModel           string
+	AIModelSupportsVision *bool
+	AIRequestTimeout      time.Duration
 }
 
 func LoadEnvConfig() *EnvConfig {
@@ -67,9 +73,41 @@ func LoadEnvConfig() *EnvConfig {
 		Port:                  defaultEnv("PORT", "8080"),
 		GoEnvironment:         defaultEnv("GO_ENV", "development"),
 		LogLevel:              defaultEnv("LOG_LEVEL", "debug"),
+		OpenAIBaseURL:         defaultEnv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+		OpenAIAPIKey:          os.Getenv("OPENAI_API_KEY"),
+		OpenAIModel:           os.Getenv("OPENAI_MODEL"),
+		AIModelSupportsVision: parseVisionOverride(),
+		AIRequestTimeout:      parseAIRequestTimeout(),
 	}
 
 	return envConfig
+}
+
+func parseVisionOverride() *bool {
+	raw, ok := os.LookupEnv("AI_MODEL_SUPPORTS_VISION")
+	if !ok {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "true":
+		return new(true)
+	case "false":
+		return new(false)
+	default:
+		return nil
+	}
+}
+
+func parseAIRequestTimeout() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("AI_REQUEST_TIMEOUT"))
+	if raw == "" {
+		return 60 * time.Second
+	}
+	timeout, err := time.ParseDuration(raw)
+	if err != nil || timeout <= 0 {
+		return 60 * time.Second
+	}
+	return timeout
 }
 
 func defaultEnv(key, fallback string) string {
