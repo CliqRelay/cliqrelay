@@ -1,14 +1,22 @@
 import { ApiError } from "@repo/api-client";
+import {
+  buildFaviconLogoFromUrl,
+  getGuideLogo,
+  normalizeGuideDomain,
+  type GuideLogo,
+} from "@repo/data-commons";
 
 import { OutboxPermanentError } from "./outbox-api.service";
 import type { OutboxStepStateRepository } from "./outbox-step-state.repository";
 import type { OutboxRepository } from "./outbox.repository";
+import { env } from "@/constants/env";
 import type {
   LocalBlob,
   LocalSession,
   LocalStep,
   OutboxApi,
   OutboxFailureKind,
+  OutboxLifecycle,
   PushStepInput,
   RecordingLifecycleStore,
 } from "@/models";
@@ -59,7 +67,7 @@ const measureBlob = async (blob: Blob): Promise<{ width: number; height: number 
 type OutboxPusherDeps = {
   repository: Pick<
     OutboxRepository,
-    "markStepUploading" | "markStepSynced" | "setSessionGuideId"
+    "markStepUploading" | "markStepSynced" | "setSessionGuideId" | "listSteps"
   > & {
     getBlob: (id: string) => Promise<LocalBlob | undefined>;
   };
@@ -82,31 +90,58 @@ export const createOutboxPusher = ({
   measureImage = measureBlob,
   now = () => new Date(),
 }: OutboxPusherDeps) => {
-  const hasFreshPendingStart = async (): Promise<boolean> => {
+  const getFreshPendingStart = async (
+    session: LocalSession,
+  ): Promise<OutboxLifecycle["pendingStart"]> => {
     const { pendingStart } = await lifecycleStore.get();
     if (!pendingStart) {
-      return false;
+      return undefined;
     }
 
     const startedAt = Date.parse(pendingStart.startedAt);
-    return (
-      !Number.isNaN(startedAt) && now().getTime() - startedAt <= RECORDING_PENDING_START_TTL_MS
-    );
+    const isFresh =
+      !Number.isNaN(startedAt) && now().getTime() - startedAt <= RECORDING_PENDING_START_TTL_MS;
+    const belongsToSession =
+      pendingStart.clientGuideId === session.clientGuideId &&
+      (pendingStart.userId === undefined || pendingStart.userId === session.userId);
+    return isFresh && belongsToSession ? pendingStart : undefined;
   };
+
+  const firstStepLogo = async (sessionId: string): Promise<GuideLogo | undefined> => {
+    const steps = await repository.listSteps(sessionId);
+    for (const step of steps) {
+      const hostname = normalizeGuideDomain(step.url);
+      if (hostname) {
+        return buildFaviconLogoFromUrl(step.url, env.VITE_FAVICON_SERVICE_URL) ?? undefined;
+      }
+    }
+    return undefined;
+  };
+
+  const logoBackfilledGuideIds = new Set<string>();
 
   const ensureGuide = async (session: LocalSession): Promise<string> => {
     if (session.guideId) {
       return session.guideId;
     }
 
-    if (!(await hasFreshPendingStart())) {
+    const pendingStart = await getFreshPendingStart(session);
+    if (!pendingStart) {
       throw new OutboxPermanentError("guide-required", "Local session has no guide to upload to");
+    }
+
+    const teamId = (await getActiveTeamId()) ?? "";
+    const teamMatches = pendingStart.teamId === undefined || pendingStart.teamId === teamId;
+    let logo = teamMatches ? pendingStart.logo : undefined;
+    if (teamMatches && !logo) {
+      logo = await firstStepLogo(session.id);
     }
 
     const guide = await api.createGuide({
       title: guideTitleForSession(session),
-      teamId: (await getActiveTeamId()) ?? "",
+      teamId,
       clientGuideId: session.clientGuideId,
+      ...(logo ? { logo } : {}),
     });
     await repository.setSessionGuideId(session.id, guide.id);
     return guide.id;
@@ -151,6 +186,27 @@ export const createOutboxPusher = ({
     return replace.url || undefined;
   };
 
+  const backfillGuideLogo = async (guideId: string, sessionId: string): Promise<void> => {
+    if (logoBackfilledGuideIds.has(guideId)) {
+      return;
+    }
+    try {
+      const metadata = await api.getGuideMetadata(guideId);
+      if (getGuideLogo(metadata)) {
+        logoBackfilledGuideIds.add(guideId);
+        return;
+      }
+      const logo = await firstStepLogo(sessionId);
+      if (!logo) {
+        return;
+      }
+      await api.updateGuideMetadata(guideId, { ...metadata, logo });
+      logoBackfilledGuideIds.add(guideId);
+    } catch (error) {
+      console.warn("[background] Failed to backfill guide logo:", error);
+    }
+  };
+
   const pushStep = async ({ step, guideId, insertAfterStepId }: PushStepInput): Promise<void> => {
     await repository.markStepUploading(step.id, now());
 
@@ -189,6 +245,8 @@ export const createOutboxPusher = ({
       ...(serverScreenshotUrl ? { serverScreenshotUrl } : {}),
       now: now(),
     });
+
+    await backfillGuideLogo(guideId, step.sessionId);
   };
 
   return { ensureGuide, pushStep };

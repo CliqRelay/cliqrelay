@@ -28,6 +28,15 @@ export default defineConfig({
         plugins: [storybookTest({ configDir: path.resolve(__dirname, ".storybook") })],
         test: {
           name: "storybook",
+          env: {
+            VITE_EXTENSION_ID: "test-extension-id",
+            VITE_AUTHULA_URL: "http://localhost:8080/api/auth",
+            VITE_BASE_URL: "http://localhost:3000",
+            VITE_APP_SITE_URL: "https://cliqrelay.com",
+            VITE_APP_NAME: "CliqRelay",
+            VITE_FAVICON_SERVICE_URL:
+              "https://favicon.example.com/{hostname}?larger=true&throw-error-on-404=true",
+          },
           browser: {
             enabled: true,
             headless: true,

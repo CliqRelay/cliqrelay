@@ -289,7 +289,12 @@ describe("session manager commands", () => {
         lifecycle: {
           status: "idle",
           isSignedOut: false,
-          pendingStart: { clientGuideId: "client-guide-1", startedAt: NOW },
+          pendingStart: {
+            clientGuideId: "client-guide-1",
+            startedAt: NOW,
+            userId: "user-1",
+            teamId: "team-1",
+          },
         },
       });
 
@@ -303,6 +308,26 @@ describe("session manager commands", () => {
       expect(scheduler.start).toHaveBeenCalled();
       expect(drainer.drainAll).toHaveBeenCalled();
       expect(readLifecycle()).toMatchObject({ status: "recording", sessionId: "session-1" });
+    });
+
+    test("creates the guide with a favicon logo from the active tab", async () => {
+      const { manager } = setup({
+        lifecycle: { status: "idle", isSignedOut: false },
+        activeTab: { tabId: 7, title: "Angular", url: "https://angular.dev", windowId: 2 },
+      });
+
+      await manager.handleSidePanelCommand(command({ command: "start_recording" }));
+
+      expect(apiMock.guides.createGuide).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: {
+            logo: {
+              url: "https://favicon.example.com/angular.dev?larger=true&throw-error-on-404=true",
+            },
+          },
+        }),
+        {},
+      );
     });
 
     test("pins the active tab when recording starts", async () => {

@@ -30,6 +30,11 @@ func TestUpdateGuideHandler(t *testing.T) {
 		wantMessage string
 	}{
 		{name: "updates the guide with its metadata", payload: types.UpdateGuideRequest{Title: new("Updated Title"), Metadata: map[string]any{"source": "extension"}}, wantStatus: http.StatusOK},
+		{name: "rejects an invalid logo", payload: types.UpdateGuideRequest{Metadata: map[string]any{"logo": map[string]any{"icon": "Rocket", "background_color": "blue"}}}, wantStatus: http.StatusUnprocessableEntity, wantMessage: "invalid metadata.logo"},
+		{name: "updates the guide with a url logo", payload: types.UpdateGuideRequest{Metadata: map[string]any{"logo": map[string]any{"url": "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true"}}}, wantStatus: http.StatusOK},
+		{name: "rejects a logo with a named colour", payload: types.UpdateGuideRequest{Metadata: map[string]any{"logo": map[string]any{"icon": "Rocket", "background_color": "red"}}}, wantStatus: http.StatusUnprocessableEntity, wantMessage: "invalid metadata.logo"},
+		{name: "updates the guide with domains", payload: types.UpdateGuideRequest{Metadata: map[string]any{"domains": []any{"react.dev"}, "excluded_domains": []any{"vuejs.org"}}}, wantStatus: http.StatusOK},
+		{name: "rejects an invalid excluded domain", payload: types.UpdateGuideRequest{Metadata: map[string]any{"excluded_domains": []any{"localhost"}}}, wantStatus: http.StatusUnprocessableEntity, wantMessage: "invalid metadata.excluded_domains"},
 		{name: "rejects a malformed body", rawBody: "{invalid json}", wantStatus: http.StatusUnprocessableEntity, wantMessage: "invalid character"},
 		{name: "rejects a title that is too long", payload: types.UpdateGuideRequest{Title: new(strings.Repeat("a", 256))}, wantStatus: http.StatusUnprocessableEntity, wantMessage: "failed on the 'lte' tag"},
 		{name: "rejects an actor who cannot edit the guide", payload: types.UpdateGuideRequest{Title: new("Test")}, authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusForbidden, wantMessage: constants.ErrGuideEditDenied.Error()},

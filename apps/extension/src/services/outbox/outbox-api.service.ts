@@ -49,6 +49,7 @@ export const createOutboxApi = (): OutboxApi => ({
         title: input.title,
         teamId: input.teamId,
         clientGuideId: input.clientGuideId,
+        ...(input.logo ? { metadata: { logo: input.logo } } : {}),
       },
       await withCsrf(),
     );
@@ -57,6 +58,15 @@ export const createOutboxApi = (): OutboxApi => ({
 
   deleteGuide: async (guideId) => {
     await api.guides.deleteGuide(guideId, await withCsrf());
+  },
+
+  getGuideMetadata: async (guideId) => {
+    const response = await api.guides.getGuideById(guideId, await withCsrf());
+    return response.guide?.metadata ?? null;
+  },
+
+  updateGuideMetadata: async (guideId, metadata) => {
+    await api.guides.updateGuide(guideId, { metadata }, await withCsrf());
   },
 
   createStep: async (input) => {

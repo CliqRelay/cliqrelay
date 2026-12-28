@@ -57,6 +57,7 @@ func TestGuidesService_CreateWithClientGuideID_ExistingGuide(t *testing.T) {
 		{name: "replays the existing guide without emitting"},
 		{name: "conflicts when the title changed", title: "Different title", wantErrs: []error{constants.ErrClientIDConflict}},
 		{name: "conflicts when the metadata changed", metadata: map[string]any{"source": "web"}, wantErrs: []error{constants.ErrClientIDConflict}},
+		{name: "replays when only the logo changed after create", metadata: map[string]any{"source": "extension", "logo": map[string]any{"url": "https://example.com/f.png"}}},
 		{name: "conflicts when the client id belongs to another user", creator: "another-user", wantErrs: []error{constants.ErrClientIDConflict}},
 		{name: "reports a deleted guide", deletedAt: new(time.Now()), wantErrs: []error{constants.ErrClientIDConflict, constants.ErrGuideDeleted}},
 	}

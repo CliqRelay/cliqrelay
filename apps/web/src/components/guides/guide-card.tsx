@@ -16,9 +16,10 @@ import {
 } from "lucide-react";
 
 import type { Guide, Visibility } from "@repo/api-client";
-import { AppUserRole, hasMinimumRole } from "@repo/data-commons";
+import { AppUserRole, getGuideLogo, hasMinimumRole } from "@repo/data-commons";
 
 import { RoleGuard } from "../shared/role-guard";
+import { GuideLogo } from "./guide-logo";
 import { GuideStatusBadge } from "./guide-status-badge";
 import { GuideVisibilityBadge } from "./guide-visibility-badge";
 import { GuideVisibilityDialog } from "./guide-visibility-dialog";
@@ -139,15 +140,18 @@ export function GuideCard({
           )}
         </CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col gap-1 px-5">
-          <div className="space-y-1">
-            <CardTitle className="line-clamp-2 text-[15px] leading-snug font-semibold">
-              {guide.title}
-            </CardTitle>
-            {guide.description && (
-              <CardDescription className="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
-                {guide.description}
-              </CardDescription>
-            )}
+          <div className="flex items-start gap-2.5">
+            <GuideLogo logo={getGuideLogo(guide.metadata)} className="size-9" />
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="line-clamp-2 text-[15px] leading-snug font-semibold">
+                {guide.title}
+              </CardTitle>
+              {guide.description && (
+                <CardDescription className="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
+                  {guide.description}
+                </CardDescription>
+              )}
+            </div>
           </div>
           {guide.creator?.name && (
             <div className="mt-auto flex items-center gap-1 pt-2 text-[11px] text-muted-foreground/50">

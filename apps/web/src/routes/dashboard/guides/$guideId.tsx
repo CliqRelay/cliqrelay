@@ -20,6 +20,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ExtensionSlotKeys } from "@/constants/extension-slots";
 import { useStepMediaReplace } from "@/hooks/useStepMediaReplace";
 import { toast } from "@/lib/toast";
+import { mergeGuideMetadataUpdates } from "@/models/guides";
 import { updateGuide } from "@/server-fns/guides";
 import { useOrgStore } from "@/stores";
 import { invalidateGuideLists } from "@/utils/guides-cache.utils";
@@ -128,29 +129,53 @@ function GuideDetailPage() {
     });
   };
 
-  const handleUpdateGuide = async (updates: { title?: string; description?: string | null }) => {
+  const handleUpdateGuide = async (updates: {
+    title?: string;
+    description?: string | null;
+    metadata?: Record<string, unknown> | null;
+  }): Promise<boolean> => {
     try {
       if (!currentGuide?.id) {
-        return;
+        return false;
+      }
+
+      let effectiveUpdates = updates;
+      if (updates.metadata !== undefined) {
+        const freshGuide = (await guideQuery.refetch()).data?.guide ?? currentGuide;
+        effectiveUpdates = {
+          ...updates,
+          metadata: mergeGuideMetadataUpdates(
+            freshGuide.metadata as Record<string, unknown> | null | undefined,
+            updates.metadata,
+          ),
+        };
       }
 
       const updatedGuide = await updateGuide({
         data: {
           guideId: currentGuide.id,
-          input: updates,
+          input: effectiveUpdates,
         },
       });
       if (!updatedGuide) {
-        return;
+        return false;
       }
-      if (updates.title !== undefined || updates.description !== undefined) {
+      if (
+        updates.title !== undefined ||
+        updates.description !== undefined ||
+        updates.metadata !== undefined
+      ) {
         queryClient.setQueryData(
           api.guides.getGetGuideByIdQueryKey(currentGuide.id),
           (old: unknown) => {
             const prev = (old as { guide?: Guide | null } | undefined)?.guide ?? currentGuide;
             const mergedGuide: Guide = {
               ...prev,
-              ...updatedGuide,
+              ...(updates.title !== undefined ? { title: updatedGuide.title } : {}),
+              ...(updates.description !== undefined
+                ? { description: updatedGuide.description }
+                : {}),
+              ...(updates.metadata !== undefined ? { metadata: updatedGuide.metadata } : {}),
               isStarred: prev.isStarred,
               creator: updatedGuide.creator ?? prev.creator,
             };
@@ -159,10 +184,12 @@ function GuideDetailPage() {
         );
       }
       invalidateGuideLists(queryClient);
+      return true;
     } catch (error) {
       toast.error("Error", {
         description: error instanceof Error ? error.message : "Failed to save",
       });
+      return false;
     }
   };
 

@@ -110,13 +110,15 @@ export const createSessionManager = ({
     lifecycleStore,
     repository,
     resolveUserId: async () => (await authulaClient.core.getMe()).user.id,
-    createGuide: async ({ clientGuideId }) => {
+    resolveTeamId: getActiveTeamId,
+    createGuide: async ({ clientGuideId, logo }) => {
       const teamId = await getActiveTeamId();
       const response = await api.guides.createGuide(
         {
           title: createGuideTitle(),
           teamId: teamId ?? "",
           clientGuideId,
+          ...(logo ? { metadata: { logo } } : {}),
         },
         await withCsrf(),
       );
@@ -252,7 +254,7 @@ export const createSessionManager = ({
       await lifecycleStore.patch({ tabId: undefined, pinnedTab: undefined });
     } else {
       await finalizeActiveTyping();
-      await lifecycleStore.patch({ isSignedOut: true });
+      await lifecycleStore.patch({ isSignedOut: true, pendingStart: undefined });
     }
 
     drainer.pause();
@@ -424,7 +426,7 @@ export const createSessionManager = ({
         }
 
         try {
-          await recordingSession.start();
+          await recordingSession.start(activeTab.url);
         } catch (error) {
           await stream.stop();
           if (isUnauthorizedError(error)) {
