@@ -1,6 +1,7 @@
 package constants
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ func TestParseVisionOverride(t *testing.T) {
 		want  *bool
 	}{
 		{name: "unset means nil", value: nil, want: nil},
+		{name: "empty means nil", value: new(""), want: nil},
 		{name: "true", value: new("true"), want: new(true)},
 		{name: "false", value: new("false"), want: new(false)},
 		{name: "invalid value means nil", value: new("yes"), want: nil},
@@ -23,8 +25,15 @@ func TestParseVisionOverride(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.value == nil {
-				t.Setenv("AI_MODEL_SUPPORTS_VISION", "")
-				// t.Setenv always sets; clear via empty handled as unset-equivalent below.
+				previous, existed := os.LookupEnv("AI_MODEL_SUPPORTS_VISION")
+				require.NoError(t, os.Unsetenv("AI_MODEL_SUPPORTS_VISION"))
+				t.Cleanup(func() {
+					if existed {
+						_ = os.Setenv("AI_MODEL_SUPPORTS_VISION", previous)
+					} else {
+						_ = os.Unsetenv("AI_MODEL_SUPPORTS_VISION")
+					}
+				})
 			} else {
 				t.Setenv("AI_MODEL_SUPPORTS_VISION", *tc.value)
 			}

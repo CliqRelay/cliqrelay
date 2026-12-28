@@ -55,13 +55,16 @@ func NewEngine(cfg Config) (*Engine, error) {
 	}
 
 	engine.modelRef = "openai/" + engine.spec.ID
-	engine.g = genkit.Init(context.Background(), genkit.WithPlugins(
-		&compat_oai.OpenAICompatible{
-			Provider: "openai",
-			APIKey:   apiKey,
-			BaseURL:  baseURL,
-		},
-	))
+	engine.g = genkit.Init(context.Background(),
+		genkit.WithExperimental(),
+		genkit.WithPlugins(
+			&compat_oai.OpenAICompatible{
+				Provider: "openai",
+				APIKey:   apiKey,
+				BaseURL:  baseURL,
+			},
+		),
+	)
 
 	return engine, nil
 }
@@ -83,6 +86,13 @@ func (e *Engine) Model() ModelSpec {
 
 func (e *Engine) SupportsVision() bool {
 	return e != nil && e.spec.SupportsVision
+}
+
+func (e *Engine) Genkit() *genkit.Genkit {
+	if e == nil {
+		return nil
+	}
+	return e.g
 }
 
 func runGenerate(ctx context.Context, e *Engine, req Request, out any) (string, error) {

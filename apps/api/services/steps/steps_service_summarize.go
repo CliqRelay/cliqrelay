@@ -108,7 +108,12 @@ func (s *StepsService) SummarizeAllSteps(ctx context.Context, actor *authulamode
 			continue
 		}
 
-		semaphore <- struct{}{}
+		select {
+		case semaphore <- struct{}{}:
+		case <-ctx.Done():
+			results[index] = cancelledResult(step)
+			continue
+		}
 		if ctx.Err() != nil {
 			<-semaphore
 			results[index] = cancelledResult(step)
@@ -314,7 +319,7 @@ func cancelledResult(step *models.Step) *types.StepSummarizeResult {
 
 func failedResult(step *models.Step, ctx context.Context) *types.StepSummarizeResult {
 	message := "summarization failed"
-	if ctx.Err() != nil || errors.Is(ctx.Err(), context.Canceled) {
+	if errors.Is(ctx.Err(), context.Canceled) {
 		message = "cancelled"
 	}
 	return &types.StepSummarizeResult{

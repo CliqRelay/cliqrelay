@@ -10,7 +10,7 @@ The module owns one shared `*genkit.Genkit` instance, created once in bootstrap.
 2. Build an `ai.Request` with `Name`, `System`, `Prompt`, and optional `Media` parts (`ai.MediaPart{Data, MimeType}`).
 3. Call `ai.GenerateData[YourOutput](ctx, engine, req)` for structured output, or `ai.GenerateText(ctx, engine, req)` for plain text.
 4. Define a small feature port interface around those calls for unit tests, and replace the port with a fake in tests. Do not exercise a live model in unit tests.
-5. Handle `ai.ErrInvalidOutput` (wraps the raw model text) for feature-specific fallback or retry policy. `ai.ErrModelFailure` means the model call failed. `ai.ErrNotConfigured` means no model is configured (`OPENAI_MODEL` empty); the engine is disabled and Genkit is not initialised.
+5. Handle `ai.ErrInvalidOutput` (includes the raw model text when available) for feature-specific fallback or retry policy. `ai.ErrModelFailure` means the model call failed. `ai.ErrNotConfigured` means no model is configured (`OPENAI_MODEL` empty); the engine is disabled and Genkit is not initialised.
 
 Media parts are attached only when the model supports vision. A non-vision model never receives media, defensively, even if the request carries it. `Result.VisionUsed` is true only when a media part was actually attached to the accepted call.
 

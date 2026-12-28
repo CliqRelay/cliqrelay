@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,72 +20,6 @@ import (
 	"github.com/CliqRelay/cliqrelay/tests"
 	"github.com/CliqRelay/cliqrelay/types"
 )
-
-type fakeStepSummarizer struct {
-	enabled bool
-	vision  bool
-	delay   time.Duration
-	err     error
-	failFor map[string]bool
-
-	mu      sync.Mutex
-	inputs  []types.StepSummaryInput
-	current atomic.Int32
-	maxSeen atomic.Int32
-}
-
-func newFakeStepSummarizer() *fakeStepSummarizer {
-	return &fakeStepSummarizer{enabled: true}
-}
-
-func (f *fakeStepSummarizer) Enabled() bool { return f.enabled }
-
-func (f *fakeStepSummarizer) SupportsVision() bool { return f.vision }
-
-func (f *fakeStepSummarizer) Summarize(ctx context.Context, input types.StepSummaryInput) (types.StepSummaryResult, error) {
-	now := f.current.Add(1)
-	for {
-		max := f.maxSeen.Load()
-		if now <= max || f.maxSeen.CompareAndSwap(max, now) {
-			break
-		}
-	}
-	defer f.current.Add(-1)
-
-	f.mu.Lock()
-	f.inputs = append(f.inputs, input)
-	f.mu.Unlock()
-
-	if f.delay > 0 {
-		select {
-		case <-time.After(f.delay):
-		case <-ctx.Done():
-			return types.StepSummaryResult{}, ctx.Err()
-		}
-	}
-
-	key := ""
-	if input.ActionText != nil {
-		key = *input.ActionText
-	}
-	if f.failFor != nil && f.failFor[key] {
-		return types.StepSummaryResult{}, constants.ErrAISummarizationFailed
-	}
-	if f.err != nil {
-		return types.StepSummaryResult{}, f.err
-	}
-
-	return types.StepSummaryResult{
-		Output:     types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."},
-		VisionUsed: len(input.ImageData) > 0,
-	}, nil
-}
-
-func (f *fakeStepSummarizer) capturedInputs() []types.StepSummaryInput {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]types.StepSummaryInput(nil), f.inputs...)
-}
 
 func (f *stepsFixture) expectSummarizeLoads(step *models.Step, neighbors []*models.Step) {
 	f.steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
@@ -117,7 +49,7 @@ func TestStepsService_SummarizeStep_VisionModelAttachesScreenshot(t *testing.T) 
 
 	// GIVEN
 	fixture := newStepsFixture(t)
-	fixture.summarizer.vision = true
+	fixture.summarizer.Vision = true
 	step := *fixture.step
 	step.ActionText = new("Click the save button")
 	asset := fixture.mediaAsset("screenshot")
@@ -160,7 +92,7 @@ func TestStepsService_SummarizeStep_VisionModelAttachesScreenshot(t *testing.T) 
 	assert.Nil(t, capturedDTO.URL)
 	assert.Nil(t, capturedDTO.CanvasContent)
 
-	inputs := fixture.summarizer.capturedInputs()
+	inputs := fixture.summarizer.CapturedInputs()
 	require.Len(t, inputs, 1)
 	assert.Equal(t, fixture.guide.Title, inputs[0].GuideTitle)
 	assert.Equal(t, "Open settings", inputs[0].PreviousLine)
@@ -176,7 +108,7 @@ func TestStepsService_SummarizeStep_TextOnlyModelNeverFetchesImage(t *testing.T)
 
 	// GIVEN
 	fixture := newStepsFixture(t)
-	fixture.summarizer.vision = false
+	fixture.summarizer.Vision = false
 	step := *fixture.step
 	asset := fixture.mediaAsset("screenshot")
 	asset.MimeType = new("image/png")
@@ -191,7 +123,7 @@ func TestStepsService_SummarizeStep_TextOnlyModelNeverFetchesImage(t *testing.T)
 	// THEN
 	require.NoError(t, err)
 	assert.False(t, result.VisionUsed)
-	inputs := fixture.summarizer.capturedInputs()
+	inputs := fixture.summarizer.CapturedInputs()
 	require.Len(t, inputs, 1)
 	assert.Empty(t, inputs[0].ImageData)
 }
@@ -200,45 +132,16 @@ func TestStepsService_SummarizeStep_ImageProblemsFallBackToTextOnly(t *testing.T
 	t.Parallel()
 
 	testCases := []struct {
-		name  string
-		asset func(f *stepsFixture) *models.MediaAsset
-		setup func(f *stepsFixture, asset *models.MediaAsset)
+		name         string
+		mimeType     string
+		fileSuffix   string
+		getObjectErr bool
+		oversized    bool
+		expectFetch  bool
 	}{
-		{
-			name: "fetch failure",
-			asset: func(f *stepsFixture) *models.MediaAsset {
-				a := f.mediaAsset("screenshot")
-				a.MimeType = new("image/png")
-				return a
-			},
-			setup: func(f *stepsFixture, asset *models.MediaAsset) {
-				f.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
-					Return(io.NopCloser(bytes.NewReader(nil)), assert.AnError).Once()
-			},
-		},
-		{
-			name: "oversized image",
-			asset: func(f *stepsFixture) *models.MediaAsset {
-				a := f.mediaAsset("screenshot")
-				a.MimeType = new("image/png")
-				return a
-			},
-			setup: func(f *stepsFixture, asset *models.MediaAsset) {
-				oversized := bytes.Repeat([]byte("x"), (8<<20)+1)
-				f.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
-					Return(io.NopCloser(bytes.NewReader(oversized)), nil).Once()
-			},
-		},
-		{
-			name: "wrong mime type is rejected without fetch",
-			asset: func(f *stepsFixture) *models.MediaAsset {
-				a := f.mediaAsset("drawing")
-				a.MimeType = new("image/svg+xml")
-				a.StoragePath = strings.Replace(a.StoragePath, ".webp", ".svg", 1)
-				return a
-			},
-			setup: func(f *stepsFixture, asset *models.MediaAsset) {},
-		},
+		{name: "fetch failure", mimeType: "image/png", fileSuffix: ".webp", getObjectErr: true, expectFetch: true},
+		{name: "oversized image", mimeType: "image/png", fileSuffix: ".webp", oversized: true, expectFetch: true},
+		{name: "wrong mime type is rejected without fetch", mimeType: "image/svg+xml", fileSuffix: ".svg", expectFetch: false},
 	}
 
 	for _, tc := range testCases {
@@ -247,13 +150,29 @@ func TestStepsService_SummarizeStep_ImageProblemsFallBackToTextOnly(t *testing.T
 
 			// GIVEN
 			fixture := newStepsFixture(t)
-			fixture.summarizer.vision = true
+			fixture.summarizer.Vision = true
 			step := *fixture.step
-			asset := tc.asset(fixture)
+			asset := fixture.mediaAsset("screenshot")
+			asset.MimeType = new(tc.mimeType)
+			if tc.fileSuffix != ".webp" {
+				asset.StoragePath = strings.Replace(asset.StoragePath, ".webp", tc.fileSuffix, 1)
+			}
 			asset.StepID = step.ID
 			step.MediaAssets = []*models.MediaAsset{asset}
 			fixture.expectSummarizeLoads(&step, []*models.Step{&step})
-			tc.setup(fixture, asset)
+			if tc.expectFetch {
+				data := []byte("png-bytes")
+				if tc.oversized {
+					data = bytes.Repeat([]byte("x"), (8<<20)+1)
+				}
+				var fetchErr error
+				if tc.getObjectErr {
+					data = nil
+					fetchErr = assert.AnError
+				}
+				fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
+					Return(io.NopCloser(bytes.NewReader(data)), fetchErr).Once()
+			}
 			fixture.expectSummarizeUpdate(&step)
 
 			// WHEN
@@ -262,7 +181,7 @@ func TestStepsService_SummarizeStep_ImageProblemsFallBackToTextOnly(t *testing.T
 			// THEN
 			require.NoError(t, err)
 			assert.False(t, result.VisionUsed)
-			inputs := fixture.summarizer.capturedInputs()
+			inputs := fixture.summarizer.CapturedInputs()
 			require.Len(t, inputs, 1)
 			assert.Empty(t, inputs[0].ImageData)
 		})
@@ -274,14 +193,14 @@ func TestStepsService_SummarizeStep_DisabledSummarizerFailsBeforeWork(t *testing
 
 	// GIVEN
 	fixture := newStepsFixture(t)
-	fixture.summarizer.enabled = false
+	fixture.summarizer.IsEnabled = false
 
 	// WHEN
 	_, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, fixture.step.ID.String())
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrAISummarizationNotConfigured)
-	assert.Empty(t, fixture.summarizer.capturedInputs())
+	assert.Empty(t, fixture.summarizer.CapturedInputs())
 }
 
 func TestStepsService_SummarizeStep_CanvasStepIsSummarized(t *testing.T) {
@@ -305,7 +224,7 @@ func TestStepsService_SummarizeStep_CanvasStepIsSummarized(t *testing.T) {
 	// THEN
 	require.NoError(t, err)
 	assert.Equal(t, "Click save", result.Output.Title)
-	inputs := fixture.summarizer.capturedInputs()
+	inputs := fixture.summarizer.CapturedInputs()
 	require.Len(t, inputs, 1)
 	require.NotNil(t, inputs[0].CanvasContent)
 	assert.Equal(t, models.StepCanvasTypeCallout, inputs[0].CanvasContent.Type)
@@ -347,7 +266,7 @@ func TestStepsService_SummarizeStep_SummarizerFailurePersistsNothing(t *testing.
 
 	// GIVEN
 	fixture := newStepsFixture(t)
-	fixture.summarizer.err = constants.ErrAISummarizationFailed
+	fixture.summarizer.Err = constants.ErrAISummarizationFailed
 	step := *fixture.step
 	fixture.expectSummarizeLoads(&step, []*models.Step{&step})
 
@@ -364,7 +283,7 @@ func TestStepsService_SummarizeAllSteps_ConcurrencyOrderAndOverwrite(t *testing.
 
 	// GIVEN
 	fixture := newStepsFixture(t)
-	fixture.summarizer.delay = 30 * time.Millisecond
+	fixture.summarizer.Delay = 30 * time.Millisecond
 
 	steps := make([]*models.Step, 0, 7)
 	for i := 0; i < 7; i++ {
@@ -405,8 +324,8 @@ func TestStepsService_SummarizeAllSteps_ConcurrencyOrderAndOverwrite(t *testing.
 		require.NotNil(t, entry.Step.Title)
 		assert.Equal(t, "Click save", *entry.Step.Title, "existing titles must be overwritten")
 	}
-	assert.LessOrEqual(t, fixture.summarizer.maxSeen.Load(), int32(3))
-	assert.Equal(t, int32(3), fixture.summarizer.maxSeen.Load(), "workers should saturate the concurrency limit")
+	assert.LessOrEqual(t, fixture.summarizer.MaxConcurrent(), int32(3))
+	assert.Equal(t, int32(3), fixture.summarizer.MaxConcurrent(), "workers should saturate the concurrency limit")
 }
 
 func TestStepsService_SummarizeAllSteps_PartialFailureKeepsOrderAndCounts(t *testing.T) {
@@ -414,7 +333,7 @@ func TestStepsService_SummarizeAllSteps_PartialFailureKeepsOrderAndCounts(t *tes
 
 	// GIVEN
 	fixture := newStepsFixture(t)
-	fixture.summarizer.failFor = map[string]bool{"bad-step": true}
+	fixture.summarizer.FailFor = map[string]bool{"bad-step": true}
 
 	steps := []*models.Step{
 		{ID: uuid.New(), GuideID: fixture.guide.ID, Type: models.StepTypeInteraction, SortOrder: "a0", ActionText: new("good-1"), Title: new("Old 1")},
@@ -479,7 +398,7 @@ func TestStepsService_SummarizeAllSteps_CancelledContextMarksEntriesCancelled(t 
 		assert.Equal(t, types.StepSummarizeStatusFailed, entry.Status)
 		assert.Equal(t, "cancelled", entry.Error)
 	}
-	assert.Empty(t, fixture.summarizer.capturedInputs(), "cancelled context must not dispatch new work")
+	assert.Empty(t, fixture.summarizer.CapturedInputs(), "cancelled context must not dispatch new work")
 }
 
 func TestStepsService_SummarizeAllSteps_DisabledFailsBeforeWork(t *testing.T) {
@@ -487,7 +406,7 @@ func TestStepsService_SummarizeAllSteps_DisabledFailsBeforeWork(t *testing.T) {
 
 	// GIVEN
 	fixture := newStepsFixture(t)
-	fixture.summarizer.enabled = false
+	fixture.summarizer.IsEnabled = false
 
 	// WHEN
 	_, err := fixture.service.SummarizeAllSteps(context.Background(), fixture.actor, fixture.guide.ID.String())

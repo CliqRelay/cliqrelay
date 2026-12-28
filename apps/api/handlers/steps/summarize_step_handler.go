@@ -1,12 +1,10 @@
 package steps
 
 import (
-	"errors"
 	"net/http"
 
 	authulamodels "github.com/Authula/authula/models"
 
-	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/types"
 )
@@ -40,22 +38,5 @@ func (h *SummarizeStepHandler) Handle() http.HandlerFunc {
 			VisionUsed: result.VisionUsed,
 			Output:     result.Output,
 		})
-	}
-}
-
-func summarizeError(err error) (int, string) {
-	switch {
-	case errors.Is(err, constants.ErrGuideEditDenied):
-		return http.StatusForbidden, constants.ErrGuideEditDenied.Error()
-	case errors.Is(err, constants.ErrStepNotFound) || errors.Is(err, constants.ErrGuideNotFound) || errors.Is(err, constants.ErrInvalidStepID) || errors.Is(err, constants.ErrInvalidGuideID):
-		return http.StatusNotFound, constants.ErrStepNotFound.Error()
-	case errors.Is(err, constants.ErrGuideDeleted):
-		return http.StatusConflict, constants.ErrGuideDeleted.Error()
-	case errors.Is(err, constants.ErrAISummarizationNotConfigured):
-		return http.StatusServiceUnavailable, "AI summarization is not configured."
-	case errors.Is(err, constants.ErrAISummarizationFailed):
-		return http.StatusBadGateway, "AI summarization failed"
-	default:
-		return http.StatusInternalServerError, "internal server error"
 	}
 }

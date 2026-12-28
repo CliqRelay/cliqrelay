@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/firebase/genkit/go/core/status"
 )
 
 type testOutput struct {
@@ -106,6 +108,36 @@ func TestGenerateData_DecodesStructuredOutput(t *testing.T) {
 			assert.False(t, result.VisionUsed)
 		})
 	}
+}
+
+func TestGenerateData_GenkitInvalidOutputMapsToInvalidOutput(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request, any) (string, error) {
+		return "", status.Errorf(status.ErrInvalidOutput, "model failed to generate output matching expected schema")
+	})
+
+	// WHEN
+	_, err := GenerateData[testOutput](context.Background(), engine, Request{Name: "test", Prompt: "prompt"})
+
+	// THEN
+	require.ErrorIs(t, err, ErrInvalidOutput)
+	assert.NotErrorIs(t, err, ErrModelFailure)
+}
+
+func TestNewEngine_GenkitAccessor(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	enabled, err := NewEngine(Config{BaseURL: "http://localhost:11434/v1", Model: "llama3.2"})
+	require.NoError(t, err)
+	disabled, err := NewEngine(Config{})
+	require.NoError(t, err)
+
+	// THEN
+	assert.NotNil(t, enabled.Genkit())
+	assert.Nil(t, disabled.Genkit())
 }
 
 func TestGenerateData_MediaAttachments(t *testing.T) {

@@ -8,55 +8,63 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/firebase/genkit/go/core/status"
 )
 
 func GenerateData[Out any](ctx context.Context, e *Engine, req Request) (Result[Out], error) {
 	var zero Result[Out]
-	if e == nil || !e.Enabled() {
-		e.logCall(req.Name, e.modelID(), 0, false, ErrNotConfigured)
-		return zero, ErrNotConfigured
-	}
-
-	start := time.Now()
-	req, visionUsed := e.prepareRequest(req)
-
-	callCtx, cancel := e.callContext(ctx)
-	defer cancel()
 
 	var out Out
-	text, err := e.generator()(callCtx, e, req, &out)
+	start := time.Now()
+	text, visionUsed, err := e.call(ctx, req, &out)
 	if err != nil {
-		mapped := mapModelError(callCtx, err)
-		e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, mapped)
-		return zero, mapped
+		return zero, err
 	}
 
 	if strings.TrimSpace(text) == "" {
 		invalid := invalidOutputError(text)
-		e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, invalid)
+		e.logCall(req.Name, e.modelID(), time.Since(start), visionUsed, invalid)
 		return zero, invalid
 	}
 
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		invalid := invalidOutputError(text)
-		e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, invalid)
+		e.logCall(req.Name, e.modelID(), time.Since(start), visionUsed, invalid)
 		return zero, invalid
 	}
 
-	e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, nil)
+	e.logCall(req.Name, e.modelID(), time.Since(start), visionUsed, nil)
 	return Result[Out]{
 		Output:     out,
 		Text:       text,
 		VisionUsed: visionUsed,
-		ModelID:    e.spec.ID,
+		ModelID:    e.modelID(),
 	}, nil
 }
 
 func GenerateText(ctx context.Context, e *Engine, req Request) (Result[string], error) {
 	var zero Result[string]
+
+	start := time.Now()
+	text, visionUsed, err := e.call(ctx, req, nil)
+	if err != nil {
+		return zero, err
+	}
+
+	e.logCall(req.Name, e.modelID(), time.Since(start), visionUsed, nil)
+	return Result[string]{
+		Output:     text,
+		Text:       text,
+		VisionUsed: visionUsed,
+		ModelID:    e.modelID(),
+	}, nil
+}
+
+func (e *Engine) call(ctx context.Context, req Request, out any) (string, bool, error) {
 	if e == nil || !e.Enabled() {
 		e.logCall(req.Name, e.modelID(), 0, false, ErrNotConfigured)
-		return zero, ErrNotConfigured
+		return "", false, ErrNotConfigured
 	}
 
 	start := time.Now()
@@ -65,20 +73,14 @@ func GenerateText(ctx context.Context, e *Engine, req Request) (Result[string], 
 	callCtx, cancel := e.callContext(ctx)
 	defer cancel()
 
-	text, err := e.generator()(callCtx, e, req, nil)
+	text, err := e.generator()(callCtx, e, req, out)
 	if err != nil {
-		mapped := mapModelError(callCtx, err)
+		mapped := mapModelError(err)
 		e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, mapped)
-		return zero, mapped
+		return "", visionUsed, mapped
 	}
 
-	e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, nil)
-	return Result[string]{
-		Output:     text,
-		Text:       text,
-		VisionUsed: visionUsed,
-		ModelID:    e.spec.ID,
-	}, nil
+	return text, visionUsed, nil
 }
 
 func (e *Engine) modelID() string {
@@ -110,12 +112,9 @@ func (e *Engine) callContext(ctx context.Context) (context.Context, context.Canc
 	return context.WithTimeout(ctx, e.timeout)
 }
 
-func mapModelError(ctx context.Context, err error) error {
-	if ctxErr := ctx.Err(); ctxErr != nil && (errors.Is(err, ctxErr) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-		return fmt.Errorf("%w: %w", ErrModelFailure, ctxErr)
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%w: %w", ErrModelFailure, err)
+func mapModelError(err error) error {
+	if errors.Is(err, status.ErrInvalidOutput) {
+		return fmt.Errorf("%w: %w", ErrInvalidOutput, err)
 	}
 	return fmt.Errorf("%w: %w", ErrModelFailure, err)
 }
@@ -127,7 +126,7 @@ func (e *Engine) logCall(name, modelID string, duration time.Duration, visionUse
 		slog.String("model", modelID),
 		slog.Duration("duration", duration),
 		slog.Bool("vision_used", visionUsed),
-		slog.String("error_class", errorClass(err)),
+		slog.String("error_class", ErrorClass(err)),
 	)
 }
 

@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"time"
 
-	"github.com/CliqRelay/cliqrelay/ai"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/services/export"
 	exportcleanupservice "github.com/CliqRelay/cliqrelay/services/export_cleanup"
@@ -21,17 +20,16 @@ import (
 )
 
 type builtServices struct {
-	Storage  interfaces.StorageService
-	Presign  interfaces.PresignService
-	Domain   *interfaces.DomainServices
-	AIEngine *ai.Engine
+	Storage interfaces.StorageService
+	Presign interfaces.PresignService
+	Domain  *interfaces.DomainServices
 }
 
 func buildServices(o *options, repos *interfaces.Repositories) *builtServices {
 	storageService := storage.NewS3StorageService(o.infraCfg.S3Client)
 	presignService := presign.NewAWSPresignService(o.infraCfg.S3Client, 24*time.Hour)
 
-	aiEngine, stepSummarizer := buildAIEngine(o.envConfig, o.infraCfg.Logger)
+	stepSummarizer := buildStepSummarizer(o.envConfig, o.infraCfg.Logger)
 
 	guidesService := guidesservice.NewGuidesService(repos.Guides, repos.StarredGuides, repos.Steps, o.infraCfg.RedisClient, o.guideHooks)
 	starredService := starredguidesservice.NewStarredGuidesService(repos.StarredGuides, repos.Guides)
@@ -46,9 +44,8 @@ func buildServices(o *options, repos *interfaces.Repositories) *builtServices {
 	exportCleanupService := exportcleanupservice.NewExportCleanupService(storageService, repos.GuideExports, o.infraCfg.S3Bucket)
 
 	return &builtServices{
-		Storage:  storageService,
-		Presign:  presignService,
-		AIEngine: aiEngine,
+		Storage: storageService,
+		Presign: presignService,
 		Domain: &interfaces.DomainServices{
 			GuidesService:          guidesService,
 			StepsService:           stepsService,

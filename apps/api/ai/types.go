@@ -34,7 +34,7 @@ func invalidOutputError(raw string) error {
 	return fmt.Errorf("%w: %s", ErrInvalidOutput, raw)
 }
 
-func errorClass(err error) string {
+func ErrorClass(err error) string {
 	switch {
 	case err == nil:
 		return ""

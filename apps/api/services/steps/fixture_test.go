@@ -27,7 +27,7 @@ type stepsFixture struct {
 	media      *tests.MockMediaAssetsRepository
 	presign    *tests.MockPresignService
 	storage    *tests.MockStorageService
-	summarizer *fakeStepSummarizer
+	summarizer *tests.FakeStepSummarizer
 	redis      *redis.Client
 	actor      *authulamodels.Actor
 	guide      *models.Guide
@@ -50,7 +50,7 @@ func newStepsFixtureWith(t *testing.T, redisClient *redis.Client, hooks *interfa
 		media:      new(tests.MockMediaAssetsRepository),
 		presign:    new(tests.MockPresignService),
 		storage:    new(tests.MockStorageService),
-		summarizer: newFakeStepSummarizer(),
+		summarizer: tests.NewFakeStepSummarizer(),
 		redis:      redisClient,
 		actor:      tests.NewTestActor(),
 		guide:      guide,

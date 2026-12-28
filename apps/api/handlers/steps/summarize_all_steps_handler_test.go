@@ -60,6 +60,25 @@ func TestSummarizeAllStepsHandler_PartialSuccess(t *testing.T) {
 	assert.Equal(t, "summarization failed", response.Results[1].Error)
 }
 
+func TestSummarizeAllStepsHandler_InvalidGuideID(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepHandlerFixture(t)
+	guide := newTestGuide()
+	fixture.guides.On("GetByIDUnfiltered", mock.Anything, guide.ID.String()).
+		Return(nil, constants.ErrInvalidGuideID).Once()
+	request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/guides/"+guide.ID.String()+"/summarize-all-steps", nil)
+	request.Req.SetPathValue("id", guide.ID.String())
+
+	// WHEN
+	handlerssteps.NewSummarizeAllStepsHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+	// THEN
+	require.Equal(t, http.StatusBadRequest, request.ReqCtx.ResponseStatus)
+	tests.AssertResponseMessage(t, request.ReqCtx, "invalid guide ID")
+}
+
 func TestSummarizeAllStepsHandler_Errors(t *testing.T) {
 	t.Parallel()
 

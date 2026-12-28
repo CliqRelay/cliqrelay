@@ -30,6 +30,7 @@ func TestSummarizeStepHandler(t *testing.T) {
 	}{
 		{name: "summarizes a step", wantStatus: http.StatusOK},
 		{name: "reports a missing step", stepErr: constants.ErrStepNotFound, wantStatus: http.StatusNotFound, wantMessage: "step not found"},
+		{name: "reports an invalid step id as a bad request", stepErr: constants.ErrInvalidStepID, wantStatus: http.StatusBadRequest, wantMessage: "invalid step ID"},
 		{name: "reports an actor who cannot edit the guide", authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusForbidden, wantMessage: "you do not have permission to edit this guide"},
 		{name: "reports a deleted guide", deleted: true, wantStatus: http.StatusConflict, wantMessage: "guide has been deleted"},
 		{name: "reports ai not configured", summarizeErr: fmt.Errorf("%w: provider detail", constants.ErrAISummarizationNotConfigured), wantStatus: http.StatusServiceUnavailable, wantMessage: "AI summarization is not configured."},

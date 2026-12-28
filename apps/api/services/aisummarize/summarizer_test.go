@@ -1,8 +1,10 @@
 package aisummarize
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -52,8 +54,8 @@ func (f *fakeGenerationPort) GenerateText(_ context.Context, req ai.Request) (ai
 	return ai.Result[string]{Output: f.textModel, Text: f.textModel, ModelID: "test-model"}, nil
 }
 
-func newTestSummarizer(port generationPort) *Summarizer {
-	return &Summarizer{
+func newTestSummarizer(port generationPort) *summarizer {
+	return &summarizer{
 		port:    port,
 		enabled: true,
 		vision:  true,
@@ -304,6 +306,69 @@ func TestSummarizer_Summarize_TruncatesOutput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, []rune(result.Output.Title), 120)
 	assert.Len(t, []rune(result.Output.Summary), 500)
+}
+
+func TestSummarizer_Summarize_NoScreenshotClaimWithoutImage(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	port := &fakeGenerationPort{}
+	summarizer := newTestSummarizer(port)
+
+	// WHEN
+	_, err := summarizer.Summarize(context.Background(), testInput())
+
+	// THEN
+	require.NoError(t, err)
+	require.Len(t, port.structuredReqs, 1)
+	assert.NotContains(t, port.structuredReqs[0].Prompt, "screenshot of this step is attached")
+	assert.Empty(t, port.structuredReqs[0].Media)
+}
+
+func TestSummarizer_Summarize_CancelledContextStopsRetries(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	port := &fakeGenerationPort{
+		structuredErrs: []error{ai.ErrModelFailure, ai.ErrModelFailure},
+		textModel:      "Should never be reached.",
+	}
+	summarizer := newTestSummarizer(port)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// WHEN
+	_, err := summarizer.Summarize(ctx, testInput())
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
+	assert.LessOrEqual(t, len(port.structuredReqs), 1)
+	assert.Empty(t, port.textReqs)
+}
+
+func TestSummarizer_Summarize_LogsDoNotContainModelOutput(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	var buf bytes.Buffer
+	port := &fakeGenerationPort{
+		structuredErrs: []error{
+			fmt.Errorf("%w: SECRET_MODEL_OUTPUT", ai.ErrInvalidOutput),
+			fmt.Errorf("%w: SECRET_MODEL_OUTPUT", ai.ErrInvalidOutput),
+		},
+		textErr: fmt.Errorf("%w: SECRET_PROVIDER_DETAIL", ai.ErrModelFailure),
+	}
+	summarizer := newTestSummarizer(port)
+	summarizer.logger = slog.New(slog.NewTextHandler(&buf, nil))
+
+	// WHEN
+	_, err := summarizer.Summarize(context.Background(), testInput())
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
+	assert.NotContains(t, buf.String(), "SECRET_MODEL_OUTPUT")
+	assert.NotContains(t, buf.String(), "SECRET_PROVIDER_DETAIL")
+	assert.Contains(t, buf.String(), "invalid_output")
 }
 
 func TestSummarizer_Summarize_RejectsEmptyStructuredFields(t *testing.T) {
