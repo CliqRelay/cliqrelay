@@ -36,6 +36,7 @@ type StepsService struct {
 	hooks           *interfaces.StepHooks
 	events          *lifecycle.StepEvents
 	mediaEvents     *lifecycle.MediaAssetEvents
+	summarizer      interfaces.StepSummarizer
 }
 
 func NewStepsService(
@@ -49,6 +50,7 @@ func NewStepsService(
 	logger *slog.Logger,
 	hooks *interfaces.StepHooks,
 	mediaHooks *interfaces.MediaAssetHooks,
+	summarizer interfaces.StepSummarizer,
 ) *StepsService {
 	if hooks == nil {
 		hooks = &interfaces.StepHooks{}
@@ -65,6 +67,7 @@ func NewStepsService(
 		hooks:           hooks,
 		events:          lifecycle.NewStepEvents(hooks, guidesRepo, logger),
 		mediaEvents:     lifecycle.NewMediaAssetEvents(mediaHooks, stepsRepo, guidesRepo, logger),
+		summarizer:      summarizer,
 	}
 }
 

@@ -23,6 +23,8 @@ func StepsRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) [
 	deleteHandler := steps.NewDeleteStepHandler(stepsUseCase)
 	reorderHandler := steps.NewReorderStepsHandler(stepsUseCase)
 	duplicateHandler := steps.NewDuplicateStepHandler(stepsUseCase)
+	summarizeHandler := steps.NewSummarizeStepHandler(stepsUseCase)
+	summarizeAllHandler := steps.NewSummarizeAllStepsHandler(stepsUseCase)
 
 	authMiddleware := []func(http.Handler) http.Handler{
 		authulamiddleware.RequireActor(authulamodels.ActorUser),
@@ -84,6 +86,18 @@ func StepsRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) [
 			Path:       fmt.Sprintf("%s/steps/{id}/duplicate", base),
 			Middleware: authMiddleware,
 			Handler:    duplicateHandler.Handle(),
+		},
+		{
+			Method:     "POST",
+			Path:       fmt.Sprintf("%s/steps/{id}/summarize", base),
+			Middleware: authMiddleware,
+			Handler:    summarizeHandler.Handle(),
+		},
+		{
+			Method:     "POST",
+			Path:       fmt.Sprintf("%s/guides/{id}/summarize-all-steps", base),
+			Middleware: authMiddleware,
+			Handler:    summarizeAllHandler.Handle(),
 		},
 	}
 }
@@ -166,6 +180,17 @@ func RegisterStepsOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
 		openapi.WithRequest(&types.StepID{}),
 		openapi.WithRequest(&types.DuplicateStepRequest{}),
 		openapi.WithResponseStatus(http.StatusCreated, &types.DuplicateStepResponse{}),
+	)
+
+	_ = svc.AddOperation(
+		http.MethodPost,
+		fmt.Sprintf("%s/steps/{id}/summarize", basePath),
+		openapi.WithOperationID("summarizeStep"),
+		openapi.WithSummary("Summarize step"),
+		openapi.WithDescription("Generates and returns an AI title and summary for a step"),
+		openapi.WithTags("Steps"),
+		openapi.WithRequest(&types.StepID{}),
+		openapi.WithResponseStatus(http.StatusOK, &types.SummarizeStepResponse{}),
 	)
 
 	_ = svc.AddOperation(
