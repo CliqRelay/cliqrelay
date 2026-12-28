@@ -349,6 +349,36 @@ func TestGeneratePDFWithTypst_Pagination(t *testing.T) {
 			wantExact: 2,
 		},
 		{
+			name: "two undimensioned portrait steps with click targets stay capped",
+			steps: func() []*models.Step {
+				steps := []*models.Step{
+					interactionStep("a", "uploads/shot-0.png", 900, 1600, false),
+					interactionStep("b", "uploads/shot-1.png", 900, 1600, false),
+				}
+				steps[0].ActionText = new("Alpha step")
+				steps[1].ActionText = new("Bravo step")
+				return steps
+			},
+			media:              map[string][]byte{"uploads/shot-0.png": pngPortrait, "uploads/shot-1.png": pngPortrait},
+			wantExact:          2,
+			wantMarkersPerPage: [][]string{{"Alpha step", "Bravo step"}},
+		},
+		{
+			name: "stale landscape dimensions on a portrait file stay capped",
+			steps: func() []*models.Step {
+				steps := []*models.Step{
+					interactionStep("a", "uploads/shot-0.png", 1600, 900, true),
+					interactionStep("b", "uploads/shot-1.png", 1600, 900, true),
+				}
+				steps[0].ActionText = new("Alpha step")
+				steps[1].ActionText = new("Bravo step")
+				return steps
+			},
+			media:              map[string][]byte{"uploads/shot-0.png": pngPortrait, "uploads/shot-1.png": pngPortrait},
+			wantExact:          2,
+			wantMarkersPerPage: [][]string{{"Alpha step", "Bravo step"}},
+		},
+		{
 			name:    "long notes span pages",
 			steps:   func() []*models.Step { return []*models.Step{longNotesStep()} },
 			media:   map[string][]byte{"uploads/shot-0.png": png16x9},

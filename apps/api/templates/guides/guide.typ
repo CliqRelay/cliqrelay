@@ -82,21 +82,14 @@
 #let screenshot-block(media, target) = {
   if media == none { return }
   let has-overlay = target != none and target.click_x != none and target.click_y != none and target.viewport_width != none and target.viewport_height != none and target.viewport_width > 0 and target.viewport_height > 0
-  let has-dims = "width" in media and "height" in media and media.width != none and media.height != none and media.width > 0 and media.height > 0
   block(width: 100%, above: 0pt, below: 0pt)[
     #set align(center)
     #layout(size => {
-      let drawn-width = size.width
-      let img = image(media.file_name, width: 100%)
-      if has-dims {
-        drawn-width = calc.min(size.width, max-image-height * (media.width / media.height))
-        img = image(media.file_name, width: drawn-width)
-      } else if not has-overlay {
-        drawn-width = auto
-        img = image(media.file_name, height: max-image-height)
-      }
+      let capped-size = measure(image(media.file_name, height: max-image-height))
+      let drawn-width = calc.min(size.width, capped-size.width)
+      let drawn-height = capped-size.height * (drawn-width / capped-size.width)
       block(width: drawn-width, above: 0pt, below: 0pt, stroke: 1pt + border-color, radius: 4pt, inset: 0pt)[
-        #img
+        #image(media.file_name, width: drawn-width, height: drawn-height)
         #if has-overlay {
           let rx = target.click_x / target.viewport_width * 100%
           let ry = target.click_y / target.viewport_height * 100%
