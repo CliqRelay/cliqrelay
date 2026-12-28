@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -27,6 +28,27 @@ func validPNG(t *testing.T) []byte {
 
 	var buf bytes.Buffer
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	require.NoError(t, png.Encode(&buf, img))
+
+	return buf.Bytes()
+}
+
+func validPNGSize(t *testing.T, width, height int) []byte {
+	t.Helper()
+
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			img.SetRGBA(x, y, color.RGBA{R: 180, G: 200, B: 220, A: 255})
+		}
+	}
+	for y := height / 3; y < height/3+height/10; y++ {
+		for x := width / 3; x < width/3+width/4; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: 40, G: 90, B: 160, A: 255})
+		}
+	}
+
+	var buf bytes.Buffer
 	require.NoError(t, png.Encode(&buf, img))
 
 	return buf.Bytes()
