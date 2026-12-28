@@ -20,3 +20,5 @@ Calls log one metadata line per call: request name, model ID, duration, vision f
 ## Provider configuration
 
 One OpenAI-compatible plugin serves every endpoint selected by `OPENAI_BASE_URL`, including Ollama's `/v1` endpoint. Set `OPENAI_MODEL` to enable the engine. `AI_MODEL_SUPPORTS_VISION` (`true`/`false`) overrides the built-in model capability registry when set. `AI_REQUEST_TIMEOUT` bounds one model call (default `60s`).
+
+Credentials: the configured API key wins, then the `OPENAI_API_KEY` environment variable. When neither is set, a loopback endpoint (for example Ollama on `localhost`) falls back to a placeholder `"local"` key; any hosted or remote endpoint requires a real key from config or `OPENAI_API_KEY`, otherwise requests are sent without credentials and the provider will reject them.

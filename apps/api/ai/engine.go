@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"log/slog"
+	"net"
+	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -47,10 +50,7 @@ func NewEngine(cfg Config) (*Engine, error) {
 		baseURL = defaultBaseURL
 	}
 
-	apiKey := cfg.APIKey
-	if apiKey == "" && !isOpenAIDefaultBaseURL(baseURL) {
-		apiKey = "local"
-	}
+	apiKey := resolveAPIKey(cfg.APIKey, baseURL, os.Getenv("OPENAI_API_KEY"))
 
 	engine.modelRef = "openai/" + engine.spec.ID
 	engine.g = genkit.Init(context.Background(),
@@ -67,8 +67,36 @@ func NewEngine(cfg Config) (*Engine, error) {
 	return engine, nil
 }
 
-func isOpenAIDefaultBaseURL(baseURL string) bool {
-	return strings.TrimRight(strings.TrimSpace(baseURL), "/") == defaultBaseURL
+func resolveAPIKey(cfgAPIKey, baseURL, envAPIKey string) string {
+	if cfgAPIKey != "" {
+		return cfgAPIKey
+	}
+	if envAPIKey != "" {
+		return envAPIKey
+	}
+	if isLoopbackBaseURL(baseURL) {
+		return "local"
+	}
+	return ""
+}
+
+func isLoopbackBaseURL(baseURL string) bool {
+	trimmed := strings.TrimSpace(baseURL)
+	host := ""
+	if parsed, err := url.Parse(trimmed); err == nil {
+		host = parsed.Hostname()
+	}
+	if host == "" {
+		if parsed, err := url.Parse("//" + trimmed); err == nil {
+			host = parsed.Hostname()
+		}
+	}
+	lower := strings.ToLower(host)
+	if lower == "localhost" || strings.HasSuffix(lower, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func (e *Engine) Enabled() bool {

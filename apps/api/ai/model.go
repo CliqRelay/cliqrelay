@@ -17,7 +17,9 @@ var visionModelPrefixes = []string{
 
 func ResolveModelSpec(model string, override *bool) ModelSpec {
 	id := strings.TrimSpace(model)
-	id = strings.TrimPrefix(id, "openai/")
+	if len(id) >= len("openai/") && strings.EqualFold(id[:len("openai/")], "openai/") {
+		id = id[len("openai/"):]
+	}
 
 	spec := ModelSpec{ID: id}
 	if override != nil {

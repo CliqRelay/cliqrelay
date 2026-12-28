@@ -26,6 +26,7 @@ func TestResolveModelSpec(t *testing.T) {
 		{name: "llava supports vision", model: "llava:13b", want: ModelSpec{ID: "llava:13b", SupportsVision: true}},
 		{name: "name containing -vision supports vision", model: "my-vision-model", want: ModelSpec{ID: "my-vision-model", SupportsVision: true}},
 		{name: "openai prefix is stripped", model: "openai/gpt-4o", want: ModelSpec{ID: "gpt-4o", SupportsVision: true}},
+		{name: "openai prefix is stripped case-insensitively", model: "OPENAI/gpt-4o", want: ModelSpec{ID: "gpt-4o", SupportsVision: true}},
 		{name: "provider-prefixed claude supports vision", model: "anthropic/claude-3.5-sonnet", want: ModelSpec{ID: "anthropic/claude-3.5-sonnet", SupportsVision: true}},
 		{name: "local llama is text-only", model: "llama3.2:latest", want: ModelSpec{ID: "llama3.2:latest", SupportsVision: false}},
 		{name: "deepseek is text-only", model: "deepseek-chat", want: ModelSpec{ID: "deepseek-chat", SupportsVision: false}},

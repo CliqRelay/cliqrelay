@@ -3,9 +3,14 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
-	"strings"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,6 +45,103 @@ func newFakeEngine(spec ModelSpec, gen generateFunc) *Engine {
 		logger:   slog.New(slog.DiscardHandler),
 		generate: gen,
 	}
+}
+
+type openAIStub struct {
+	server       *httptest.Server
+	mu           sync.Mutex
+	lastBody     []byte
+	lastAuth     string
+	content      string
+	finishReason string
+}
+
+func newOpenAIStub(t *testing.T, content, finishReason string) *openAIStub {
+	t.Helper()
+
+	stub := &openAIStub{content: content, finishReason: finishReason}
+	stub.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read stub request body: %v", err)
+		}
+		stub.mu.Lock()
+		stub.lastBody = body
+		stub.lastAuth = r.Header.Get("Authorization")
+		stub.mu.Unlock()
+
+		finish := stub.finishReason
+		if finish == "" {
+			finish = "stop"
+		}
+		response := map[string]any{
+			"id":      "chatcmpl-test",
+			"object":  "chat.completion",
+			"created": 1,
+			"model":   "gpt-4o",
+			"choices": []map[string]any{
+				{
+					"index":         0,
+					"message":       map[string]any{"role": "assistant", "content": stub.content},
+					"finish_reason": finish,
+				},
+			},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			t.Errorf("write stub response: %v", err)
+		}
+	}))
+	t.Cleanup(stub.server.Close)
+	return stub
+}
+
+func (s *openAIStub) captured() ([]byte, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastBody, s.lastAuth
+}
+
+type capturedChatRequest struct {
+	Model    string                `json:"model"`
+	Messages []capturedChatMessage `json:"messages"`
+}
+
+type capturedChatMessage struct {
+	Role    string          `json:"role"`
+	Content json.RawMessage `json:"content"`
+}
+
+type capturedContentPart struct {
+	Type     string `json:"type"`
+	Text     string `json:"text"`
+	ImageURL *struct {
+		URL string `json:"url"`
+	} `json:"image_url"`
+}
+
+func messageText(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+
+	var text string
+	if err := json.Unmarshal(raw, &text); err == nil {
+		return text
+	}
+	var parts []capturedContentPart
+	require.NoError(t, json.Unmarshal(raw, &parts))
+	result := ""
+	for _, part := range parts {
+		result += part.Text
+	}
+	return result
+}
+
+func messageParts(t *testing.T, raw json.RawMessage) []capturedContentPart {
+	t.Helper()
+
+	var parts []capturedContentPart
+	require.NoError(t, json.Unmarshal(raw, &parts))
+	return parts
 }
 
 func TestNewEngine_DisabledWithoutModel(t *testing.T) {
@@ -209,6 +311,72 @@ func TestGenerateText_ReturnsText(t *testing.T) {
 	assert.False(t, result.VisionUsed)
 }
 
+func TestGenerateText_AbnormalFinishIsModelFailure(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name         string
+		finishReason genkitaipb.FinishReason
+	}{
+		{name: "blocked finish is model failure", finishReason: genkitaipb.FinishReasonBlocked},
+		{name: "failed finish is model failure", finishReason: genkitaipb.FinishReasonFailed},
+		{name: "aborted finish is model failure", finishReason: genkitaipb.FinishReasonAborted},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// GIVEN
+			engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+				resp := textResponse("")
+				resp.FinishReason = tc.finishReason
+				return resp, nil
+			})
+
+			// WHEN
+			result, err := GenerateText(context.Background(), engine, Request{Name: "test", Prompt: "p"})
+
+			// THEN
+			require.ErrorIs(t, err, ErrModelFailure)
+			assert.Empty(t, result.Output)
+		})
+	}
+}
+
+func TestResolveAPIKey(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name       string
+		cfgAPIKey  string
+		baseURL    string
+		envAPIKey  string
+		wantAPIKey string
+	}{
+		{name: "configured key wins over env", cfgAPIKey: "sk-config", baseURL: defaultBaseURL, envAPIKey: "sk-env", wantAPIKey: "sk-config"},
+		{name: "env key is used for default base url", baseURL: defaultBaseURL, envAPIKey: "sk-env", wantAPIKey: "sk-env"},
+		{name: "env key is used for hosted base url", baseURL: "https://api.example.com/v1", envAPIKey: "sk-env", wantAPIKey: "sk-env"},
+		{name: "localhost falls back to local placeholder", baseURL: "http://localhost:11434/v1", wantAPIKey: "local"},
+		{name: "loopback ip falls back to local placeholder", baseURL: "http://127.0.0.1:11434/v1", wantAPIKey: "local"},
+		{name: "ipv6 loopback falls back to local placeholder", baseURL: "http://[::1]:11434/v1", wantAPIKey: "local"},
+		{name: "hosted base url without key sends no key", baseURL: "https://api.example.com/v1", wantAPIKey: ""},
+		{name: "default base url without key sends no key", baseURL: defaultBaseURL, wantAPIKey: ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// WHEN
+			got := resolveAPIKey(tc.cfgAPIKey, tc.baseURL, tc.envAPIKey)
+
+			// THEN
+			assert.Equal(t, tc.wantAPIKey, got)
+		})
+	}
+}
+
 func TestGenerate_ForwardsCallerContextWithTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -250,18 +418,104 @@ func TestGenerate_CancelledContextWrapsContextError(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+func TestGenerateText_RealGenkitPath(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	stub := newOpenAIStub(t, "plain text result", "")
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-4o"})
+	require.NoError(t, err)
+	media := []byte("png-bytes")
+
+	// WHEN
+	result, err := GenerateText(context.Background(), engine, Request{
+		Name:   "test",
+		System: "You are concise.",
+		Prompt: "Say hello",
+		Media:  []MediaPart{{Data: media, MimeType: "image/png"}},
+	})
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, "plain text result", result.Output)
+	assert.True(t, result.VisionUsed)
+
+	body, _ := stub.captured()
+	require.NotEmpty(t, body)
+	var captured capturedChatRequest
+	require.NoError(t, json.Unmarshal(body, &captured))
+	assert.Equal(t, "gpt-4o", captured.Model)
+	require.Len(t, captured.Messages, 2)
+	assert.Equal(t, "system", captured.Messages[0].Role)
+	assert.Equal(t, "You are concise.", messageText(t, captured.Messages[0].Content))
+	assert.Equal(t, "user", captured.Messages[1].Role)
+	parts := messageParts(t, captured.Messages[1].Content)
+	require.Len(t, parts, 2)
+	assert.Equal(t, "text", parts[0].Type)
+	assert.Equal(t, "Say hello", parts[0].Text)
+	require.NotNil(t, parts[1].ImageURL)
+	assert.Equal(t, "data:image/png;base64,"+base64.StdEncoding.EncodeToString(media), parts[1].ImageURL.URL)
+}
+
+func TestGenerateData_RealGenkitPath(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	stub := newOpenAIStub(t, `{"title":"Click save","summary":"Saves the form."}`, "")
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-4o"})
+	require.NoError(t, err)
+
+	// WHEN
+	result, err := GenerateData[testOutput](context.Background(), engine, Request{
+		Name:   "test",
+		System: "You are concise.",
+		Prompt: "Summarize this step",
+	})
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, "Click save", result.Output.Title)
+	assert.Equal(t, "Saves the form.", result.Output.Summary)
+
+	body, _ := stub.captured()
+	require.NotEmpty(t, body)
+	var captured capturedChatRequest
+	require.NoError(t, json.Unmarshal(body, &captured))
+	assert.Equal(t, "gpt-4o", captured.Model)
+	require.NotEmpty(t, captured.Messages)
+	assert.Equal(t, "system", captured.Messages[0].Role)
+	assert.Contains(t, messageText(t, captured.Messages[0].Content), "You are concise.")
+}
+
+func TestGenerateData_RealGenkitPath_InvalidOutputIncludesRawText(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	stub := newOpenAIStub(t, "not json", "")
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-test", Model: "gpt-4o"})
+	require.NoError(t, err)
+
+	// WHEN
+	_, err = GenerateData[testOutput](context.Background(), engine, Request{Name: "test", Prompt: "prompt"})
+
+	// THEN
+	require.ErrorIs(t, err, ErrInvalidOutput)
+	require.ErrorIs(t, err, status.ErrInvalidOutput)
+	assert.Contains(t, err.Error(), "not json")
+}
+
 func TestGenerate_LogsMetadataWithoutSecrets(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
 	var buf bytes.Buffer
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
-		return textResponse(`{"title":"T","summary":"S"}`), nil
-	})
+	stub := newOpenAIStub(t, `{"title":"T","summary":"S"}`, "")
+	engine, err := NewEngine(Config{BaseURL: stub.server.URL, APIKey: "sk-secret", Model: "gpt-4o"})
+	require.NoError(t, err)
 	engine.logger = slog.New(slog.NewTextHandler(&buf, nil))
 
 	// WHEN
-	_, err := GenerateData[testOutput](context.Background(), engine, Request{
+	_, err = GenerateData[testOutput](context.Background(), engine, Request{
 		Name:   "summarize-step",
 		Prompt: "SECRET_PROMPT_TEXT",
 		Media:  []MediaPart{{Data: []byte("SECRET_MEDIA_BYTES"), MimeType: "image/png"}},
@@ -269,11 +523,13 @@ func TestGenerate_LogsMetadataWithoutSecrets(t *testing.T) {
 
 	// THEN
 	require.NoError(t, err)
+	_, auth := stub.captured()
+	require.Equal(t, "Bearer sk-secret", auth)
 	output := buf.String()
 	assert.Contains(t, output, "summarize-step")
 	assert.Contains(t, output, "gpt-4o")
 	assert.Contains(t, output, "vision_used=true")
 	assert.NotContains(t, output, "SECRET_PROMPT_TEXT")
 	assert.NotContains(t, output, "SECRET_MEDIA_BYTES")
-	assert.False(t, strings.Contains(output, "sk-secret"))
+	assert.NotContains(t, output, "sk-secret")
 }

@@ -67,7 +67,35 @@ func (e *Engine) callText(ctx context.Context, req Request) (string, bool, error
 		return "", visionUsed, mapped
 	}
 
+	if resp == nil || isAbnormalFinish(resp.FinishReason) {
+		mapped := abnormalFinishError(resp)
+		e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, mapped)
+		return "", visionUsed, mapped
+	}
+
 	return responseText(resp), visionUsed, nil
+}
+
+func isAbnormalFinish(reason genkitaipb.FinishReason) bool {
+	switch reason {
+	case genkitaipb.FinishReasonBlocked, genkitaipb.FinishReasonAborted, genkitaipb.FinishReasonFailed, genkitaipb.FinishReasonInterrupted, genkitaipb.FinishReasonOther:
+		return true
+	default:
+		return false
+	}
+}
+
+func abnormalFinishError(resp *genkitaipb.ModelResponse) error {
+	if resp == nil {
+		return fmt.Errorf("%w: empty model response", ErrModelFailure)
+	}
+	if resp.FinishReason == genkitaipb.FinishReasonBlocked {
+		if resp.FinishMessage != "" {
+			return fmt.Errorf("%w: %w: %s", ErrModelFailure, genkitaipb.ErrGenerationBlocked, resp.FinishMessage)
+		}
+		return fmt.Errorf("%w: %w", ErrModelFailure, genkitaipb.ErrGenerationBlocked)
+	}
+	return fmt.Errorf("%w: generation finished with reason %q", ErrModelFailure, resp.FinishReason)
 }
 
 func (e *Engine) generateText(ctx context.Context, req Request) (*genkitaipb.ModelResponse, error) {
@@ -92,6 +120,11 @@ func callData[Out any](ctx context.Context, e *Engine, req Request) (*Out, strin
 	out, resp, err := generateData[Out](callCtx, e, req)
 	if err != nil {
 		mapped := mapModelError(err)
+		if errors.Is(mapped, ErrInvalidOutput) {
+			if raw := responseText(resp); raw != "" && !strings.Contains(mapped.Error(), raw) {
+				mapped = fmt.Errorf("%w: %s", mapped, raw)
+			}
+		}
 		e.logCall(req.Name, e.spec.ID, time.Since(start), visionUsed, mapped)
 		return nil, "", visionUsed, mapped
 	}
