@@ -70,3 +70,24 @@ func TestParseAIRequestTimeout(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadEnvConfig_AIConfig(t *testing.T) {
+	// GIVEN
+	t.Setenv("GO_ENV", "test")
+	t.Setenv("OPENAI_BASE_URL", "https://example.com/v1")
+	t.Setenv("OPENAI_API_KEY", "test-key")
+	t.Setenv("OPENAI_MODEL", "gpt-test")
+	t.Setenv("AI_MODEL_SUPPORTS_VISION", "true")
+	t.Setenv("AI_REQUEST_TIMEOUT", "45s")
+
+	// WHEN
+	got := LoadEnvConfig()
+
+	// THEN
+	assert.Equal(t, "https://example.com/v1", got.OpenAIBaseURL)
+	assert.Equal(t, "test-key", got.OpenAIAPIKey)
+	assert.Equal(t, "gpt-test", got.OpenAIModel)
+	require.NotNil(t, got.AIModelSupportsVision)
+	assert.True(t, *got.AIModelSupportsVision)
+	assert.Equal(t, 45*time.Second, got.AIRequestTimeout)
+}
