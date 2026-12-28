@@ -38,7 +38,7 @@
 #let default-logo = image("logo.png", height: 64pt)
 
 // -------- Page Setup --------
-#set page(paper: "a4", margin: (top: 2.5cm, bottom: 2.5cm, left: 2cm, right: 2cm))
+#set page(paper: "a4", margin: (top: 1.8cm, bottom: 1.8cm, left: 2cm, right: 2cm))
 #set text(font: "Inter", size: 11pt, fill: foreground)
 #set page(footer: context {
   grid(
@@ -79,30 +79,45 @@
 
 #let screenshot-block(media, target) = {
   if media == none { return }
-  let img = image(media.file_name, width: 100%)
   let has-overlay = target != none and target.click_x != none and target.click_y != none and target.viewport_width != none and target.viewport_height != none and target.viewport_width > 0 and target.viewport_height > 0
-  block(width: 100%, stroke: 1pt + border-color, radius: 4pt, inset: 0pt)[
-    #img
-    #if has-overlay {
-      let rx = target.click_x / target.viewport_width * 100%
-      let ry = target.click_y / target.viewport_height * 100%
-      place(top + left, dx: rx - 10pt, dy: ry - 10pt,
-        circle(radius: 10pt, stroke: 1.5pt + indicator-yellow, fill: indicator-yellow.transparentize(80%)),
-      )
-    }
+  let has-dims = "width" in media and "height" in media and media.width != none and media.height != none and media.width > 0 and media.height > 0
+  block(width: 100%, above: 0pt, below: 0pt)[
+    #set align(center)
+    #layout(size => {
+      let drawn-width = size.width
+      let img = image(media.file_name, width: 100%)
+      if has-dims {
+        drawn-width = calc.min(size.width, 9cm * (media.width / media.height))
+        img = image(media.file_name, width: drawn-width)
+      } else if not has-overlay {
+        img = image(media.file_name, width: 100%, height: 9cm, fit: "contain")
+      }
+      block(width: drawn-width, above: 0pt, below: 0pt, stroke: 1pt + border-color, radius: 4pt, inset: 0pt)[
+        #img
+        #if has-overlay {
+          let rx = target.click_x / target.viewport_width * 100%
+          let ry = target.click_y / target.viewport_height * 100%
+          place(top + left, dx: rx - 10pt, dy: ry - 10pt,
+            circle(radius: 10pt, stroke: 1.5pt + indicator-yellow, fill: indicator-yellow.transparentize(80%)),
+          )
+        }
+      ]
+    })
   ]
 }
 
 #let notes-block(note-text) = {
   if note-text == none { return }
-  block(fill: muted-bg, inset: 8pt, radius: 4pt,
+  block(fill: muted-bg, inset: 8pt, radius: 4pt, breakable: true, above: 0pt, below: 0pt,
     text(size: 10pt, fill: foreground, note-text),
   )
 }
 
 #let canvas-header(heading) = {
-  align(center, text(size: 14pt, weight: "bold", fill: muted-fg, heading))
-  v(4pt)
+  block(above: 0pt, below: 0pt)[
+    #align(center, text(size: 14pt, weight: "bold", fill: muted-fg, heading))
+    #v(4pt)
+  ]
 }
 
 #let canvas-alert(type, heading, body, media) = {
@@ -112,9 +127,10 @@
     else if type == "alert" { ("\u{26A0}", alert-bg, alert-border, alert-fg) }
     else { ("", white, border-color, foreground) }
   }
-  block(breakable: false)[
-    #block(width: 100%, fill: bg, stroke: (left: 4pt + border), radius: 4pt,
-      inset: (top: 10pt, bottom: 10pt, left: 12pt, right: 10pt))[
+  block(width: 100%, fill: bg, stroke: (left: 4pt + border), radius: 4pt, breakable: true,
+    above: 0pt, below: 0pt,
+    inset: (top: 10pt, bottom: 10pt, left: 12pt, right: 10pt))[
+    #block(breakable: false, above: 0pt, below: 0pt)[
       #grid(columns: (auto, 1fr), gutter: 8pt,
         { set text(fill: fg, size: 22pt); icon },
         [
@@ -122,17 +138,21 @@
             set text(fill: fg, size: 11pt, weight: "bold")
             heading
           }
-          #if body != none {
-            v(2pt)
-            set text(fill: fg, size: 10pt)
-            body
-          }
         ],
       )
     ]
+    #if body != none {
+      v(2pt)
+      block(breakable: true, above: 0pt, below: 0pt, inset: (left: 30pt))[
+        #set text(fill: fg, size: 10pt)
+        #body
+      ]
+    }
     #if media != none {
       v(2pt)
-      screenshot-block(media, none)
+      block(breakable: false, above: 0pt, below: 0pt)[
+        #screenshot-block(media, none)
+      ]
     }
   ]
 }
@@ -146,6 +166,8 @@
     stroke: 1pt + code-border,
     radius: 4pt,
     inset: 0pt,
+    above: 0pt,
+    below: 0pt,
   )[
     #block(
       width: 100%,
@@ -174,18 +196,20 @@
 }
 
 #let step-card(n, step) = {
-  block(stroke: 1pt + border-color, radius: 8pt, inset: 12pt, breakable: false)[
-    #grid(columns: (auto, 1fr), gutter: 8pt,
-      step-number(n),
-      [
-        #v(7pt)
-        #text(size: 12pt, weight: "bold",
-          if step.action_text != none { step.action_text } else { "Step " + str(n) },
-        )
-      ],
-    )
-    #v(2pt)
-    #screenshot-block(step.media, step.target_element)
+  block(stroke: 1pt + border-color, radius: 8pt, inset: 12pt, breakable: true, above: 0pt, below: 0pt)[
+    #block(breakable: false, above: 0pt, below: 0pt)[
+      #grid(columns: (auto, 1fr), gutter: 8pt,
+        step-number(n),
+        [
+          #v(7pt)
+          #text(size: 12pt, weight: "bold",
+            if step.action_text != none { step.action_text } else { "Step " + str(n) },
+          )
+        ],
+      )
+      #v(2pt)
+      #screenshot-block(step.media, step.target_element)
+    ]
     #if step.notes != none {
       v(2pt)
       notes-block(step.notes)
@@ -207,8 +231,13 @@
   empty-state
 }
 #let step-num = 0
+#let is-first-step = true
 #for step in steps {
-  v(8pt)
+  if is-first-step {
+    is-first-step = false
+  } else {
+    v(8pt)
+  }
   if step.type == "interaction" {
     step-num = step-num + 1
     step-card(step-num, step)
