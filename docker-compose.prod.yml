@@ -154,6 +154,7 @@ services:
         VITE_AUTHULA_URL: ${VITE_AUTHULA_URL}
         VITE_BASE_URL: ${VITE_BASE_URL}
         VITE_EXTENSION_ID: ${VITE_EXTENSION_ID}
+        VITE_FAVICON_SERVICE_URL: ${VITE_FAVICON_SERVICE_URL}
     image: cliqrelay-web:latest
     container_name: cliqrelay-web
     ports:

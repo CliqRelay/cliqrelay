@@ -1,8 +1,17 @@
+import { buildFaviconLogoFromUrl, type GuideLogo } from "@repo/data-commons";
+
+import { env } from "@/constants/env";
 import type { LocalSession, RecordingLifecycleStore } from "@/models";
 import type { OutboxRepository } from "@/services/outbox/outbox.repository";
 import { RECORDING_PENDING_START_TTL_MS } from "@/utils/constants";
 
-type PendingStart = { clientGuideId: string; startedAt: string };
+type PendingStart = {
+  clientGuideId: string;
+  startedAt: string;
+  userId?: string;
+  teamId?: string;
+  logo?: GuideLogo;
+};
 
 type RecordingSessionRepository = Pick<
   OutboxRepository,
@@ -18,7 +27,12 @@ type RecordingSessionDeps = {
   lifecycleStore: RecordingLifecycleStore;
   repository: RecordingSessionRepository;
   resolveUserId: () => Promise<string>;
-  createGuide: (input: { clientGuideId: string; startedAt: string }) => Promise<{ id: string }>;
+  resolveTeamId?: () => Promise<string | undefined>;
+  createGuide: (input: {
+    clientGuideId: string;
+    startedAt: string;
+    logo?: GuideLogo;
+  }) => Promise<{ id: string }>;
   deleteGuide: (guideId: string) => Promise<void>;
   now?: () => Date;
   pendingStartTtlMs?: number;
@@ -38,6 +52,7 @@ export const createRecordingSessionService = ({
   lifecycleStore,
   repository,
   resolveUserId,
+  resolveTeamId,
   createGuide,
   deleteGuide,
   now = () => new Date(),
@@ -48,17 +63,44 @@ export const createRecordingSessionService = ({
     return startedAt !== null && now().getTime() - startedAt <= pendingStartTtlMs;
   };
 
-  const resolvePendingStart = async (): Promise<PendingStart> => {
+  const resolvePendingStart = async (
+    activeTabUrl: string | undefined,
+    userId: string,
+    teamId: string | undefined,
+  ): Promise<PendingStart> => {
     const lifecycle = await lifecycleStore.get();
     const pendingStart = lifecycle.pendingStart;
 
-    if (pendingStart && isPendingStartFresh(pendingStart)) {
+    if (
+      pendingStart &&
+      isPendingStartFresh(pendingStart) &&
+      pendingStart.userId === userId &&
+      pendingStart.teamId === teamId
+    ) {
+      if (!pendingStart.logo && activeTabUrl) {
+        const logo = buildFaviconLogoFromUrl(activeTabUrl, env.VITE_FAVICON_SERVICE_URL);
+        if (logo) {
+          const pendingStartWithLogo: PendingStart = { ...pendingStart, logo };
+          await lifecycleStore.patch({
+            status: lifecycle.status,
+            isSignedOut: false,
+            pendingStart: pendingStartWithLogo,
+          });
+          return pendingStartWithLogo;
+        }
+      }
       return pendingStart;
     }
 
+    const logo = activeTabUrl
+      ? buildFaviconLogoFromUrl(activeTabUrl, env.VITE_FAVICON_SERVICE_URL)
+      : null;
     const nextPendingStart: PendingStart = {
       clientGuideId: crypto.randomUUID(),
       startedAt: now().toISOString(),
+      userId,
+      ...(teamId ? { teamId } : {}),
+      ...(logo ? { logo } : {}),
     };
     await lifecycleStore.patch({
       status: lifecycle.status,
@@ -73,13 +115,15 @@ export const createRecordingSessionService = ({
   ): Promise<LocalSession | undefined> =>
     (await repository.listSessions()).find((session) => session.clientGuideId === clientGuideId);
 
-  const start = async (): Promise<{ sessionId: string; guideId: string }> => {
-    // Persisted before any network call so a retry cannot create a second guide.
-    const pendingStart = await resolvePendingStart();
+  const start = async (activeTabUrl?: string): Promise<{ sessionId: string; guideId: string }> => {
     const userId = await resolveUserId();
+    const teamId = await resolveTeamId?.();
+    // Persisted before creating the guide so a retry cannot create a second guide.
+    const pendingStart = await resolvePendingStart(activeTabUrl, userId, teamId);
     const guide = await createGuide({
       clientGuideId: pendingStart.clientGuideId,
       startedAt: pendingStart.startedAt,
+      ...(pendingStart.logo ? { logo: pendingStart.logo } : {}),
     });
 
     const existing = await findSessionForClientGuide(pendingStart.clientGuideId);
@@ -147,7 +191,7 @@ export const createRecordingSessionService = ({
   };
 
   const expire = async (): Promise<void> => {
-    await lifecycleStore.patch({ status: "stopped", isSignedOut: true });
+    await lifecycleStore.patch({ status: "stopped", isSignedOut: true, pendingStart: undefined });
   };
 
   return { start, stop, pause, resume, expire };

@@ -9,6 +9,7 @@ import { GuideWorkflowViewMode } from "./guide-workflow-view-mode";
 import { useGuideStepMutations } from "@/hooks/useGuideStepMutations";
 import { useRevealStep } from "@/hooks/useRevealStep";
 import { useStepEditor } from "@/hooks/useStepEditor";
+import { getStepGuideDomains } from "@/models/guides";
 import { useEditorStore } from "@/stores";
 
 type MediaReplace = {
@@ -21,7 +22,11 @@ type Props = {
   mode: "view" | "edit";
   canEdit?: boolean;
   onModeChange?: (mode: "view" | "edit") => void;
-  onUpdateGuide?: (updates: { title?: string; description?: string | null }) => void;
+  onUpdateGuide?: (updates: {
+    title?: string;
+    description?: string | null;
+    metadata?: Record<string, unknown> | null;
+  }) => Promise<boolean> | void;
   mediaReplace: MediaReplace;
 };
 
@@ -72,6 +77,7 @@ export function GuideEditor({ guide, mode, canEdit = true, onUpdateGuide, mediaR
           guide={guide}
           isEditMode={mode === "edit"}
           stepCount={totalSteps}
+          stepDomains={getStepGuideDomains(steps)}
           onUpdateGuide={mode === "edit" ? onUpdateGuide : undefined}
         />
 

@@ -216,7 +216,20 @@ func sameGuideCreatePayload(guide *models.Guide, teamID uuid.UUID, req *types.Cr
 	return guide.TeamID == teamID &&
 		guide.Title == req.Title &&
 		reflect.DeepEqual(guide.Description, req.Description) &&
-		reflect.DeepEqual(guide.Metadata, req.Metadata)
+		reflect.DeepEqual(metadataWithoutLogo(guide.Metadata), metadataWithoutLogo(req.Metadata))
+}
+
+func metadataWithoutLogo(metadata map[string]any) map[string]any {
+	if _, ok := metadata["logo"]; !ok {
+		return metadata
+	}
+	withoutLogo := make(map[string]any, len(metadata)-1)
+	for key, value := range metadata {
+		if key != "logo" {
+			withoutLogo[key] = value
+		}
+	}
+	return withoutLogo
 }
 
 func (s *GuidesService) GetAll(ctx context.Context, teamID string, status *string, viewerUserID *string, excludeArchived bool, page, limit int, sortBy, sortDir string) ([]*models.Guide, int, error) {

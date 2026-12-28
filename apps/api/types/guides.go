@@ -114,7 +114,10 @@ func (r *CreateGuideRequest) Validate() error {
 	if err := validator.Validate.Struct(r); err != nil {
 		return err
 	}
-	return nil
+	if err := validateGuideLogo(r.Metadata); err != nil {
+		return err
+	}
+	return validateGuideDomains(r.Metadata)
 }
 
 type CreateGuideDTO struct {
@@ -173,8 +176,10 @@ func (r *UpdateGuideRequest) Validate() error {
 	if err := validator.Validate.Struct(r); err != nil {
 		return err
 	}
-
-	return nil
+	if err := validateGuideLogo(r.Metadata); err != nil {
+		return err
+	}
+	return validateGuideDomains(r.Metadata)
 }
 
 type UpdateGuideDTO struct {

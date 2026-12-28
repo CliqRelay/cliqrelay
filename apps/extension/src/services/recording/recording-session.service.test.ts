@@ -54,12 +54,15 @@ const createRepository = () => {
 const setup = ({
   lifecycle = { status: "idle", isSignedOut: false } as OutboxLifecycle,
   repository = createRepository(),
+  teamId = "team-1",
 }: {
   lifecycle?: OutboxLifecycle;
   repository?: ReturnType<typeof createRepository>;
+  teamId?: string;
 } = {}) => {
   const { store, getState } = createLifecycleStore(lifecycle);
   const resolveUserId = vi.fn().mockResolvedValue("user-1");
+  const resolveTeamId = vi.fn().mockResolvedValue(teamId);
   const createGuide = vi.fn().mockResolvedValue({ id: "guide-1" });
   const deleteGuide = vi.fn().mockResolvedValue(undefined);
 
@@ -67,12 +70,22 @@ const setup = ({
     lifecycleStore: store,
     repository,
     resolveUserId,
+    resolveTeamId,
     createGuide,
     deleteGuide,
     now: () => NOW,
   });
 
-  return { service, store, getState, repository, resolveUserId, createGuide, deleteGuide };
+  return {
+    service,
+    store,
+    getState,
+    repository,
+    resolveUserId,
+    resolveTeamId,
+    createGuide,
+    deleteGuide,
+  };
 };
 
 describe("recording session service", () => {
@@ -91,6 +104,8 @@ describe("recording session service", () => {
       expect(pendingStartAtCreate).toEqual({
         clientGuideId: expect.any(String),
         startedAt: NOW_ISO,
+        userId: "user-1",
+        teamId: "team-1",
       });
       expect(createGuide).toHaveBeenCalledWith({
         clientGuideId: pendingStartAtCreate?.clientGuideId,
@@ -131,6 +146,84 @@ describe("recording session service", () => {
       expect(getState().pendingStart).toBeUndefined();
     });
 
+    test("derives the favicon logo from the active tab url and persists it in pendingStart", async () => {
+      const { service, getState, createGuide } = setup();
+      let pendingStartAtCreate: OutboxLifecycle["pendingStart"];
+
+      createGuide.mockImplementation(async () => {
+        pendingStartAtCreate = getState().pendingStart;
+        return { id: "guide-1" };
+      });
+
+      await service.start("https://www.react.dev/docs");
+
+      const logo = {
+        url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+      };
+      expect(pendingStartAtCreate).toEqual({
+        clientGuideId: expect.any(String),
+        startedAt: NOW_ISO,
+        userId: "user-1",
+        teamId: "team-1",
+        logo,
+      });
+      expect(createGuide).toHaveBeenCalledWith({
+        clientGuideId: pendingStartAtCreate?.clientGuideId,
+        startedAt: NOW_ISO,
+        logo,
+      });
+    });
+
+    test("reuses the stored logo on retry instead of deriving from the current tab", async () => {
+      const { service, getState, createGuide } = setup();
+      createGuide
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce({ id: "guide-1" });
+
+      await expect(service.start("https://www.react.dev/docs")).rejects.toThrow("offline");
+      const firstPendingStart = getState().pendingStart;
+      await service.start("https://angular.dev/guide");
+
+      expect(createGuide).toHaveBeenLastCalledWith({
+        clientGuideId: firstPendingStart?.clientGuideId,
+        startedAt: firstPendingStart?.startedAt,
+        logo: {
+          url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+        },
+      });
+    });
+
+    test("fills in the logo on retry when the first start had no web tab", async () => {
+      const { service, getState, createGuide } = setup();
+      createGuide
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce({ id: "guide-1" });
+
+      await expect(service.start("file:///tmp/page.html")).rejects.toThrow("offline");
+      const firstPendingStart = getState().pendingStart;
+      await service.start("https://www.react.dev/docs");
+
+      expect(createGuide).toHaveBeenLastCalledWith({
+        clientGuideId: firstPendingStart?.clientGuideId,
+        startedAt: firstPendingStart?.startedAt,
+        logo: {
+          url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+        },
+      });
+    });
+
+    test("creates the guide without a logo for a non-web tab url", async () => {
+      const { service, getState, createGuide } = setup();
+
+      await service.start("file:///tmp/page.html");
+
+      expect(getState().status).toBe("recording");
+      expect(createGuide).toHaveBeenCalledWith({
+        clientGuideId: expect.any(String),
+        startedAt: NOW_ISO,
+      });
+    });
+
     test("replaces an expired pendingStart with a new client guide id", async () => {
       const expiredStartedAt = new Date(NOW.getTime() - FIVE_MINUTES - 1000).toISOString();
       const { service, getState, createGuide } = setup({
@@ -160,7 +253,12 @@ describe("recording session service", () => {
         lifecycle: {
           status: "idle",
           isSignedOut: false,
-          pendingStart: { clientGuideId: "client-1", startedAt: NOW_ISO },
+          pendingStart: {
+            clientGuideId: "client-1",
+            startedAt: NOW_ISO,
+            userId: "user-1",
+            teamId: "team-1",
+          },
         },
       });
       const existingSession = { ...session, clientGuideId: "client-1" };
@@ -180,7 +278,39 @@ describe("recording session service", () => {
       await expect(service.start()).rejects.toThrow("unauthorized");
 
       expect(repository.createSession).not.toHaveBeenCalled();
-      expect(getState().pendingStart).toBeDefined();
+      expect(getState().pendingStart).toBeUndefined();
+    });
+
+    test("does not reuse a pendingStart from another account or team", async () => {
+      const { service, getState, createGuide } = setup({
+        lifecycle: {
+          status: "idle",
+          isSignedOut: false,
+          pendingStart: {
+            clientGuideId: "other-client",
+            startedAt: NOW_ISO,
+            userId: "user-2",
+            teamId: "team-2",
+            logo: {
+              url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+            },
+          },
+        },
+      });
+
+      await service.start("https://angular.dev/guide");
+
+      expect(getState().pendingStart).toBeUndefined();
+      expect(createGuide).toHaveBeenCalledWith({
+        clientGuideId: expect.any(String),
+        startedAt: NOW_ISO,
+        logo: {
+          url: "https://favicon.example.com/angular.dev?larger=true&throw-error-on-404=true",
+        },
+      });
+      expect(createGuide).not.toHaveBeenCalledWith(
+        expect.objectContaining({ clientGuideId: "other-client" }),
+      );
     });
   });
 
@@ -259,11 +389,17 @@ describe("recording session service", () => {
 
   test("expire keeps local data and marks the lifecycle signed out", async () => {
     const { service, getState } = setup({
-      lifecycle: { status: "recording", isSignedOut: false, sessionId: session.id },
+      lifecycle: {
+        status: "recording",
+        isSignedOut: false,
+        sessionId: session.id,
+        pendingStart: { clientGuideId: "client-1", startedAt: NOW_ISO, userId: "user-1" },
+      },
     });
 
     await service.expire();
 
+    expect(getState().pendingStart).toBeUndefined();
     expect(getState()).toEqual({
       status: "stopped",
       isSignedOut: true,

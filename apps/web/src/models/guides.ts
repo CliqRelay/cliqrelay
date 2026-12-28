@@ -1,4 +1,7 @@
+import { iconNames } from "lucide-react/dynamic";
+
 import type { Guide } from "@repo/api-client";
+import { normalizeGuideDomain } from "@repo/data-commons";
 
 export type GuideAction = "publish" | "archive" | "unarchive" | "restore" | "duplicate" | "delete";
 
@@ -13,6 +16,59 @@ export function getPublicGuideUrl(origin: string, guideId: string): string {
 }
 
 export const PUBLIC_DRAFT_HINT = "Only visible to others once published";
+
+export function kebabToLucideIconName(name: string): string {
+  return name
+    .split("-")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}
+
+const knownIconNames = new Set<string>(iconNames);
+const kebabByPascalCaseName = new Map<string, string>(
+  iconNames.map((name) => [kebabToLucideIconName(name), name]),
+);
+
+export function lucideIconNameToKebab(name: string): string {
+  if (knownIconNames.has(name)) {
+    return name;
+  }
+  return (
+    kebabByPascalCaseName.get(name) ??
+    name
+      .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+      .toLowerCase()
+  );
+}
+
+export function getGuideLogoContrastColor(backgroundColor: string): string {
+  const match = /^#?([0-9a-fA-F]{6})$/.exec(backgroundColor.trim());
+  if (!match) {
+    return "#ffffff";
+  }
+  const hex = match[1];
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.6 ? "#111827" : "#ffffff";
+}
+
+export function getStepGuideDomains(steps: Array<{ url?: string | null }>): string[] {
+  const domains = new Set<string>();
+  for (const step of steps) {
+    if (!step.url) {
+      continue;
+    }
+    const hostname = normalizeGuideDomain(step.url);
+    if (hostname) {
+      domains.add(hostname);
+    }
+  }
+  return [...domains];
+}
 
 export function getGuideLinkAudience(guide: Pick<Guide, "visibility" | "status">): string {
   switch (guide.visibility) {

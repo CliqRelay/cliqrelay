@@ -53,21 +53,24 @@ const createApiError = (status: number) => new ApiError("boom", status, {}, new 
 
 type SetupOptions = {
   activeSession?: LocalSession;
-  pendingStart?: { clientGuideId: string; startedAt: string };
+  pendingStart?: OutboxLifecycle["pendingStart"];
   omitThumbnailEncoder?: boolean;
+  steps?: LocalStep[];
 };
 
 const setup = ({
   activeSession = session(),
   pendingStart,
   omitThumbnailEncoder,
+  steps = [],
 }: SetupOptions = {}) => {
   const repository: Pick<
     OutboxRepository,
-    "markStepUploading" | "markStepSynced" | "setSessionGuideId"
+    "markStepUploading" | "markStepSynced" | "setSessionGuideId" | "listSteps"
   > & {
     getBlob: (id: string) => Promise<LocalBlob | undefined>;
   } = {
+    listSteps: vi.fn().mockResolvedValue(steps),
     getBlob: vi.fn(async (id: string): Promise<LocalBlob> => ({
       id,
       stepId: "step-1",
@@ -88,6 +91,8 @@ const setup = ({
   const api: OutboxApi = {
     createGuide: vi.fn().mockResolvedValue({ id: "guide-created" }),
     deleteGuide: vi.fn().mockResolvedValue(undefined),
+    getGuideMetadata: vi.fn().mockResolvedValue(null),
+    updateGuideMetadata: vi.fn().mockResolvedValue(undefined),
     createStep: vi.fn().mockResolvedValue({ id: "server-step-1" }),
     deleteStep: vi.fn().mockResolvedValue(undefined),
     presignUpload: vi
@@ -161,6 +166,47 @@ describe("outbox pusher", () => {
       expect(repository.setSessionGuideId).toHaveBeenCalledWith("session-1", "guide-created");
     });
 
+    test("includes the persisted pending-start logo when creating the guide", async () => {
+      const logo = {
+        url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+      };
+      const { pusher, api } = setup({
+        activeSession: withoutGuide(),
+        pendingStart: { ...freshPendingStart(), logo },
+      });
+
+      await expect(pusher.ensureGuide(withoutGuide())).resolves.toBe("guide-created");
+
+      expect(api.createGuide).toHaveBeenCalledWith({
+        title: `guide-${NOW.getTime()}`,
+        teamId: "team-1",
+        clientGuideId: "client-guide-1",
+        logo,
+      });
+    });
+
+    test("derives the logo from the first step when the pending start has none", async () => {
+      const { pusher, api } = setup({
+        activeSession: withoutGuide(),
+        pendingStart: freshPendingStart(),
+        steps: [
+          step({ url: "https://www.react.dev/docs", stepIndex: 0 }),
+          step({ id: "step-2", url: "https://angular.dev/guide", stepIndex: 1 }),
+        ],
+      });
+
+      await expect(pusher.ensureGuide(withoutGuide())).resolves.toBe("guide-created");
+
+      expect(api.createGuide).toHaveBeenCalledWith({
+        title: `guide-${NOW.getTime()}`,
+        teamId: "team-1",
+        clientGuideId: "client-guide-1",
+        logo: {
+          url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+        },
+      });
+    });
+
     test("never recreates a guide after the pending start window closes", async () => {
       const { pusher, api } = setup({
         activeSession: withoutGuide(),
@@ -175,6 +221,50 @@ describe("outbox pusher", () => {
       expect(error).toBeInstanceOf(OutboxPermanentError);
       expect(classifyOutboxError(error)).toBe("guide-required");
       expect(api.createGuide).not.toHaveBeenCalled();
+    });
+
+    test("does not reuse a pending start belonging to another session or user", async () => {
+      const logo = {
+        url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+      };
+      const { pusher, api } = setup({
+        activeSession: withoutGuide(),
+        pendingStart: {
+          clientGuideId: "someone-elses-client",
+          startedAt: new Date(NOW.getTime() - 1000).toISOString(),
+          userId: "user-2",
+          logo,
+        },
+      });
+
+      const error = await pusher.ensureGuide(withoutGuide()).catch((err) => err);
+
+      expect(classifyOutboxError(error)).toBe("guide-required");
+      expect(api.createGuide).not.toHaveBeenCalled();
+    });
+
+    test("creates the guide without a logo when the pending start team changed", async () => {
+      const logo = {
+        url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+      };
+      const { pusher, api } = setup({
+        activeSession: withoutGuide(),
+        pendingStart: {
+          clientGuideId: "client-guide-1",
+          startedAt: new Date(NOW.getTime() - 1000).toISOString(),
+          userId: "user-1",
+          teamId: "team-2",
+          logo,
+        },
+      });
+
+      await expect(pusher.ensureGuide(withoutGuide())).resolves.toBe("guide-created");
+
+      expect(api.createGuide).toHaveBeenCalledWith({
+        title: `guide-${NOW.getTime()}`,
+        teamId: "team-1",
+        clientGuideId: "client-guide-1",
+      });
     });
 
     test("requires a guide when no pending start exists", async () => {
@@ -237,6 +327,92 @@ describe("outbox pusher", () => {
       expect(vi.mocked(repository.markStepUploading).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(api.createStep).mock.invocationCallOrder[0] ?? 0,
       );
+    });
+
+    test("backfills the guide logo from the first step when the guide has none", async () => {
+      const firstStep = step({ stepIndex: 0, url: "https://www.react.dev/docs" });
+      const { pusher, api } = setup({ steps: [firstStep] });
+
+      await pusher.pushStep({ step: firstStep, guideId: "guide-1" });
+
+      expect(api.getGuideMetadata).toHaveBeenCalledWith("guide-1");
+      expect(api.updateGuideMetadata).toHaveBeenCalledWith("guide-1", {
+        logo: {
+          url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+        },
+      });
+    });
+
+    test("keeps the existing guide metadata when backfilling the logo", async () => {
+      const firstStep = step({ stepIndex: 0, url: "https://www.react.dev/docs" });
+      const { pusher, api } = setup({ steps: [firstStep] });
+      vi.mocked(api.getGuideMetadata).mockResolvedValue({ domains: ["react.dev"] });
+
+      await pusher.pushStep({ step: firstStep, guideId: "guide-1" });
+
+      expect(api.updateGuideMetadata).toHaveBeenCalledWith("guide-1", {
+        domains: ["react.dev"],
+        logo: {
+          url: "https://favicon.example.com/react.dev?larger=true&throw-error-on-404=true",
+        },
+      });
+    });
+
+    test("does not overwrite a guide logo that is already set", async () => {
+      const { pusher, api } = setup();
+      vi.mocked(api.getGuideMetadata).mockResolvedValue({
+        logo: {
+          url: "https://favicon.example.com/angular.dev?larger=true&throw-error-on-404=true",
+        },
+      });
+
+      await pusher.pushStep({
+        step: step({ stepIndex: 0, url: "https://www.react.dev/docs" }),
+        guideId: "guide-1",
+      });
+
+      expect(api.updateGuideMetadata).not.toHaveBeenCalled();
+    });
+
+    test("skips steps without a public domain when backfilling the logo", async () => {
+      const steps = [
+        step({ stepIndex: 0, url: "http://localhost:3000/dashboard" }),
+        step({ id: "step-2", stepIndex: 1, url: "https://vuejs.org/guide" }),
+      ];
+      const { pusher, api } = setup({ steps });
+
+      await pusher.pushStep({ step: steps[0] as LocalStep, guideId: "guide-1" });
+
+      expect(api.updateGuideMetadata).toHaveBeenCalledWith("guide-1", {
+        logo: {
+          url: "https://favicon.example.com/vuejs.org?larger=true&throw-error-on-404=true",
+        },
+      });
+    });
+
+    test("does not check the guide logo again after backfilling it", async () => {
+      const steps = [
+        step({ stepIndex: 0, url: "https://www.react.dev/docs" }),
+        step({ id: "step-2", stepIndex: 1, url: "https://angular.dev/guide" }),
+      ];
+      const { pusher, api } = setup({ steps });
+
+      await pusher.pushStep({ step: steps[0] as LocalStep, guideId: "guide-1" });
+      await pusher.pushStep({ step: steps[1] as LocalStep, guideId: "guide-1" });
+
+      expect(api.getGuideMetadata).toHaveBeenCalledTimes(1);
+      expect(api.updateGuideMetadata).toHaveBeenCalledTimes(1);
+    });
+
+    test("still marks the first step synced when the logo backfill fails", async () => {
+      const { pusher, api, repository } = setup();
+      vi.mocked(api.getGuideMetadata).mockRejectedValue(new Error("offline"));
+
+      await expect(
+        pusher.pushStep({ step: step({ stepIndex: 0 }), guideId: "guide-1" }),
+      ).resolves.toBeUndefined();
+
+      expect(repository.markStepSynced).toHaveBeenCalled();
     });
 
     const stepCreationCases: Array<[number, OutboxFailureKind | null]> = [

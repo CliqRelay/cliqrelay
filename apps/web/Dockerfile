@@ -37,6 +37,7 @@ ARG VITE_API_URL
 ARG VITE_BASE_URL
 ARG VITE_APP_SITE_URL
 ARG VITE_APP_NAME
+ARG VITE_FAVICON_SERVICE_URL
 
 # "loose" env mode enables turbo to pass through ARGs & ENVs to the underlying command or else they are blocked by default. 
 RUN pnpm dlx turbo run build --filter=web... --env-mode loose

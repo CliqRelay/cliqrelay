@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { CreateStepRequest } from "@repo/api-client";
+import { guideLogoSchema, type GuideLogo } from "@repo/data-commons";
 
 import { recordingStatusSchema } from "./recording";
 
@@ -52,6 +53,9 @@ export const outboxLifecycleSchema = z.object({
     .object({
       clientGuideId: z.string().min(1),
       startedAt: z.string().min(1),
+      userId: z.string().min(1).optional(),
+      teamId: z.string().min(1).optional(),
+      logo: guideLogoSchema.optional(),
     })
     .optional(),
 });
@@ -235,6 +239,7 @@ export type OutboxCreateGuideInput = {
   title: string;
   teamId: string;
   clientGuideId: string;
+  logo?: GuideLogo;
 };
 
 export type OutboxReplaceUploadInput = {
@@ -249,6 +254,8 @@ export type OutboxReplaceUploadInput = {
 export type OutboxApi = {
   createGuide: (input: OutboxCreateGuideInput) => Promise<{ id: string }>;
   deleteGuide: (guideId: string) => Promise<void>;
+  getGuideMetadata: (guideId: string) => Promise<Record<string, unknown> | null>;
+  updateGuideMetadata: (guideId: string, metadata: Record<string, unknown>) => Promise<void>;
   createStep: (input: OutboxCreateStepInput) => Promise<{ id: string }>;
   deleteStep: (serverStepId: string) => Promise<void>;
   presignUpload: (input: {

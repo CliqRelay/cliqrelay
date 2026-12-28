@@ -6,6 +6,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Eye, PenLine } from "lucide-react";
 
 import { api, type Guide } from "@repo/api-client";
+import {
+  getGuideDomains,
+  getGuideExcludedDomains,
+  getGuideLogo,
+  setGuideDomains,
+  setGuideExcludedDomains,
+  setGuideLogo,
+} from "@repo/data-commons";
 import { ExtensionSlot } from "@repo/extensions-sdk";
 
 import { GuideEditor } from "@/components/editor/guides/guide-editor";
@@ -128,29 +136,67 @@ function GuideDetailPage() {
     });
   };
 
-  const handleUpdateGuide = async (updates: { title?: string; description?: string | null }) => {
+  const handleUpdateGuide = async (updates: {
+    title?: string;
+    description?: string | null;
+    metadata?: Record<string, unknown> | null;
+  }): Promise<boolean> => {
     try {
       if (!currentGuide?.id) {
-        return;
+        return false;
+      }
+
+      let effectiveUpdates = updates;
+      if (updates.metadata !== undefined) {
+        const freshGuide = (await guideQuery.refetch()).data?.guide ?? currentGuide;
+        let nextMetadata = freshGuide.metadata as Record<string, unknown> | null | undefined;
+        if (!updates.metadata) {
+          nextMetadata = setGuideLogo(nextMetadata, null);
+        } else {
+          if ("logo" in updates.metadata) {
+            nextMetadata = setGuideLogo(nextMetadata, getGuideLogo(updates.metadata));
+          }
+          if ("domains" in updates.metadata) {
+            nextMetadata = setGuideDomains(nextMetadata, getGuideDomains(updates.metadata));
+          }
+          if ("excludedDomains" in updates.metadata || "excluded_domains" in updates.metadata) {
+            nextMetadata = setGuideExcludedDomains(
+              nextMetadata,
+              getGuideExcludedDomains(updates.metadata),
+            );
+          }
+        }
+        effectiveUpdates = {
+          ...updates,
+          metadata: nextMetadata ?? null,
+        };
       }
 
       const updatedGuide = await updateGuide({
         data: {
           guideId: currentGuide.id,
-          input: updates,
+          input: effectiveUpdates,
         },
       });
       if (!updatedGuide) {
-        return;
+        return false;
       }
-      if (updates.title !== undefined || updates.description !== undefined) {
+      if (
+        updates.title !== undefined ||
+        updates.description !== undefined ||
+        updates.metadata !== undefined
+      ) {
         queryClient.setQueryData(
           api.guides.getGetGuideByIdQueryKey(currentGuide.id),
           (old: unknown) => {
             const prev = (old as { guide?: Guide | null } | undefined)?.guide ?? currentGuide;
             const mergedGuide: Guide = {
               ...prev,
-              ...updatedGuide,
+              ...(updates.title !== undefined ? { title: updatedGuide.title } : {}),
+              ...(updates.description !== undefined
+                ? { description: updatedGuide.description }
+                : {}),
+              ...(updates.metadata !== undefined ? { metadata: updatedGuide.metadata } : {}),
               isStarred: prev.isStarred,
               creator: updatedGuide.creator ?? prev.creator,
             };
@@ -159,10 +205,12 @@ function GuideDetailPage() {
         );
       }
       invalidateGuideLists(queryClient);
+      return true;
     } catch (error) {
       toast.error("Error", {
         description: error instanceof Error ? error.message : "Failed to save",
       });
+      return false;
     }
   };
 
