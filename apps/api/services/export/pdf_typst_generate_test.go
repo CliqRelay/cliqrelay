@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -35,6 +36,30 @@ func requireTypst(t *testing.T) {
 }
 
 var pdfPagePattern = regexp.MustCompile(`/Type\s*/Page[^s]`)
+
+func pdfTextByPage(t *testing.T, pdf []byte) []string {
+	t.Helper()
+
+	pdftotext, err := exec.LookPath("pdftotext")
+	if err != nil {
+		if os.Getenv("TYPST_REQUIRE") == "1" {
+			t.Fatalf("pdftotext is required for per-page assertions but was not found: %v", err)
+		}
+		t.Skip("pdftotext not installed; skipping per-page assertions")
+	}
+
+	pdfPath := filepath.Join(t.TempDir(), "output.pdf")
+	require.NoError(t, os.WriteFile(pdfPath, pdf, 0o600))
+
+	out, err := exec.Command(pdftotext, "-layout", pdfPath, "-").Output()
+	require.NoError(t, err)
+
+	pages := strings.Split(string(out), "\f")
+	for len(pages) > 0 && strings.TrimSpace(pages[len(pages)-1]) == "" {
+		pages = pages[:len(pages)-1]
+	}
+	return pages
+}
 
 func TestGeneratePDFWithTypst(t *testing.T) {
 	t.Parallel()
@@ -251,12 +276,16 @@ func TestGeneratePDFWithTypst_Pagination(t *testing.T) {
 	}
 
 	fourSteps := func(width, height int) []*models.Step {
-		return []*models.Step{
+		steps := []*models.Step{
 			interactionStep("a", "uploads/shot-0.png", width, height, true),
 			interactionStep("b", "uploads/shot-1.png", width, height, true),
 			interactionStep("c", "uploads/shot-2.png", width, height, true),
 			interactionStep("d", "uploads/shot-3.png", width, height, true),
 		}
+		for i, marker := range []string{"Alpha step", "Bravo step", "Charlie step", "Delta step"} {
+			steps[i].ActionText = new(marker)
+		}
+		return steps
 	}
 
 	longNotesStep := func() *models.Step {
@@ -270,11 +299,12 @@ func TestGeneratePDFWithTypst_Pagination(t *testing.T) {
 	}
 
 	cases := []struct {
-		name      string
-		steps     func() []*models.Step
-		media     map[string][]byte
-		wantExact int
-		wantMin   int
+		name               string
+		steps              func() []*models.Step
+		media              map[string][]byte
+		wantExact          int
+		wantMin            int
+		wantMarkersPerPage [][]string
 	}{
 		{
 			name: "ticket scenario fits on one content page",
@@ -289,16 +319,18 @@ func TestGeneratePDFWithTypst_Pagination(t *testing.T) {
 			wantExact: 2,
 		},
 		{
-			name:      "two 16:9 screenshot steps per page",
-			steps:     func() []*models.Step { return fourSteps(1600, 900) },
-			media:     map[string][]byte{"uploads/shot-0.png": png16x9, "uploads/shot-1.png": png16x9, "uploads/shot-2.png": png16x9, "uploads/shot-3.png": png16x9},
-			wantExact: 3,
+			name:               "two 16:9 screenshot steps per page",
+			steps:              func() []*models.Step { return fourSteps(1600, 900) },
+			media:              map[string][]byte{"uploads/shot-0.png": png16x9, "uploads/shot-1.png": png16x9, "uploads/shot-2.png": png16x9, "uploads/shot-3.png": png16x9},
+			wantExact:          3,
+			wantMarkersPerPage: [][]string{{"Alpha step", "Bravo step"}, {"Charlie step", "Delta step"}},
 		},
 		{
-			name:      "two 4:3 screenshot steps per page at the cap",
-			steps:     func() []*models.Step { return fourSteps(1200, 900) },
-			media:     map[string][]byte{"uploads/shot-0.png": png4x3, "uploads/shot-1.png": png4x3, "uploads/shot-2.png": png4x3, "uploads/shot-3.png": png4x3},
-			wantExact: 3,
+			name:               "two 4:3 screenshot steps per page at the cap",
+			steps:              func() []*models.Step { return fourSteps(1200, 900) },
+			media:              map[string][]byte{"uploads/shot-0.png": png4x3, "uploads/shot-1.png": png4x3, "uploads/shot-2.png": png4x3, "uploads/shot-3.png": png4x3},
+			wantExact:          3,
+			wantMarkersPerPage: [][]string{{"Alpha step", "Bravo step"}, {"Charlie step", "Delta step"}},
 		},
 		{
 			name: "portrait screenshot fits one content page",
@@ -352,6 +384,25 @@ func TestGeneratePDFWithTypst_Pagination(t *testing.T) {
 				assert.Equal(t, tt.wantExact, pages)
 			} else {
 				assert.GreaterOrEqual(t, pages, tt.wantMin)
+			}
+
+			if tt.wantMarkersPerPage != nil {
+				textsByPage := pdfTextByPage(t, pdf)
+				require.Len(t, textsByPage, len(tt.wantMarkersPerPage)+1, "title page plus one page per expected step group")
+
+				for pageIdx, markers := range tt.wantMarkersPerPage {
+					for _, marker := range markers {
+						assert.Contains(t, textsByPage[pageIdx+1], marker)
+					}
+					for otherIdx, otherMarkers := range tt.wantMarkersPerPage {
+						if otherIdx == pageIdx {
+							continue
+						}
+						for _, other := range otherMarkers {
+							assert.NotContains(t, textsByPage[pageIdx+1], other)
+						}
+					}
+				}
 			}
 		})
 	}

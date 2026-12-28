@@ -68,6 +68,8 @@
 
 // -------- Helper Functions --------
 
+#let max-image-height = 9cm
+
 #let step-number(n) = {
   circle(
     radius: 12pt,
@@ -87,10 +89,11 @@
       let drawn-width = size.width
       let img = image(media.file_name, width: 100%)
       if has-dims {
-        drawn-width = calc.min(size.width, 9cm * (media.width / media.height))
+        drawn-width = calc.min(size.width, max-image-height * (media.width / media.height))
         img = image(media.file_name, width: drawn-width)
       } else if not has-overlay {
-        img = image(media.file_name, width: 100%, height: 9cm, fit: "contain")
+        drawn-width = auto
+        img = image(media.file_name, height: max-image-height)
       }
       block(width: drawn-width, above: 0pt, below: 0pt, stroke: 1pt + border-color, radius: 4pt, inset: 0pt)[
         #img
@@ -127,11 +130,12 @@
     else if type == "alert" { ("\u{26A0}", alert-bg, alert-border, alert-fg) }
     else { ("", white, border-color, foreground) }
   }
+  let icon-column-width = 22.5pt
   block(width: 100%, fill: bg, stroke: (left: 4pt + border), radius: 4pt, breakable: true,
     above: 0pt, below: 0pt,
     inset: (top: 10pt, bottom: 10pt, left: 12pt, right: 10pt))[
     #block(breakable: false, above: 0pt, below: 0pt)[
-      #grid(columns: (auto, 1fr), gutter: 8pt,
+      #grid(columns: (icon-column-width, 1fr), gutter: 8pt,
         { set text(fill: fg, size: 22pt); icon },
         [
           #if heading != none {
@@ -143,7 +147,7 @@
     ]
     #if body != none {
       v(2pt)
-      block(breakable: true, above: 0pt, below: 0pt, inset: (left: 30pt))[
+      block(breakable: true, above: 0pt, below: 0pt, inset: (left: icon-column-width + 8pt))[
         #set text(fill: fg, size: 10pt)
         #body
       ]
