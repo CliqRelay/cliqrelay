@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"log/slog"
-	"reflect"
 	"strings"
 	"time"
 
@@ -16,7 +15,7 @@ import (
 const defaultBaseURL = "https://api.openai.com/v1"
 const defaultRequestTimeout = 60 * time.Second
 
-type generateFunc func(ctx context.Context, e *Engine, req Request, out any) (string, error)
+type generateFunc func(ctx context.Context, e *Engine, req Request) (*genkitaipb.ModelResponse, error)
 
 type Engine struct {
 	g        *genkit.Genkit
@@ -34,10 +33,9 @@ func NewEngine(cfg Config) (*Engine, error) {
 	}
 
 	engine := &Engine{
-		spec:     ResolveModelSpec(cfg.Model, cfg.VisionOverride),
-		timeout:  timeout,
-		logger:   slog.Default(),
-		generate: runGenerate,
+		spec:    ResolveModelSpec(cfg.Model, cfg.VisionOverride),
+		timeout: timeout,
+		logger:  slog.Default(),
 	}
 
 	if strings.TrimSpace(cfg.Model) == "" {
@@ -84,6 +82,20 @@ func (e *Engine) Model() ModelSpec {
 	return e.spec
 }
 
+func (e *Engine) ModelRef() string {
+	if e == nil {
+		return ""
+	}
+	return e.modelRef
+}
+
+func (e *Engine) RequestTimeout() time.Duration {
+	if e == nil {
+		return 0
+	}
+	return e.timeout
+}
+
 func (e *Engine) SupportsVision() bool {
 	return e != nil && e.spec.SupportsVision
 }
@@ -95,7 +107,7 @@ func (e *Engine) Genkit() *genkit.Genkit {
 	return e.g
 }
 
-func runGenerate(ctx context.Context, e *Engine, req Request, out any) (string, error) {
+func generateOptions(e *Engine, req Request) []genkitaipb.GenerateOption {
 	opts := []genkitaipb.GenerateOption{
 		genkitaipb.WithModelName(e.modelRef),
 	}
@@ -112,24 +124,13 @@ func runGenerate(ctx context.Context, e *Engine, req Request, out any) (string, 
 	}
 	opts = append(opts, genkitaipb.WithPromptParts(parts...))
 
-	if out != nil {
-		opts = append(opts, genkitaipb.WithOutputType(zeroValueOf(out)))
-	}
-
-	resp, err := genkit.Generate(ctx, e.g, opts...)
-	if err != nil {
-		return "", err
-	}
-	if resp == nil {
-		return "", nil
-	}
-	return resp.Text(), nil
+	return opts
 }
 
-func zeroValueOf(out any) any {
-	value := reflect.ValueOf(out)
-	if value.Kind() != reflect.Pointer || value.IsNil() {
-		return out
-	}
-	return reflect.New(value.Type().Elem()).Elem().Interface()
+func runGenerateText(ctx context.Context, e *Engine, req Request) (*genkitaipb.ModelResponse, error) {
+	return genkit.Generate(ctx, e.g, generateOptions(e, req)...)
+}
+
+func runGenerateData[Out any](ctx context.Context, e *Engine, req Request) (*Out, *genkitaipb.ModelResponse, error) {
+	return genkit.GenerateData[Out](ctx, e.g, generateOptions(e, req)...)
 }

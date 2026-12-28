@@ -10,8 +10,8 @@ const (
 )
 
 type StepSummaryOutput struct {
-	Title   string `json:"title" jsonschema_description:"Action-oriented imperative title for the step, at most 120 characters." required:"true"`
-	Summary string `json:"summary" jsonschema_description:"One or two sentence summary of the step, at most 500 characters." required:"true"`
+	Title   string `json:"title" jsonschema:"description=Action-oriented imperative title for the step, at most 120 characters." required:"true"`
+	Summary string `json:"summary" jsonschema:"description=One or two sentence summary of the step, at most 500 characters." required:"true"`
 }
 
 type StepSummaryInput struct {

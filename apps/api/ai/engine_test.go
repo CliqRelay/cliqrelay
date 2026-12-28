@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	genkitaipb "github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/core/status"
 )
 
@@ -21,6 +22,15 @@ type testOutput struct {
 }
 
 type ctxKey string
+
+func textResponse(text string) *genkitaipb.ModelResponse {
+	return &genkitaipb.ModelResponse{
+		Message: &genkitaipb.Message{
+			Role:    genkitaipb.RoleModel,
+			Content: []*genkitaipb.Part{genkitaipb.NewTextPart(text)},
+		},
+	}
+}
 
 func newFakeEngine(spec ModelSpec, gen generateFunc) *Engine {
 	return &Engine{
@@ -69,17 +79,19 @@ func TestGenerateData_DecodesStructuredOutput(t *testing.T) {
 	t.Parallel()
 
 	testCases := []struct {
-		name        string
-		text        string
-		generateErr error
-		wantErr     error
-		wantTitle   string
+		name         string
+		text         string
+		finishReason genkitaipb.FinishReason
+		generateErr  error
+		wantErr      error
+		wantTitle    string
 	}{
 		{name: "valid json decodes", text: `{"title":"Click save","summary":"Saves the form."}`, wantTitle: "Click save"},
 		{name: "invalid json is invalid output", text: "not json at all", wantErr: ErrInvalidOutput},
 		{name: "empty text is invalid output", text: "", wantErr: ErrInvalidOutput},
 		{name: "whitespace text is invalid output", text: "   ", wantErr: ErrInvalidOutput},
 		{name: "transport error is model failure", generateErr: errors.New("connection refused"), wantErr: ErrModelFailure},
+		{name: "blocked finish is model failure", text: `{"title":"Click save","summary":"Saves the form."}`, finishReason: genkitaipb.FinishReasonBlocked, wantErr: ErrModelFailure},
 	}
 
 	for _, tc := range testCases {
@@ -87,8 +99,10 @@ func TestGenerateData_DecodesStructuredOutput(t *testing.T) {
 			t.Parallel()
 
 			// GIVEN
-			engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request, any) (string, error) {
-				return tc.text, tc.generateErr
+			engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+				resp := textResponse(tc.text)
+				resp.FinishReason = tc.finishReason
+				return resp, tc.generateErr
 			})
 
 			// WHEN
@@ -114,8 +128,8 @@ func TestGenerateData_GenkitInvalidOutputMapsToInvalidOutput(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request, any) (string, error) {
-		return "", status.Errorf(status.ErrInvalidOutput, "model failed to generate output matching expected schema")
+	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+		return nil, status.Errorf(status.ErrInvalidOutput, "model failed to generate output matching expected schema")
 	})
 
 	// WHEN
@@ -161,9 +175,9 @@ func TestGenerateData_MediaAttachments(t *testing.T) {
 
 			// GIVEN
 			var capturedMedia int
-			engine := newFakeEngine(tc.spec, func(_ context.Context, _ *Engine, req Request, _ any) (string, error) {
+			engine := newFakeEngine(tc.spec, func(_ context.Context, _ *Engine, req Request) (*genkitaipb.ModelResponse, error) {
 				capturedMedia = len(req.Media)
-				return `{"title":"T","summary":"S"}`, nil
+				return textResponse(`{"title":"T","summary":"S"}`), nil
 			})
 
 			// WHEN
@@ -181,8 +195,8 @@ func TestGenerateText_ReturnsText(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "llama3.2"}, func(context.Context, *Engine, Request, any) (string, error) {
-		return "plain text result", nil
+	engine := newFakeEngine(ModelSpec{ID: "llama3.2"}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+		return textResponse("plain text result"), nil
 	})
 
 	// WHEN
@@ -200,9 +214,9 @@ func TestGenerate_ForwardsCallerContextWithTimeout(t *testing.T) {
 
 	// GIVEN
 	var capturedCtx context.Context
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request, _ any) (string, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
 		capturedCtx = ctx
-		return "ok", nil
+		return textResponse("ok"), nil
 	})
 	parent := context.WithValue(context.Background(), ctxKey("k"), "v")
 
@@ -222,8 +236,8 @@ func TestGenerate_CancelledContextWrapsContextError(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request, _ any) (string, error) {
-		return "", ctx.Err()
+	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(ctx context.Context, _ *Engine, _ Request) (*genkitaipb.ModelResponse, error) {
+		return nil, ctx.Err()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -241,8 +255,8 @@ func TestGenerate_LogsMetadataWithoutSecrets(t *testing.T) {
 
 	// GIVEN
 	var buf bytes.Buffer
-	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request, any) (string, error) {
-		return `{"title":"T","summary":"S"}`, nil
+	engine := newFakeEngine(ModelSpec{ID: "gpt-4o", SupportsVision: true}, func(context.Context, *Engine, Request) (*genkitaipb.ModelResponse, error) {
+		return textResponse(`{"title":"T","summary":"S"}`), nil
 	})
 	engine.logger = slog.New(slog.NewTextHandler(&buf, nil))
 

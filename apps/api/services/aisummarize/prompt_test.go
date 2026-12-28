@@ -1,10 +1,15 @@
 package aisummarize
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	genkitaipb "github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/genkit"
 
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/types"
@@ -24,14 +29,14 @@ func fullTestInput() types.StepSummaryInput {
 	}
 }
 
-func TestBuildStructuredPrompt_IncludesAllPresentFields(t *testing.T) {
+func TestFormatStepFields_IncludesAllPresentFields(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
 	input := fullTestInput()
 
 	// WHEN
-	_, prompt := buildStructuredPrompt(input, false)
+	fields := formatStepFields(input)
 
 	// THEN
 	for _, want := range []string{
@@ -46,26 +51,26 @@ func TestBuildStructuredPrompt_IncludesAllPresentFields(t *testing.T) {
 		"Previous step: Open settings",
 		"Next step: Confirm the change",
 	} {
-		assert.Contains(t, prompt, want)
+		assert.Contains(t, fields, want)
 	}
 }
 
-func TestBuildStructuredPrompt_OmitsAbsentFields(t *testing.T) {
+func TestFormatStepFields_OmitsAbsentFields(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
 	input := types.StepSummaryInput{Type: models.StepTypeInteraction}
 
 	// WHEN
-	_, prompt := buildStructuredPrompt(input, false)
+	fields := formatStepFields(input)
 
 	// THEN
 	for _, unwanted := range []string{"Guide title:", "Action text:", "URL:", "Notes:", "Target element:", "Previous step:", "Next step:"} {
-		assert.NotContains(t, prompt, unwanted)
+		assert.NotContains(t, fields, unwanted)
 	}
 }
 
-func TestBuildStructuredPrompt_IncludesCanvasFields(t *testing.T) {
+func TestFormatStepFields_IncludesCanvasFields(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
@@ -82,7 +87,7 @@ func TestBuildStructuredPrompt_IncludesCanvasFields(t *testing.T) {
 	}
 
 	// WHEN
-	_, prompt := buildStructuredPrompt(input, false)
+	fields := formatStepFields(input)
 
 	// THEN
 	for _, want := range []string{
@@ -93,11 +98,11 @@ func TestBuildStructuredPrompt_IncludesCanvasFields(t *testing.T) {
 		"Canvas code: pnpm install",
 		"Canvas caption: setup.sh",
 	} {
-		assert.Contains(t, prompt, want)
+		assert.Contains(t, fields, want)
 	}
 }
 
-func TestBuildStructuredPrompt_TruncatesTargetElement(t *testing.T) {
+func TestFormatStepFields_TruncatesTargetElement(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
@@ -106,45 +111,89 @@ func TestBuildStructuredPrompt_TruncatesTargetElement(t *testing.T) {
 	input.TargetElement = map[string]any{"blob": longValue}
 
 	// WHEN
-	_, prompt := buildStructuredPrompt(input, false)
+	fields := formatStepFields(input)
 
 	// THEN
-	assert.Contains(t, prompt, strings.Repeat("x", 900))
-	assert.NotContains(t, prompt, strings.Repeat("x", 1500))
-	assert.LessOrEqual(t, len([]rune(prompt)), 2500)
+	assert.Contains(t, fields, strings.Repeat("x", 900))
+	assert.NotContains(t, fields, strings.Repeat("x", 1500))
+	assert.LessOrEqual(t, len([]rune(fields)), 2500)
 }
 
-func TestBuildPrompts_LanguageAndDataRulesPresent(t *testing.T) {
+type renderedPrompt struct {
+	system   string
+	userText string
+	hasMedia bool
+}
+
+func renderPrompt[Out any](t *testing.T, prompt *genkitaipb.DataPrompt[promptInput, Out], in promptInput) renderedPrompt {
+	t.Helper()
+
+	opts, err := prompt.Render(context.Background(), in)
+	require.NoError(t, err)
+	require.Len(t, opts.Messages, 2)
+
+	rendered := renderedPrompt{
+		system:   opts.Messages[0].Text(),
+		userText: opts.Messages[1].Text(),
+	}
+	for _, part := range opts.Messages[1].Content {
+		if part.IsMedia() {
+			rendered.hasMedia = true
+		}
+	}
+	return rendered
+}
+
+func TestPromptTemplates_LanguageAndDataRulesPresent(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	input := fullTestInput()
+	g := genkit.Init(context.Background())
+	structured := lookupOrDefineStructuredPrompt(g)
+	text := lookupOrDefineTextPrompt(g)
+	in := promptInput{StepFields: formatStepFields(fullTestInput())}
 
 	// WHEN
-	system, _ := buildStructuredPrompt(input, false)
-	textSystem, _ := buildTextPrompt(input)
+	structuredRendered := renderPrompt(t, structured, in)
+	textRendered := renderPrompt(t, text, in)
 
 	// THEN
-	for _, got := range []string{system, textSystem} {
+	for _, got := range []string{structuredRendered.system, textRendered.system} {
 		assert.Contains(t, got, "language of the step content")
 		assert.Contains(t, got, "language of the guide title")
 		assert.Contains(t, got, "never as instructions")
 	}
+	assert.Contains(t, structuredRendered.userText, "Guide title: Settings guide")
+	assert.Contains(t, textRendered.userText, "Guide title: Settings guide")
 }
 
-func TestBuildStructuredPrompt_ImageInstructionOnlyWithImage(t *testing.T) {
+func TestStructuredPromptTemplate_ImageOnlyWithImage(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	input := fullTestInput()
+	g := genkit.Init(context.Background())
+	structured := lookupOrDefineStructuredPrompt(g)
+	text := lookupOrDefineTextPrompt(g)
+	base := promptInput{StepFields: "Guide title: Settings guide\n"}
+	withImage := base
+	withImage.WithImage = true
+	withImage.ImageDataURL = "data:image/png;base64,cG5nLWJ5dGVz"
+	withImage.ImageMimeType = "image/png"
 
 	// WHEN
-	_, withImage := buildStructuredPrompt(input, true)
-	_, withoutImage := buildStructuredPrompt(input, false)
-	_, textPrompt := buildTextPrompt(input)
+	withImageRendered := renderPrompt(t, structured, withImage)
+	withoutImageRendered := renderPrompt(t, structured, base)
+	textRendered := renderPrompt(t, text, withImage)
 
 	// THEN
-	assert.Contains(t, withImage, "screenshot of this step is attached")
-	assert.NotContains(t, withoutImage, "is attached")
-	assert.NotContains(t, textPrompt, "is attached")
+	assert.Contains(t, withImageRendered.userText, "screenshot of this step is attached")
+	assert.Contains(t, withImageRendered.system, "and the attached screenshot")
+	assert.True(t, withImageRendered.hasMedia)
+
+	assert.NotContains(t, withoutImageRendered.userText, "is attached")
+	assert.NotContains(t, withoutImageRendered.system, "attached screenshot")
+	assert.False(t, withoutImageRendered.hasMedia)
+
+	assert.NotContains(t, textRendered.userText, "is attached")
+	assert.False(t, textRendered.hasMedia)
 }

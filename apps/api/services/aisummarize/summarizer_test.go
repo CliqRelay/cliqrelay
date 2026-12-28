@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/firebase/genkit/go/genkit"
+
 	"github.com/CliqRelay/cliqrelay/ai"
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/models"
@@ -19,19 +21,21 @@ import (
 )
 
 type fakeGenerationPort struct {
-	structuredOutputs []types.StepSummaryOutput
-	structuredErrs    []error
-	structuredVision  []bool
-	structuredReqs    []ai.Request
+	structuredOutputs   []types.StepSummaryOutput
+	structuredErrs      []error
+	structuredVision    []bool
+	structuredInputs    []types.StepSummaryInput
+	structuredWithImage []bool
 
-	textModel string
-	textErr   error
-	textReqs  []ai.Request
+	textModel  string
+	textErr    error
+	textInputs []types.StepSummaryInput
 }
 
-func (f *fakeGenerationPort) GenerateStructured(_ context.Context, req ai.Request) (ai.Result[types.StepSummaryOutput], error) {
-	index := len(f.structuredReqs)
-	f.structuredReqs = append(f.structuredReqs, req)
+func (f *fakeGenerationPort) GenerateStructured(_ context.Context, input types.StepSummaryInput, withImage bool) (ai.Result[types.StepSummaryOutput], error) {
+	index := len(f.structuredInputs)
+	f.structuredInputs = append(f.structuredInputs, input)
+	f.structuredWithImage = append(f.structuredWithImage, withImage)
 	if index < len(f.structuredErrs) && f.structuredErrs[index] != nil {
 		return ai.Result[types.StepSummaryOutput]{}, f.structuredErrs[index]
 	}
@@ -46,8 +50,8 @@ func (f *fakeGenerationPort) GenerateStructured(_ context.Context, req ai.Reques
 	return ai.Result[types.StepSummaryOutput]{Output: output, VisionUsed: vision, ModelID: "test-model"}, nil
 }
 
-func (f *fakeGenerationPort) GenerateText(_ context.Context, req ai.Request) (ai.Result[string], error) {
-	f.textReqs = append(f.textReqs, req)
+func (f *fakeGenerationPort) GenerateText(_ context.Context, input types.StepSummaryInput) (ai.Result[string], error) {
+	f.textInputs = append(f.textInputs, input)
 	if f.textErr != nil {
 		return ai.Result[string]{}, f.textErr
 	}
@@ -90,11 +94,11 @@ func TestSummarizer_Summarize_StructuredPrimary(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."}, result.Output)
 	assert.True(t, result.VisionUsed)
-	require.Len(t, port.structuredReqs, 1)
-	assert.Equal(t, "summarize-step", port.structuredReqs[0].Name)
-	require.Len(t, port.structuredReqs[0].Media, 1)
-	assert.Equal(t, "image/png", port.structuredReqs[0].Media[0].MimeType)
-	assert.Empty(t, port.textReqs)
+	require.Len(t, port.structuredInputs, 1)
+	require.Len(t, port.structuredWithImage, 1)
+	assert.True(t, port.structuredWithImage[0])
+	assert.Equal(t, "image/png", port.structuredInputs[0].ImageMimeType)
+	assert.Empty(t, port.textInputs)
 }
 
 func TestSummarizer_Summarize_Disabled(t *testing.T) {
@@ -110,8 +114,8 @@ func TestSummarizer_Summarize_Disabled(t *testing.T) {
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrAISummarizationNotConfigured)
-	assert.Empty(t, port.structuredReqs)
-	assert.Empty(t, port.textReqs)
+	assert.Empty(t, port.structuredInputs)
+	assert.Empty(t, port.textInputs)
 }
 
 func TestSummarizer_Summarize_StructuredRetryWithoutMedia(t *testing.T) {
@@ -156,9 +160,10 @@ func TestSummarizer_Summarize_StructuredRetryWithoutMedia(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "Click save", result.Output.Title)
 			assert.False(t, result.VisionUsed)
-			require.Len(t, tc.port.structuredReqs, 2)
-			assert.Empty(t, tc.port.structuredReqs[1].Media)
-			assert.Empty(t, tc.port.textReqs)
+			require.Len(t, tc.port.structuredInputs, 2)
+			require.Len(t, tc.port.structuredWithImage, 2)
+			assert.False(t, tc.port.structuredWithImage[1])
+			assert.Empty(t, tc.port.textInputs)
 		})
 	}
 }
@@ -178,8 +183,8 @@ func TestSummarizer_Summarize_TextFallbackAfterBothStructuredAttempts(t *testing
 
 	// THEN
 	require.NoError(t, err)
-	require.Len(t, port.structuredReqs, 2)
-	require.Len(t, port.textReqs, 1)
+	require.Len(t, port.structuredInputs, 2)
+	require.Len(t, port.textInputs, 1)
 	assert.Equal(t, "Click the save button", result.Output.Title)
 	assert.Equal(t, "Clicks the save button and submits the form.", result.Output.Summary)
 	assert.False(t, result.VisionUsed)
@@ -308,7 +313,7 @@ func TestSummarizer_Summarize_TruncatesOutput(t *testing.T) {
 	assert.Len(t, []rune(result.Output.Summary), 500)
 }
 
-func TestSummarizer_Summarize_NoScreenshotClaimWithoutImage(t *testing.T) {
+func TestSummarizer_Summarize_NoImageAttemptWithoutImageData(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
@@ -320,9 +325,8 @@ func TestSummarizer_Summarize_NoScreenshotClaimWithoutImage(t *testing.T) {
 
 	// THEN
 	require.NoError(t, err)
-	require.Len(t, port.structuredReqs, 1)
-	assert.NotContains(t, port.structuredReqs[0].Prompt, "screenshot of this step is attached")
-	assert.Empty(t, port.structuredReqs[0].Media)
+	require.Len(t, port.structuredWithImage, 1)
+	assert.False(t, port.structuredWithImage[0])
 }
 
 func TestSummarizer_Summarize_CancelledContextStopsRetries(t *testing.T) {
@@ -342,8 +346,8 @@ func TestSummarizer_Summarize_CancelledContextStopsRetries(t *testing.T) {
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
-	assert.LessOrEqual(t, len(port.structuredReqs), 1)
-	assert.Empty(t, port.textReqs)
+	assert.LessOrEqual(t, len(port.structuredInputs), 1)
+	assert.Empty(t, port.textInputs)
 }
 
 func TestSummarizer_Summarize_LogsDoNotContainModelOutput(t *testing.T) {
@@ -389,5 +393,33 @@ func TestSummarizer_Summarize_RejectsEmptyStructuredFields(t *testing.T) {
 	// THEN
 	require.NoError(t, err)
 	assert.Equal(t, "Click save", result.Output.Title)
-	require.Len(t, port.structuredReqs, 2)
+	require.Len(t, port.structuredInputs, 2)
+}
+
+func TestNewSummarizer_RegistersFlowAndPromptsOnSharedGenkit(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	engine, err := ai.NewEngine(ai.Config{BaseURL: "http://localhost:11434/v1", Model: "gpt-4o"})
+	require.NoError(t, err)
+
+	// WHEN
+	summarizer := NewSummarizer(engine, slog.New(slog.DiscardHandler))
+
+	// THEN
+	assert.True(t, summarizer.Enabled())
+	require.NotNil(t, engine.Genkit())
+
+	flowNames := make([]string, 0)
+	for _, flow := range genkit.ListFlows(engine.Genkit()) {
+		flowNames = append(flowNames, flow.Name())
+	}
+	assert.Contains(t, flowNames, summarizeFlowName)
+	assert.NotNil(t, genkit.LookupDataPrompt[promptInput, *types.StepSummaryOutput](engine.Genkit(), structuredPromptName))
+	assert.NotNil(t, genkit.LookupDataPrompt[promptInput, string](engine.Genkit(), textPromptName))
+
+	// A second summarizer on the same engine reuses the registrations.
+	assert.NotPanics(t, func() {
+		NewSummarizer(engine, slog.New(slog.DiscardHandler))
+	})
 }
