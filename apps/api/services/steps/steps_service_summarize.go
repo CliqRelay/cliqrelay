@@ -2,12 +2,10 @@ package steps
 
 import (
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +21,8 @@ import (
 const summarizeAllConcurrency = 3
 
 const maxStepsToSummarizeAll = 50
+
+const summarizeAllTimeout = 5 * time.Minute
 
 const maxStepImageBytes = 8 << 20
 
@@ -41,20 +41,9 @@ var screenshotMimeByExtension = map[string]string{
 	".gif":  "image/gif",
 }
 
-func (s *StepsService) SummarizeStep(ctx context.Context, actor *authulamodels.Actor, stepID string) (*types.SummarizeStepResult, error) {
+func (s *StepsService) SummarizeStep(ctx context.Context, actor *authulamodels.Actor, step *models.Step) (*types.SummarizeStepResult, error) {
 	if !s.summarizerEnabled() {
 		return nil, constants.ErrAISummarizationNotConfigured
-	}
-	if strings.TrimSpace(stepID) == "" {
-		return nil, constants.ErrInvalidStepID
-	}
-	if _, err := uuid.Parse(stepID); err != nil {
-		return nil, constants.ErrInvalidStepID
-	}
-
-	step, err := s.stepsRepo.GetByID(ctx, stepID)
-	if err != nil {
-		return nil, err
 	}
 	if step == nil {
 		return nil, constants.ErrStepNotFound
@@ -68,12 +57,12 @@ func (s *StepsService) SummarizeStep(ctx context.Context, actor *authulamodels.A
 		return nil, constants.ErrGuideNotFound
 	}
 
-	steps, err := s.stepsRepo.GetByGuideID(ctx, step.GuideID.String())
+	previous, next, err := s.stepsRepo.GetNeighbors(ctx, step.GuideID.String(), step.SortOrder)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.summarizeOne(ctx, step, guide, steps)
+	return s.summarizeOne(ctx, step, guide, stepDisplayLine(previous), stepDisplayLine(next))
 }
 
 func (s *StepsService) SummarizeAllSteps(ctx context.Context, actor *authulamodels.Actor, guideID string) (*types.SummarizeAllStepsResult, error) {
@@ -103,6 +92,9 @@ func (s *StepsService) SummarizeAllSteps(ctx context.Context, actor *authulamode
 		return nil, constants.ErrTooManyStepsToSummarize
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, summarizeAllTimeout)
+	defer cancel()
+
 	results := make([]*types.StepSummarizeResult, len(steps))
 	semaphore := make(chan struct{}, summarizeAllConcurrency)
 
@@ -125,12 +117,20 @@ func (s *StepsService) SummarizeAllSteps(ctx context.Context, actor *authulamode
 			continue
 		}
 
+		var previousLine, nextLine string
+		if index > 0 {
+			previousLine = stepDisplayLine(steps[index-1])
+		}
+		if index+1 < len(steps) {
+			nextLine = stepDisplayLine(steps[index+1])
+		}
+
 		wg.Add(1)
-		go func(index int, step *models.Step) {
+		go func(index int, step *models.Step, previousLine string, nextLine string) {
 			defer wg.Done()
 			defer func() { <-semaphore }()
 
-			result, err := s.summarizeOne(ctx, step, guide, steps)
+			result, err := s.summarizeOne(ctx, step, guide, previousLine, nextLine)
 			if err != nil {
 				results[index] = failedResult(step, ctx)
 				return
@@ -141,7 +141,7 @@ func (s *StepsService) SummarizeAllSteps(ctx context.Context, actor *authulamode
 				VisionUsed: result.VisionUsed,
 				Output:     &result.Output,
 			}
-		}(index, step)
+		}(index, step, previousLine, nextLine)
 	}
 	wg.Wait()
 
@@ -170,8 +170,8 @@ func (s *StepsService) summarizerEnabled() bool {
 	return s.summarizer != nil && s.summarizer.Enabled()
 }
 
-func (s *StepsService) summarizeOne(ctx context.Context, step *models.Step, guide *models.Guide, allSteps []*models.Step) (*types.SummarizeStepResult, error) {
-	input := buildSummaryInput(step, guide, allSteps)
+func (s *StepsService) summarizeOne(ctx context.Context, step *models.Step, guide *models.Guide, previousLine string, nextLine string) (*types.SummarizeStepResult, error) {
+	input := buildSummaryInput(step, guide, previousLine, nextLine)
 
 	if imageData, mimeType := s.fetchStepImage(ctx, step); len(imageData) > 0 {
 		input.ImageData = imageData
@@ -189,7 +189,7 @@ func (s *StepsService) summarizeOne(ctx context.Context, step *models.Step, guid
 	}, nil
 }
 
-func buildSummaryInput(step *models.Step, guide *models.Guide, allSteps []*models.Step) types.StepSummaryInput {
+func buildSummaryInput(step *models.Step, guide *models.Guide, previousLine string, nextLine string) types.StepSummaryInput {
 	input := types.StepSummaryInput{
 		Type:          step.Type,
 		Action:        step.Action,
@@ -198,21 +198,11 @@ func buildSummaryInput(step *models.Step, guide *models.Guide, allSteps []*model
 		Notes:         step.Notes,
 		TargetElement: step.TargetElement,
 		CanvasContent: step.CanvasContent,
+		PreviousLine:  previousLine,
+		NextLine:      nextLine,
 	}
 	if guide != nil {
 		input.GuideTitle = guide.Title
-	}
-
-	index := slices.IndexFunc(allSteps, func(candidate *models.Step) bool {
-		return candidate != nil && candidate.ID == step.ID
-	})
-	if index >= 0 {
-		if index > 0 {
-			input.PreviousLine = stepDisplayLine(allSteps[index-1])
-		}
-		if index+1 < len(allSteps) {
-			input.NextLine = stepDisplayLine(allSteps[index+1])
-		}
 	}
 
 	return input
@@ -305,7 +295,7 @@ func cancelledResult(step *models.Step) *types.StepSummarizeResult {
 
 func failedResult(step *models.Step, ctx context.Context) *types.StepSummarizeResult {
 	message := "summarization failed"
-	if errors.Is(ctx.Err(), context.Canceled) {
+	if ctx.Err() != nil {
 		message = "cancelled"
 	}
 	return &types.StepSummarizeResult{

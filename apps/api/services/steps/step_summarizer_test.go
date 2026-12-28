@@ -25,6 +25,7 @@ import (
 )
 
 type fakeGenerationPort struct {
+	vision              bool
 	structuredOutputs   []types.StepSummaryOutput
 	structuredErrs      []error
 	structuredVision    []bool
@@ -34,6 +35,10 @@ type fakeGenerationPort struct {
 	textModel  string
 	textErr    error
 	textInputs []types.StepSummaryInput
+}
+
+func (f *fakeGenerationPort) SupportsVision() bool {
+	return f.vision
 }
 
 func (f *fakeGenerationPort) GenerateStructured(_ context.Context, input types.StepSummaryInput, withImage bool) (ai.Result[types.StepSummaryOutput], error) {
@@ -63,11 +68,53 @@ func (f *fakeGenerationPort) GenerateText(_ context.Context, input types.StepSum
 }
 
 func newTestSummarizer(port generationPort) *stepSummarizer {
+	if fake, ok := port.(*fakeGenerationPort); ok {
+		fake.vision = true
+	}
 	return &stepSummarizer{
 		port:    port,
 		enabled: true,
-		vision:  true,
 		logger:  slog.New(slog.DiscardHandler),
+	}
+}
+
+func TestImageEligible(t *testing.T) {
+	t.Parallel()
+
+	withImage := testInput()
+	withImage.ImageData = []byte("png-bytes")
+	withImage.ImageMimeType = "image/png"
+
+	noData := testInput()
+	noData.ImageMimeType = "image/png"
+
+	noMime := testInput()
+	noMime.ImageData = []byte("png-bytes")
+
+	testCases := []struct {
+		name           string
+		withImage      bool
+		supportsVision bool
+		input          types.StepSummaryInput
+		want           bool
+	}{
+		{name: "image attached when every condition holds", withImage: true, supportsVision: true, input: withImage, want: true},
+		{name: "image skipped when the attempt is text only", withImage: false, supportsVision: true, input: withImage, want: false},
+		{name: "image skipped when the model has no vision", withImage: true, supportsVision: false, input: withImage, want: false},
+		{name: "image skipped without image data", withImage: true, supportsVision: true, input: noData, want: false},
+		{name: "image skipped without a mime type", withImage: true, supportsVision: true, input: noMime, want: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// WHEN
+			got := imageEligible(tc.withImage, tc.supportsVision, tc.input)
+
+			// THEN
+			assert.Equal(t, tc.want, got)
+		})
 	}
 }
 

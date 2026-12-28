@@ -2,6 +2,7 @@ package steps
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/CliqRelay/cliqrelay/constants"
@@ -17,6 +18,11 @@ func summarizeError(err error) (int, string) {
 	case errors.Is(err, constants.ErrGuideDeleted):
 		return http.StatusConflict, err.Error()
 	default:
-		return utils.ErrorStatus(err), err.Error()
+		status := utils.ErrorStatus(err)
+		if status == http.StatusInternalServerError {
+			slog.Error("summarize step failed", "error", err)
+			return status, "internal server error"
+		}
+		return status, err.Error()
 	}
 }

@@ -171,7 +171,7 @@ func (uc *StepsUseCase) SummarizeStep(ctx context.Context, actor *authulamodels.
 		return nil, constants.ErrGuideDeleted
 	}
 
-	return uc.stepsService.SummarizeStep(ctx, actor, stepID)
+	return uc.stepsService.SummarizeStep(ctx, actor, step)
 }
 
 func (uc *StepsUseCase) SummarizeAllSteps(ctx context.Context, actor *authulamodels.Actor, guideID string) (*types.SummarizeAllStepsResult, error) {

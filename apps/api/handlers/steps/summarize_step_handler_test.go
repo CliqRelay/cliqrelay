@@ -52,6 +52,7 @@ func TestSummarizeStepHandler(t *testing.T) {
 		{name: "reports a deleted guide", deleted: true, wantStatus: http.StatusConflict, wantMessage: "guide has been deleted"},
 		{name: "reports ai not configured", summarizeErr: fmt.Errorf("%w: provider detail", constants.ErrAISummarizationNotConfigured), wantStatus: http.StatusServiceUnavailable, wantMessage: "AI summarization is not configured."},
 		{name: "reports ai failure with a generic message", summarizeErr: fmt.Errorf("%w: provider secret detail", constants.ErrAISummarizationFailed), wantStatus: http.StatusBadGateway, wantMessage: "AI summarization failed"},
+		{name: "reports an unknown error as a generic internal server error", summarizeErr: fmt.Errorf("pq: password authentication failed host=db.internal provider secret detail"), wantStatus: http.StatusInternalServerError, wantMessage: "internal server error"},
 	}
 
 	for _, tc := range testCases {
@@ -73,7 +74,7 @@ func TestSummarizeStepHandler(t *testing.T) {
 				fixture.expectGuideAccess("GetByIDUnfiltered", "CanEditGuide", guide, nil, tc.authzErr)
 			}
 			if tc.stepErr == nil && tc.authzErr == nil && !tc.deleted {
-				fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step.ID.String()).
+				fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step).
 					Return(&types.SummarizeStepResult{VisionUsed: true, Output: types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."}}, tc.summarizeErr).Once()
 			}
 			request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/steps/"+step.ID.String()+"/summarize", nil)

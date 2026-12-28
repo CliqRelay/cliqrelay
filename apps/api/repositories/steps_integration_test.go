@@ -656,6 +656,68 @@ func TestBunStepsRepository_GetByGuideID(t *testing.T) {
 	}
 }
 
+func TestBunStepsRepository_GetNeighbors(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	db := stepsDB
+	repo := stepsrepositories.NewBunStepsRepository(db)
+	guide := seedGuide(t, db, "", "Test Guide")
+	otherGuide := seedGuide(t, db, "", "Other Guide")
+	seed := func(guideID uuid.UUID, sortOrder string, actionText string) {
+		t.Helper()
+		step := &models.Step{
+			ID:         uuid.New(),
+			GuideID:    guideID,
+			Type:       models.StepTypeInteraction,
+			SortOrder:  sortOrder,
+			ActionText: new(actionText),
+		}
+		_, err := db.NewInsert().Model(step).Exec(context.Background())
+		require.NoError(t, err)
+	}
+	seed(guide.ID, "a0", "Open settings")
+	seed(otherGuide.ID, "a0x", "Step from another guide")
+	seed(guide.ID, "a1", "Click save")
+	seed(guide.ID, "a2", "Confirm the change")
+
+	// WHEN
+	previous, next, err := repo.GetNeighbors(context.Background(), guide.ID.String(), "a1")
+
+	// THEN
+	require.NoError(t, err)
+	require.NotNil(t, previous)
+	require.NotNil(t, next)
+	require.NotNil(t, previous.ActionText)
+	assert.Equal(t, "Open settings", *previous.ActionText)
+	assert.Equal(t, "a0", previous.SortOrder)
+	require.NotNil(t, next.ActionText)
+	assert.Equal(t, "Confirm the change", *next.ActionText)
+	assert.Equal(t, "a2", next.SortOrder)
+	assert.Empty(t, previous.MediaAssets)
+	assert.Empty(t, next.MediaAssets)
+
+	// WHEN the step is first in its guide
+	previous, next, err = repo.GetNeighbors(context.Background(), guide.ID.String(), "a0")
+
+	// THEN
+	require.NoError(t, err)
+	assert.Nil(t, previous)
+	require.NotNil(t, next)
+	require.NotNil(t, next.ActionText)
+	assert.Equal(t, "Click save", *next.ActionText)
+
+	// WHEN the step is last in its guide
+	previous, next, err = repo.GetNeighbors(context.Background(), guide.ID.String(), "a2")
+
+	// THEN
+	require.NoError(t, err)
+	assert.Nil(t, next)
+	require.NotNil(t, previous)
+	require.NotNil(t, previous.ActionText)
+	assert.Equal(t, "Click save", *previous.ActionText)
+}
+
 func TestBunStepsRepository_ListByGuideID(t *testing.T) {
 	t.Parallel()
 

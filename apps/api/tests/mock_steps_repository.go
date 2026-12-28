@@ -51,6 +51,18 @@ func (m *MockStepsRepository) GetByGuideID(ctx context.Context, guideID string) 
 	return args.Get(0).([]*models.Step), args.Error(1)
 }
 
+func (m *MockStepsRepository) GetNeighbors(ctx context.Context, guideID string, sortOrder string) (*models.Step, *models.Step, error) {
+	args := m.Called(ctx, guideID, sortOrder)
+	var previous, next *models.Step
+	if args.Get(0) != nil {
+		previous = args.Get(0).(*models.Step)
+	}
+	if args.Get(1) != nil {
+		next = args.Get(1).(*models.Step)
+	}
+	return previous, next, args.Error(2)
+}
+
 func (m *MockStepsRepository) ListByGuideID(ctx context.Context, params *types.ListStepsParams) (*types.StepsPage, error) {
 	args := m.Called(ctx, params)
 	if args.Get(0) == nil {

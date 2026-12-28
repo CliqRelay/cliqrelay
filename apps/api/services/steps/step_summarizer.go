@@ -22,6 +22,11 @@ const (
 type generationPort interface {
 	GenerateStructured(ctx context.Context, input types.StepSummaryInput, withImage bool) (ai.Result[types.StepSummaryOutput], error)
 	GenerateText(ctx context.Context, input types.StepSummaryInput) (ai.Result[string], error)
+	SupportsVision() bool
+}
+
+func imageEligible(withImage bool, supportsVision bool, input types.StepSummaryInput) bool {
+	return withImage && supportsVision && len(input.ImageData) > 0 && input.ImageMimeType != ""
 }
 
 type aiGenerationPort struct {
@@ -33,7 +38,7 @@ func (p *aiGenerationPort) GenerateStructured(ctx context.Context, input types.S
 		return ai.Result[types.StepSummaryOutput]{}, ai.ErrNotConfigured
 	}
 
-	withImage = withImage && p.engine.SupportsVision() && len(input.ImageData) > 0 && input.ImageMimeType != ""
+	withImage = imageEligible(withImage, p.SupportsVision(), input)
 
 	req := ai.GenerationRequest{
 		Name:   requestName,
@@ -45,6 +50,10 @@ func (p *aiGenerationPort) GenerateStructured(ctx context.Context, input types.S
 	}
 
 	return ai.GenerateData[types.StepSummaryOutput](ctx, p.engine, req)
+}
+
+func (p *aiGenerationPort) SupportsVision() bool {
+	return p.engine != nil && p.engine.SupportsVision()
 }
 
 func (p *aiGenerationPort) GenerateText(ctx context.Context, input types.StepSummaryInput) (ai.Result[string], error) {
@@ -62,21 +71,18 @@ func (p *aiGenerationPort) GenerateText(ctx context.Context, input types.StepSum
 }
 
 type stepSummarizer struct {
-	engine  *ai.Engine
 	port    generationPort
 	enabled bool
-	vision  bool
 	logger  *slog.Logger
 }
 
 func NewStepSummarizer(engine *ai.Engine, logger *slog.Logger) interfaces.StepSummarizer {
-	summarizer := &stepSummarizer{engine: engine, logger: loggerOrDefault(logger)}
+	summarizer := &stepSummarizer{logger: loggerOrDefault(logger)}
 	if engine == nil {
 		return summarizer
 	}
 	summarizer.port = &aiGenerationPort{engine: engine}
 	summarizer.enabled = engine.Enabled()
-	summarizer.vision = engine.SupportsVision()
 	return summarizer
 }
 
@@ -85,7 +91,7 @@ func (s *stepSummarizer) Enabled() bool {
 }
 
 func (s *stepSummarizer) SupportsVision() bool {
-	return s != nil && s.vision
+	return s != nil && s.port != nil && s.port.SupportsVision()
 }
 
 func (s *stepSummarizer) Summarize(ctx context.Context, input types.StepSummaryInput) (types.StepSummaryResult, error) {
@@ -116,7 +122,7 @@ func (s *stepSummarizer) Summarize(ctx context.Context, input types.StepSummaryI
 }
 
 func (s *stepSummarizer) tryStructured(ctx context.Context, input types.StepSummaryInput, withImage bool) (types.StepSummaryResult, bool) {
-	withImage = withImage && s.SupportsVision() && len(input.ImageData) > 0 && input.ImageMimeType != ""
+	withImage = imageEligible(withImage, s.SupportsVision(), input)
 
 	result, err := s.port.GenerateStructured(ctx, input, withImage)
 	if err != nil {

@@ -83,8 +83,8 @@ func (m *MockStepsService) Duplicate(ctx context.Context, actor *authulamodels.A
 	return args.Get(0).(*models.Step), args.Error(1)
 }
 
-func (m *MockStepsService) SummarizeStep(ctx context.Context, actor *authulamodels.Actor, stepID string) (*types.SummarizeStepResult, error) {
-	args := m.Called(ctx, actor, stepID)
+func (m *MockStepsService) SummarizeStep(ctx context.Context, actor *authulamodels.Actor, step *models.Step) (*types.SummarizeStepResult, error) {
+	args := m.Called(ctx, actor, step)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

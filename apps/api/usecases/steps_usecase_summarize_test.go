@@ -203,7 +203,7 @@ func TestStepsUseCase_SummarizeStep_AllowedDelegatesToService(t *testing.T) {
 	expected := &types.SummarizeStepResult{VisionUsed: false, Output: types.StepSummaryOutput{Title: "T", Summary: "S"}}
 	fixture.steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
 	fixture.expectEditAccess(guide, nil)
-	fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step.ID.String()).Return(expected, nil).Once()
+	fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step).Return(expected, nil).Once()
 
 	// WHEN
 	result, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), step.ID.String())
