@@ -24,7 +24,8 @@ func ErrorStatus(err error) int {
 		errors.Is(err, constants.ErrMediaAssetNotFound),
 		errors.Is(err, constants.ErrGuideNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, constants.ErrRedactionUnsupported):
+	case errors.Is(err, constants.ErrRedactionUnsupported),
+		errors.Is(err, constants.ErrTooManyStepsToSummarize):
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, constants.ErrTeamAccessDenied),
 		errors.Is(err, constants.ErrGuideAccessDenied),

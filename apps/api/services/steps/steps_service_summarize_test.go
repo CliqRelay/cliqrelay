@@ -21,6 +21,14 @@ import (
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
+func pngScreenshotBytes() []byte {
+	return []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0}
+}
+
+func webpScreenshotBytes() []byte {
+	return []byte("RIFF\x00\x00\x00\x00WEBPVP8 ")
+}
+
 func (f *stepsFixture) expectSummarizeLoads(step *models.Step, neighbors []*models.Step) {
 	f.steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
 	f.expectGuide(f.guide, nil)
@@ -44,7 +52,7 @@ func TestStepsService_SummarizeStep_VisionModelAttachesScreenshot(t *testing.T) 
 	next := &models.Step{ID: uuid.New(), GuideID: fixture.guide.ID, Type: models.StepTypeInteraction, SortOrder: "a1", ActionText: new("Confirm the change")}
 	fixture.expectSummarizeLoads(&step, []*models.Step{previous, &step, next})
 	fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
-		Return(io.NopCloser(bytes.NewReader([]byte("png-bytes"))), nil).Once()
+		Return(io.NopCloser(bytes.NewReader(pngScreenshotBytes())), nil).Once()
 
 	// WHEN
 	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, step.ID.String())
@@ -60,10 +68,64 @@ func TestStepsService_SummarizeStep_VisionModelAttachesScreenshot(t *testing.T) 
 	assert.Equal(t, fixture.guide.Title, inputs[0].GuideTitle)
 	assert.Equal(t, "Open settings", inputs[0].PreviousLine)
 	assert.Equal(t, "Confirm the change", inputs[0].NextLine)
-	assert.Equal(t, []byte("png-bytes"), inputs[0].ImageData)
+	assert.Equal(t, pngScreenshotBytes(), inputs[0].ImageData)
 	assert.Equal(t, "image/png", inputs[0].ImageMimeType)
 	require.NotNil(t, inputs[0].ActionText)
 	assert.Equal(t, "Click the save button", *inputs[0].ActionText)
+}
+
+func TestStepsService_SummarizeStep_DeclaredImageWithHTMLBytesFallsBackToTextOnly(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsFixture(t)
+	fixture.summarizer.Vision = true
+	step := *fixture.step
+	asset := fixture.mediaAsset("screenshot")
+	asset.MimeType = new("image/png")
+	asset.StepID = step.ID
+	step.MediaAssets = []*models.MediaAsset{asset}
+	fixture.expectSummarizeLoads(&step, []*models.Step{&step})
+	fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
+		Return(io.NopCloser(bytes.NewReader([]byte("<html><body>not an image</body></html>"))), nil).Once()
+
+	// WHEN
+	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, step.ID.String())
+
+	// THEN
+	require.NoError(t, err)
+	assert.False(t, result.VisionUsed)
+	inputs := fixture.summarizer.CapturedInputs()
+	require.Len(t, inputs, 1)
+	assert.Empty(t, inputs[0].ImageData)
+	assert.Empty(t, inputs[0].ImageMimeType)
+}
+
+func TestStepsService_SummarizeStep_GenericDeclaredMimeUsesExtensionAndSniffedWebP(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsFixture(t)
+	fixture.summarizer.Vision = true
+	step := *fixture.step
+	asset := fixture.mediaAsset("screenshot")
+	asset.MimeType = new("application/octet-stream")
+	asset.StepID = step.ID
+	step.MediaAssets = []*models.MediaAsset{asset}
+	fixture.expectSummarizeLoads(&step, []*models.Step{&step})
+	fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
+		Return(io.NopCloser(bytes.NewReader(webpScreenshotBytes())), nil).Once()
+
+	// WHEN
+	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, step.ID.String())
+
+	// THEN
+	require.NoError(t, err)
+	assert.True(t, result.VisionUsed)
+	inputs := fixture.summarizer.CapturedInputs()
+	require.Len(t, inputs, 1)
+	assert.Equal(t, webpScreenshotBytes(), inputs[0].ImageData)
+	assert.Equal(t, "image/webp", inputs[0].ImageMimeType)
 }
 
 func TestStepsService_SummarizeStep_TextOnlyModelNeverFetchesImage(t *testing.T) {
@@ -340,6 +402,32 @@ func TestStepsService_SummarizeAllSteps_CancelledContextMarksEntriesCancelled(t 
 		assert.Equal(t, "cancelled", entry.Error)
 	}
 	assert.Empty(t, fixture.summarizer.CapturedInputs(), "cancelled context must not dispatch new work")
+}
+
+func TestStepsService_SummarizeAllSteps_TooManyStepsFailsBeforeWork(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsFixture(t)
+	steps := make([]*models.Step, 0, 51)
+	for i := 0; i < 51; i++ {
+		steps = append(steps, &models.Step{
+			ID:         uuid.New(),
+			GuideID:    fixture.guide.ID,
+			Type:       models.StepTypeInteraction,
+			SortOrder:  fmt.Sprintf("a%02d", i),
+			ActionText: new(fmt.Sprintf("step-%d", i)),
+		})
+	}
+	fixture.expectGuide(fixture.guide, nil)
+	fixture.steps.On("GetByGuideID", mock.Anything, fixture.guide.ID.String()).Return(steps, nil).Once()
+
+	// WHEN
+	_, err := fixture.service.SummarizeAllSteps(context.Background(), fixture.actor, fixture.guide.ID.String())
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrTooManyStepsToSummarize)
+	assert.Empty(t, fixture.summarizer.CapturedInputs())
 }
 
 func TestStepsService_SummarizeAllSteps_DisabledFailsBeforeWork(t *testing.T) {

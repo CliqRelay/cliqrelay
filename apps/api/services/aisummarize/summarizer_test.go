@@ -3,10 +3,16 @@ package aisummarize
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -394,6 +400,97 @@ func TestSummarizer_Summarize_RejectsEmptyStructuredFields(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Click save", result.Output.Title)
 	require.Len(t, port.structuredInputs, 2)
+}
+
+func TestNewSummarizer_RealEnginePortAgainstOpenAIStub(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN an OpenAI-compatible stub serving a structured completion.
+	var mu sync.Mutex
+	var capturedBody []byte
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read stub request body: %v", err)
+		}
+		mu.Lock()
+		capturedBody = body
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "application/json")
+		response := map[string]any{
+			"id":      "chatcmpl-test",
+			"object":  "chat.completion",
+			"created": 1,
+			"model":   "gpt-6-luna",
+			"choices": []map[string]any{
+				{
+					"index":         0,
+					"message":       map[string]any{"role": "assistant", "content": `{"title":"Click save","summary":"Saves the form."}`},
+					"finish_reason": "stop",
+				},
+			},
+		}
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			t.Errorf("write stub response: %v", err)
+		}
+	}))
+	t.Cleanup(stub.Close)
+
+	engine, err := ai.NewEngine(ai.Config{BaseURL: stub.URL, APIKey: "sk-test", Model: "gpt-6-luna"})
+	require.NoError(t, err)
+	summarizer := NewSummarizer(engine, slog.New(slog.DiscardHandler))
+	imageData := []byte("png-bytes")
+	input := testInput()
+	input.ImageData = imageData
+	input.ImageMimeType = "image/png"
+
+	// WHEN
+	result, err := summarizer.Summarize(context.Background(), input)
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."}, result.Output)
+	assert.True(t, result.VisionUsed)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.NotEmpty(t, capturedBody)
+	var captured struct {
+		Model string `json:"model"`
+	}
+	require.NoError(t, json.Unmarshal(capturedBody, &captured))
+	assert.Equal(t, "gpt-6-luna", captured.Model)
+	assert.Contains(t, string(capturedBody), "Click the save button")
+	assert.Contains(t, string(capturedBody), "data:image/png;base64,"+base64.StdEncoding.EncodeToString(imageData))
+}
+
+func TestFormatStepFields_OversizedNotesAndCodeAreCapped(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	oversized := strings.Repeat("x", 20000)
+	input := types.StepSummaryInput{
+		Type:       models.StepTypeCanvas,
+		GuideTitle: oversized,
+		Notes:      new(oversized),
+		CanvasContent: &models.StepCanvasContent{
+			Type:     models.StepCanvasTypeCode,
+			BodyText: new(oversized),
+			Code:     new(oversized),
+		},
+		PreviousLine: oversized,
+		NextLine:     oversized,
+	}
+
+	// WHEN
+	fields := formatStepFields(input)
+
+	// THEN
+	assert.LessOrEqual(t, len([]rune(fields)), maxStepFieldsChars)
+	assert.NotContains(t, fields, oversized)
+	assert.Contains(t, fields, "Notes:")
+	assert.Contains(t, fields, "Canvas code:")
 }
 
 func TestNewSummarizer_RegistersFlowAndPromptsOnSharedGenkit(t *testing.T) {

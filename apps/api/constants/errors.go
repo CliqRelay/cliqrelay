@@ -47,4 +47,5 @@ var (
 
 	ErrAISummarizationNotConfigured = errors.New("AI summarization is not configured")
 	ErrAISummarizationFailed        = errors.New("AI summarization failed")
+	ErrTooManyStepsToSummarize      = errors.New("guide has too many steps to summarize in one request")
 )

@@ -4,6 +4,8 @@ import (
 	"context"
 
 	authulamodels "github.com/Authula/authula/models"
+	"github.com/google/uuid"
+
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
@@ -147,6 +149,10 @@ func (uc *StepsUseCase) Reorder(ctx context.Context, actor *authulamodels.Actor,
 }
 
 func (uc *StepsUseCase) SummarizeStep(ctx context.Context, actor *authulamodels.Actor, stepID string) (*types.SummarizeStepResult, error) {
+	if _, err := uuid.Parse(stepID); err != nil {
+		return nil, constants.ErrInvalidStepID
+	}
+
 	step, err := uc.stepsService.GetByID(ctx, stepID)
 	if err != nil {
 		return nil, err
@@ -169,6 +175,10 @@ func (uc *StepsUseCase) SummarizeStep(ctx context.Context, actor *authulamodels.
 }
 
 func (uc *StepsUseCase) SummarizeAllSteps(ctx context.Context, actor *authulamodels.Actor, guideID string) (*types.SummarizeAllStepsResult, error) {
+	if _, err := uuid.Parse(guideID); err != nil {
+		return nil, constants.ErrInvalidGuideID
+	}
+
 	guide, err := uc.guidesService.GetByIDUnfiltered(ctx, guideID)
 	if err != nil {
 		return nil, err

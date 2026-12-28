@@ -11,6 +11,10 @@ import (
 
 const maxTargetElementChars = 1000
 
+const maxStepFieldChars = 2000
+
+const maxStepFieldsChars = 8000
+
 const (
 	structuredPromptName = "summarize-step"
 	textPromptName       = "summarize-step-text"
@@ -48,12 +52,12 @@ const textUserTemplate = "Summarize this guide step in one or two sentences.\n" 
 func formatStepFields(input types.StepSummaryInput) string {
 	var prompt strings.Builder
 	writeStepFields(&prompt, input)
-	return prompt.String()
+	return truncateRunes(prompt.String(), maxStepFieldsChars)
 }
 
 func writeStepFields(prompt *strings.Builder, input types.StepSummaryInput) {
 	if strings.TrimSpace(input.GuideTitle) != "" {
-		fmt.Fprintf(prompt, "Guide title: %s\n", strings.TrimSpace(input.GuideTitle))
+		fmt.Fprintf(prompt, "Guide title: %s\n", truncateRunes(strings.TrimSpace(input.GuideTitle), maxStepFieldChars))
 	}
 	if strings.TrimSpace(string(input.Type)) != "" {
 		fmt.Fprintf(prompt, "Step type: %s\n", input.Type)
@@ -89,7 +93,7 @@ func writeOptionalField(prompt *strings.Builder, label, value string) {
 	if strings.TrimSpace(value) == "" {
 		return
 	}
-	fmt.Fprintf(prompt, "%s: %s\n", label, strings.TrimSpace(value))
+	fmt.Fprintf(prompt, "%s: %s\n", label, truncateRunes(strings.TrimSpace(value), maxStepFieldChars))
 }
 
 func stringValue(value *string) string {

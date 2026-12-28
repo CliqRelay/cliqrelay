@@ -16,6 +16,23 @@ import (
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
+func TestSummarizeStepHandler_MalformedStepID(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepHandlerFixture(t)
+	// No mock expectations: a malformed ID must be rejected before any DB work.
+	request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/steps/not-a-uuid/summarize", nil)
+	request.Req.SetPathValue("id", "not-a-uuid")
+
+	// WHEN
+	handlerssteps.NewSummarizeStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+	// THEN
+	require.Equal(t, http.StatusBadRequest, request.ReqCtx.ResponseStatus)
+	tests.AssertResponseMessage(t, request.ReqCtx, "invalid step ID")
+}
+
 func TestSummarizeStepHandler(t *testing.T) {
 	t.Parallel()
 

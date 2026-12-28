@@ -58,6 +58,23 @@ func TestSummarizeAllStepsHandler_PartialSuccess(t *testing.T) {
 	assert.Equal(t, "summarization failed", response.Results[1].Error)
 }
 
+func TestSummarizeAllStepsHandler_MalformedGuideID(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepHandlerFixture(t)
+	// No mock expectations: a malformed ID must be rejected before any DB work.
+	request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/guides/not-a-uuid/summarize-all-steps", nil)
+	request.Req.SetPathValue("id", "not-a-uuid")
+
+	// WHEN
+	handlerssteps.NewSummarizeAllStepsHandler(fixture.useCase).Handle()(request.W, request.Req)
+
+	// THEN
+	require.Equal(t, http.StatusBadRequest, request.ReqCtx.ResponseStatus)
+	tests.AssertResponseMessage(t, request.ReqCtx, "invalid guide ID")
+}
+
 func TestSummarizeAllStepsHandler_InvalidGuideID(t *testing.T) {
 	t.Parallel()
 
@@ -89,6 +106,7 @@ func TestSummarizeAllStepsHandler_Errors(t *testing.T) {
 	}{
 		{name: "reports an actor who cannot edit the guide", authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusForbidden, wantMessage: "you do not have permission to edit this guide"},
 		{name: "reports ai not configured before any step work", summarizeErr: fmt.Errorf("%w: provider detail", constants.ErrAISummarizationNotConfigured), wantStatus: http.StatusServiceUnavailable, wantMessage: "AI summarization is not configured."},
+		{name: "reports a guide with too many steps", summarizeErr: constants.ErrTooManyStepsToSummarize, wantStatus: http.StatusUnprocessableEntity, wantMessage: "guide has too many steps to summarize in one request"},
 	}
 
 	for _, tc := range testCases {

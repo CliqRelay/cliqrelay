@@ -225,20 +225,13 @@ func (p *enginePort) logCall(duration time.Duration, visionUsed bool, err error)
 	if p.engine != nil {
 		modelID = p.engine.Model().ID
 	}
-	p.loggerOrDefault().Info("ai generate",
+	loggerOrDefault(p.logger).Info("ai generate",
 		"name", requestName,
 		"model", modelID,
 		"duration", duration,
 		"vision_used", visionUsed,
 		"error_class", ai.ErrorClass(err),
 	)
-}
-
-func (p *enginePort) loggerOrDefault() *slog.Logger {
-	if p != nil && p.logger != nil {
-		return p.logger
-	}
-	return slog.Default()
 }
 
 type summarizer struct {
@@ -291,7 +284,7 @@ func (s *summarizer) Summarize(ctx context.Context, input types.StepSummaryInput
 	if err == nil {
 		return result, nil
 	}
-	s.loggerOrDefault().Error("ai step summarization failed", "error_class", ai.ErrorClass(err))
+	loggerOrDefault(s.logger).Error("ai step summarization failed", "error_class", ai.ErrorClass(err))
 	return types.StepSummaryResult{}, mapSummarizationError(err)
 }
 
@@ -300,7 +293,7 @@ func (s *summarizer) tryStructured(ctx context.Context, input types.StepSummaryI
 
 	result, err := s.port.GenerateStructured(ctx, input, withImage)
 	if err != nil {
-		s.loggerOrDefault().Error("ai step summarization structured attempt failed", "error_class", ai.ErrorClass(err), "with_image", withImage)
+		loggerOrDefault(s.logger).Error("ai step summarization structured attempt failed", "error_class", ai.ErrorClass(err), "with_image", withImage)
 		return types.StepSummaryResult{}, false
 	}
 
@@ -381,13 +374,6 @@ func mapSummarizationError(err error) error {
 		return constants.ErrAISummarizationNotConfigured
 	}
 	return constants.ErrAISummarizationFailed
-}
-
-func (s *summarizer) loggerOrDefault() *slog.Logger {
-	if s != nil && s.logger != nil {
-		return s.logger
-	}
-	return slog.Default()
 }
 
 func loggerOrDefault(logger *slog.Logger) *slog.Logger {

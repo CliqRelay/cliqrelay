@@ -22,6 +22,8 @@ import (
 
 const summarizeAllConcurrency = 3
 
+const maxStepsToSummarizeAll = 50
+
 const maxStepImageBytes = 8 << 20
 
 var allowedScreenshotMimeTypes = map[string]bool{
@@ -96,6 +98,9 @@ func (s *StepsService) SummarizeAllSteps(ctx context.Context, actor *authulamode
 	steps, err := s.stepsRepo.GetByGuideID(ctx, guideID)
 	if err != nil {
 		return nil, err
+	}
+	if len(steps) > maxStepsToSummarizeAll {
+		return nil, constants.ErrTooManyStepsToSummarize
 	}
 
 	results := make([]*types.StepSummarizeResult, len(steps))
@@ -244,10 +249,11 @@ func (s *StepsService) fetchStepImage(ctx context.Context, step *models.Step) ([
 		if !ok {
 			continue
 		}
-		if detected := http.DetectContentType(data); allowedScreenshotMimeTypes[detected] {
-			mimeType = detected
+		detected := http.DetectContentType(data)
+		if !allowedScreenshotMimeTypes[detected] {
+			continue
 		}
-		return data, mimeType
+		return data, detected
 	}
 
 	return nil, ""
@@ -282,7 +288,9 @@ func (s *StepsService) readStepImage(ctx context.Context, storagePath string) ([
 
 func screenshotMimeType(asset *models.MediaAsset) string {
 	if asset.MimeType != nil && strings.TrimSpace(*asset.MimeType) != "" {
-		return strings.ToLower(strings.TrimSpace(*asset.MimeType))
+		if declared := strings.ToLower(strings.TrimSpace(*asset.MimeType)); allowedScreenshotMimeTypes[declared] {
+			return declared
+		}
 	}
 	return screenshotMimeByExtension[strings.ToLower(filepath.Ext(asset.StoragePath))]
 }

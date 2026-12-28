@@ -65,6 +65,33 @@ func TestStepsUseCase_SummarizeStep_DeniedBeforeSummarizerCall(t *testing.T) {
 	// No SummarizeStep expectation is registered: any call would panic the mock.
 }
 
+func TestStepsUseCase_SummarizeStep_MalformedIDRejectedBeforeDB(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsUseCaseFixture(t)
+	// No mock expectations are registered: any DB or service call would panic.
+
+	// WHEN
+	_, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), "not-a-uuid")
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrInvalidStepID)
+}
+
+func TestStepsUseCase_SummarizeAllSteps_MalformedIDRejectedBeforeDB(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsUseCaseFixture(t)
+
+	// WHEN
+	_, err := fixture.useCase.SummarizeAllSteps(context.Background(), tests.NewTestActor(), "not-a-uuid")
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrInvalidGuideID)
+}
+
 func TestStepsUseCase_SummarizeStep_DeletedGuide(t *testing.T) {
 	t.Parallel()
 
