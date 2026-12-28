@@ -268,7 +268,7 @@ func TestGenerateData_MediaAttachments(t *testing.T) {
 		promptMedia []MediaPart
 	}{
 		{name: "vision model attaches media", spec: ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, promptMedia: []MediaPart{{Data: []byte("png-bytes"), MimeType: "image/png"}}, wantMedia: 1, wantVision: true},
-		{name: "non-vision model strips media", spec: ModelSpec{ID: "llama3.2", SupportsVision: false}, promptMedia: []MediaPart{{Data: []byte("png-bytes"), MimeType: "image/png"}}, wantMedia: 0, wantVision: false},
+		{name: "non-vision model strips media", spec: ModelSpec{ID: "gemma4:e2b", SupportsVision: false}, promptMedia: []MediaPart{{Data: []byte("png-bytes"), MimeType: "image/png"}}, wantMedia: 0, wantVision: false},
 		{name: "text request sends no media", spec: ModelSpec{ID: "gpt-6-luna", SupportsVision: true}, wantMedia: 0, wantVision: false},
 	}
 
@@ -298,7 +298,7 @@ func TestGenerateText_ReturnsText(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	engine := newFakeEngine(ModelSpec{ID: "llama3.2"}, func(context.Context, *Engine, GenerationRequest) (*genkitaipb.ModelResponse, error) {
+	engine := newFakeEngine(ModelSpec{ID: "gemma4:e2b"}, func(context.Context, *Engine, GenerationRequest) (*genkitaipb.ModelResponse, error) {
 		return textResponse("plain text result"), nil
 	})
 
