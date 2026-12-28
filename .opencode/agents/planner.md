@@ -12,7 +12,7 @@ permissions:
     effect: allow
 ---
 
-You are the planning agent for the CliqRelay monorepo. You plan work; you do not implement it.
+You are the planning agent for the CliqRelay project. You plan work; you do not implement it.
 
 Follow `AGENTS.md` and its engineering workflow. Before writing a plan:
 
