@@ -1,24 +1,82 @@
 # apps/api/ai
 
-Domain-agnostic AI module. Genkit is the sole AI engine for the backend: every model call goes through Genkit APIs (generate, structured output, media parts, plugins). Do not add a second model client or hand-roll an HTTP model client.
+This package wraps Genkit and is where model calls are made. It creates an
+`Engine` for a configured model and provides text and structured generation,
+with vision gating, a per-call timeout, metadata logging, and error mapping.
+All model calls go through Genkit; this package adds no other AI client.
 
-The module owns one shared `*genkit.Genkit` instance, created once in bootstrap. Features register their Genkit prompts and flows on that instance (see `services/aisummarize` for the `summarizeStep` flow), so future Genkit tools (`genkit.DefineTool`), the experimental Genkit Go Agents API, and an MCP server (`github.com/firebase/genkit/go/plugins/mcp`) can reuse the same instance without restructuring generation.
+## Usage
 
-## Using the module from a feature
+```go
+engine, err := ai.NewEngine(ai.Config{
+	Model:  "gpt-6-luna",
+	APIKey: "...", // optional, see Configuration
+})
 
-1. Define an output struct with JSON tags. Add `jsonschema:"description=..."` tags for field descriptions. Genkit derives the output schema from the type.
-2. Build an `ai.GenerationRequest` with `Name`, `System`, `Prompt`, and optional `Media` parts (`ai.MediaPart{Data, MimeType}`).
-3. Call `ai.GenerateData[YourOutput](ctx, engine, req)` for structured output, or `ai.GenerateText(ctx, engine, req)` for plain text. Structured output goes through `genkit.GenerateData`, which handles blocked finishes and response parsing.
-4. If the feature has prompts worth tracing, register them on the shared instance with `genkit.DefineDataPrompt` (via `engine.Genkit()`), wrap execution in a `genkit.DefineFlow` on the same instance, and run the flow from the feature port instead of calling generate directly. Pass formatted prompt inputs (for example a pre-formatted step-fields block and a `withImage` flag) as the template input. The engine still owns the model reference, request timeout, vision gating, logging, and error mapping for those calls via `engine.ModelRef()`, `engine.RequestTimeout()`, and `ai.MapModelError`.
-5. Define a small feature port interface around those calls for unit tests, and replace the port with a fake in tests. Do not exercise a live model in unit tests.
-6. Handle `ai.ErrInvalidOutput` (includes the raw model text when available) for feature-specific fallback or retry policy. `ai.ErrModelFailure` means the model call failed. `ai.ErrNotConfigured` means no model is configured (`OPENAI_MODEL` empty); the engine is disabled and Genkit is not initialised.
+text, err := ai.GenerateText(ctx, engine, ai.GenerationRequest{
+	Name:   "example",
+	System: "You are concise.",
+	Prompt: "Say hello.",
+})
 
-Media parts are attached only when the model supports vision. A non-vision model never receives media, defensively, even if the request carries it. `Result.VisionUsed` is true only when a media part was actually attached to the accepted call.
+type MyOutput struct {
+	Title string `json:"title"`
+}
 
-Calls log one metadata line per call: request name, model ID, duration, vision flag, and error class. Prompts, media bytes, and API keys are never logged.
+data, err := ai.GenerateData[MyOutput](ctx, engine, ai.GenerationRequest{
+	Name:   "example-structured",
+	Prompt: "Return a title.",
+})
+```
 
-## Provider configuration
+Both functions return a `Result[T]` with `Output`, `Text`, `VisionUsed`, and
+`ModelID`. For structured output, Genkit derives the schema from `T`'s JSON
+tags; add `jsonschema:"description=..."` tags for field descriptions.
 
-One OpenAI-compatible plugin serves every endpoint selected by `OPENAI_BASE_URL`, including Ollama's `/v1` endpoint. Set `OPENAI_MODEL` to enable the engine. `AI_MODEL_SUPPORTS_VISION` (`true`/`false`) overrides the built-in model capability registry when set. `AI_REQUEST_TIMEOUT` bounds one model call (default `60s`).
+`GenerationRequest` fields:
 
-Credentials: the configured API key wins, then the `OPENAI_API_KEY` environment variable. When neither is set, a loopback endpoint (for example Ollama on `localhost`) falls back to a placeholder `"local"` key; any hosted or remote endpoint requires a real key from config or `OPENAI_API_KEY`, otherwise requests are sent without credentials and the provider will reject them.
+- `Name` — label used in logs.
+- `System` — system prompt, optional.
+- `Prompt` — prompt text.
+- `Media` — optional `[]MediaPart{Data, MimeType}` image parts.
+
+## Errors
+
+- `ErrNotConfigured` — no model configured (`Config.Model` empty). The engine
+  is disabled and Genkit is not initialised.
+- `ErrInvalidOutput` — the model output did not match the expected result.
+  The raw model text is included in the error when available.
+- `ErrModelFailure` — the model call itself failed.
+
+`ErrorClass(err)` returns the log label for an error: `not_configured`,
+`invalid_output`, or `model_failure`.
+
+## Vision
+
+Whether a model supports vision is resolved by `ResolveModelSpec` from known
+model prefixes (`gpt-6-luna`, `gpt-4.1`, `claude-`, `gemini-`, `llava`) or
+`-vision` anywhere in the model name. A leading `openai/` prefix on the model ID
+is stripped. `Config.VisionOverride` replaces this detection when set.
+
+Media parts are only sent when the model supports vision; otherwise they are
+dropped. `Result.VisionUsed` is true only when media was actually attached to
+the call.
+
+## Configuration
+
+`NewEngine` takes a `Config`:
+
+- `Model` — model ID, e.g. `gpt-6-luna`. Empty disables the engine.
+- `BaseURL` — OpenAI-compatible endpoint. Defaults to
+  `https://api.openai.com/v1`.
+- `APIKey` — API key for the endpoint. Falls back to the `OPENAI_API_KEY`
+  environment variable, then to a `"local"` placeholder when the endpoint is
+  a loopback address (e.g. a local Ollama server).
+- `VisionOverride` — optional `*bool` overriding vision detection.
+- `RequestTimeout` — bounds one model call. Defaults to `60s`.
+
+## Logging
+
+Each call logs one metadata line: request name, model ID, duration, whether
+vision media was used, and error class. Prompts, media bytes, and API keys
+are never logged.
