@@ -24,76 +24,78 @@ func fullTestInput() types.StepSummaryInput {
 	}
 }
 
-func TestFormatStepFields_IncludesAllPresentFields(t *testing.T) {
+func TestFormatStepFields(t *testing.T) {
 	t.Parallel()
 
-	// GIVEN
-	input := fullTestInput()
-
-	// WHEN
-	fields := formatStepFields(input)
-
-	// THEN
-	for _, want := range []string{
-		"Guide title: Settings guide",
-		"Step type: interaction",
-		"Action: click",
-		"Action text: Click the save button",
-		"URL: https://example.com/settings",
-		"Notes: Save before leaving.",
-		"Target element:",
-		`"text":"Save"`,
-		"Previous step: Open settings",
-		"Next step: Confirm the change",
-	} {
-		assert.Contains(t, fields, want)
-	}
-}
-
-func TestFormatStepFields_OmitsAbsentFields(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	input := types.StepSummaryInput{Type: models.StepTypeInteraction}
-
-	// WHEN
-	fields := formatStepFields(input)
-
-	// THEN
-	for _, unwanted := range []string{"Guide title:", "Action text:", "URL:", "Notes:", "Target element:", "Previous step:", "Next step:"} {
-		assert.NotContains(t, fields, unwanted)
-	}
-}
-
-func TestFormatStepFields_IncludesCanvasFields(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	input := types.StepSummaryInput{
-		Type: models.StepTypeCanvas,
-		CanvasContent: &models.StepCanvasContent{
-			Type:        models.StepCanvasTypeCode,
-			HeadingText: new("Install"),
-			BodyText:    new("Run it"),
-			Language:    new("bash"),
-			Code:        new("pnpm install"),
-			Caption:     new("setup.sh"),
+	testCases := []struct {
+		name           string
+		input          types.StepSummaryInput
+		wantFields     []string
+		unwantedFields []string
+	}{
+		{
+			name:  "includes all present fields",
+			input: fullTestInput(),
+			wantFields: []string{
+				"Guide title: Settings guide",
+				"Step type: interaction",
+				"Action: click",
+				"Action text: Click the save button",
+				"URL: https://example.com/settings",
+				"Notes: Save before leaving.",
+				"Target element:",
+				`"text":"Save"`,
+				"Previous step: Open settings",
+				"Next step: Confirm the change",
+			},
+		},
+		{
+			name:           "omits absent fields",
+			input:          types.StepSummaryInput{Type: models.StepTypeInteraction},
+			unwantedFields: []string{"Guide title:", "Action text:", "URL:", "Notes:", "Target element:", "Previous step:", "Next step:"},
+		},
+		{
+			name: "includes canvas fields",
+			input: types.StepSummaryInput{
+				Type: models.StepTypeCanvas,
+				CanvasContent: &models.StepCanvasContent{
+					Type:        models.StepCanvasTypeCode,
+					HeadingText: new("Install"),
+					BodyText:    new("Run it"),
+					Language:    new("bash"),
+					Code:        new("pnpm install"),
+					Caption:     new("setup.sh"),
+				},
+			},
+			wantFields: []string{
+				"Canvas type: code",
+				"Canvas heading: Install",
+				"Canvas body: Run it",
+				"Canvas language: bash",
+				"Canvas code: pnpm install",
+				"Canvas caption: setup.sh",
+			},
 		},
 	}
 
-	// WHEN
-	fields := formatStepFields(input)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	// THEN
-	for _, want := range []string{
-		"Canvas type: code",
-		"Canvas heading: Install",
-		"Canvas body: Run it",
-		"Canvas language: bash",
-		"Canvas code: pnpm install",
-		"Canvas caption: setup.sh",
-	} {
-		assert.Contains(t, fields, want)
+			// GIVEN
+			input := tc.input
+
+			// WHEN
+			fields := formatStepFields(input)
+
+			// THEN
+			for _, want := range tc.wantFields {
+				assert.Contains(t, fields, want)
+			}
+			for _, unwanted := range tc.unwantedFields {
+				assert.NotContains(t, fields, unwanted)
+			}
+		})
 	}
 }
 

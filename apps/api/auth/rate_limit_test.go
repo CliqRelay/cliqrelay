@@ -29,85 +29,71 @@ func routeSegmentsMatch(pattern, path string) bool {
 	return true
 }
 
-func TestRateLimitPluginConfig_SummarizeRuleMatchesParameterizedRoute(t *testing.T) {
+func TestRateLimitPluginConfig_CustomRulesMatchParameterizedRoutes(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
 	config := rateLimitPluginConfig()
-	const pattern = "/api/v1/steps/{id}/summarize"
 
-	// THEN
-	rule, ok := config.CustomRules[pattern]
-	require.True(t, ok, "summarize endpoint must have a custom rate-limit rule")
-	assert.Equal(t, time.Minute, rule.Window)
-	assert.Equal(t, 10, rule.Max)
-	assert.False(t, rule.Disabled)
-
+	// THEN the default limits stay tight for every other route
 	assert.Equal(t, time.Second, config.Window)
 	assert.Equal(t, 10, config.Max)
 
 	testCases := []struct {
-		name        string
-		path        string
-		wantMatches bool
+		name       string
+		pattern    string
+		wantWindow time.Duration
+		wantMax    int
+		matches    []string
+		notMatches []string
 	}{
-		{name: "concrete step id matches", path: "/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize", wantMatches: true},
-		{name: "missing summarize segment does not match", path: "/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", wantMatches: false},
-		{name: "extra segment does not match", path: "/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize/extra", wantMatches: false},
-		{name: "wrong literal segment does not match", path: "/api/v1/stepss/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize", wantMatches: false},
+		{
+			name:       "summarize rule matches parameterized step route",
+			pattern:    "/api/v1/steps/{id}/summarize",
+			wantWindow: time.Minute,
+			wantMax:    10,
+			matches:    []string{"/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize"},
+			notMatches: []string{
+				"/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+				"/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize/extra",
+				"/api/v1/stepss/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize",
+			},
+		},
+		{
+			name:       "export rule matches parameterized guide route",
+			pattern:    "/api/v1/guides/{id}/export",
+			wantWindow: time.Minute,
+			wantMax:    10,
+			matches:    []string{"/api/v1/guides/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/export"},
+			notMatches: []string{
+				"/api/v1/guides/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+				"/api/v1/guides/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/export/extra",
+				"/api/v1/guidesx/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/export",
+				"/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// WHEN
-			got := routeSegmentsMatch(pattern, tc.path)
+			// GIVEN
+			config := rateLimitPluginConfig()
+			rule, ok := config.CustomRules[tc.pattern]
 
 			// THEN
-			assert.Equal(t, tc.wantMatches, got)
-		})
-	}
-}
+			require.True(t, ok, "%s must have a custom rate-limit rule", tc.pattern)
+			assert.Equal(t, tc.wantWindow, rule.Window)
+			assert.Equal(t, tc.wantMax, rule.Max)
+			assert.False(t, rule.Disabled)
 
-func TestRateLimitPluginConfig_ExportRuleMatchesParameterizedRoute(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	config := rateLimitPluginConfig()
-	const pattern = "/api/v1/guides/{id}/export"
-
-	// THEN
-	rule, ok := config.CustomRules[pattern]
-	require.True(t, ok, "export endpoint must have a custom rate-limit rule")
-	assert.Equal(t, time.Minute, rule.Window)
-	assert.Equal(t, 10, rule.Max)
-	assert.False(t, rule.Disabled)
-
-	assert.Equal(t, time.Second, config.Window)
-	assert.Equal(t, 10, config.Max)
-
-	testCases := []struct {
-		name        string
-		path        string
-		wantMatches bool
-	}{
-		{name: "concrete guide id matches", path: "/api/v1/guides/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/export", wantMatches: true},
-		{name: "missing export segment does not match", path: "/api/v1/guides/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", wantMatches: false},
-		{name: "extra segment does not match", path: "/api/v1/guides/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/export/extra", wantMatches: false},
-		{name: "wrong literal segment does not match", path: "/api/v1/guidesx/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/export", wantMatches: false},
-		{name: "summarize path does not match export pattern", path: "/api/v1/steps/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/summarize", wantMatches: false},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			// WHEN
-			got := routeSegmentsMatch(pattern, tc.path)
-
-			// THEN
-			assert.Equal(t, tc.wantMatches, got)
+			for _, path := range tc.matches {
+				assert.True(t, routeSegmentsMatch(tc.pattern, path), "%s should match %s", path, tc.pattern)
+			}
+			for _, path := range tc.notMatches {
+				assert.False(t, routeSegmentsMatch(tc.pattern, path), "%s should not match %s", path, tc.pattern)
+			}
 		})
 	}
 }

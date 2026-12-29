@@ -46,87 +46,61 @@ func (f *stepsUseCaseFixture) expectEditAccess(guide *models.Guide, authzErr err
 	f.authz.On("CanEditGuide", mock.Anything, tests.NewTestActor(), guide.TeamID.String(), guide).Return(authzErr).Once()
 }
 
-func TestStepsUseCase_SummarizeStep_DeniedBeforeSummarizerCall(t *testing.T) {
+func TestStepsUseCase_SummarizeStep(t *testing.T) {
 	t.Parallel()
 
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
-	step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
-	fixture.steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
-	fixture.expectEditAccess(guide, constants.ErrGuideEditDenied)
+	testCases := []struct {
+		name         string
+		malformedID  bool
+		stepErr      error
+		authzErr     error
+		guideDeleted bool
+		wantErr      error
+	}{
+		{name: "denies before summarizer call when actor cannot edit guide", authzErr: constants.ErrGuideEditDenied, wantErr: constants.ErrGuideEditDenied},
+		{name: "rejects malformed id before db", malformedID: true, wantErr: constants.ErrInvalidStepID},
+		{name: "returns error for deleted guide", guideDeleted: true, wantErr: constants.ErrGuideDeleted},
+		{name: "returns error for missing step", stepErr: constants.ErrStepNotFound, wantErr: constants.ErrStepNotFound},
+		{name: "delegates to service when allowed"},
+	}
 
-	// WHEN
-	result, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), step.ID.String())
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	// THEN
-	require.ErrorIs(t, err, constants.ErrGuideEditDenied)
-	assert.Nil(t, result)
-	// No SummarizeStep expectation is registered: any call would panic the mock.
-}
+			// GIVEN
+			fixture := newStepsUseCaseFixture(t)
+			guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
+			if tc.guideDeleted {
+				guide.DeletedAt = new(time.Now())
+			}
+			step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
+			stepID := step.ID.String()
+			expected := &types.SummarizeStepResult{VisionUsed: false, Output: types.StepSummaryOutput{Title: "T", Summary: "S"}}
+			if tc.malformedID {
+				stepID = "not-a-uuid"
+				// No mock expectations are registered: any DB or service call would panic.
+			} else if tc.stepErr != nil {
+				fixture.steps.On("GetByID", mock.Anything, stepID).Return(nil, tc.stepErr).Once()
+			} else {
+				fixture.steps.On("GetByID", mock.Anything, stepID).Return(step, nil).Once()
+				fixture.expectEditAccess(guide, tc.authzErr)
+				if tc.wantErr == nil {
+					fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step).Return(expected, nil).Once()
+				}
+			}
 
-func TestStepsUseCase_SummarizeStep_MalformedIDRejectedBeforeDB(t *testing.T) {
-	t.Parallel()
+			// WHEN
+			result, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), stepID)
 
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	// No mock expectations are registered: any DB or service call would panic.
-
-	// WHEN
-	_, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), "not-a-uuid")
-
-	// THEN
-	require.ErrorIs(t, err, constants.ErrInvalidStepID)
-}
-
-func TestStepsUseCase_SummarizeStep_DeletedGuide(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide", DeletedAt: new(time.Now())}
-	step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
-	fixture.steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
-	fixture.expectEditAccess(guide, nil)
-
-	// WHEN
-	_, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), step.ID.String())
-
-	// THEN
-	require.ErrorIs(t, err, constants.ErrGuideDeleted)
-}
-
-func TestStepsUseCase_SummarizeStep_MissingStep(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	stepID := uuid.New().String()
-	fixture.steps.On("GetByID", mock.Anything, stepID).Return(nil, constants.ErrStepNotFound).Once()
-
-	// WHEN
-	_, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), stepID)
-
-	// THEN
-	require.ErrorIs(t, err, constants.ErrStepNotFound)
-}
-
-func TestStepsUseCase_SummarizeStep_AllowedDelegatesToService(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
-	step := &models.Step{ID: uuid.New(), GuideID: guide.ID}
-	expected := &types.SummarizeStepResult{VisionUsed: false, Output: types.StepSummaryOutput{Title: "T", Summary: "S"}}
-	fixture.steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
-	fixture.expectEditAccess(guide, nil)
-	fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step).Return(expected, nil).Once()
-
-	// WHEN
-	result, err := fixture.useCase.SummarizeStep(context.Background(), tests.NewTestActor(), step.ID.String())
-
-	// THEN
-	require.NoError(t, err)
-	assert.Same(t, expected, result)
+			// THEN
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				assert.Nil(t, result)
+				return
+			}
+			require.NoError(t, err)
+			assert.Same(t, expected, result)
+		})
+	}
 }

@@ -32,137 +32,79 @@ func (f *stepsFixture) expectSummarizeLoads(step *models.Step, previous *models.
 	f.steps.On("GetNeighbors", mock.Anything, f.guide.ID.String(), step.SortOrder).Return(previous, next, nil).Once()
 }
 
-func TestStepsService_SummarizeStep_VisionModelAttachesScreenshot(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsFixture(t)
-	fixture.summarizer.Vision = true
-	step := *fixture.step
-	step.ActionText = new("Click the save button")
-	asset := fixture.mediaAsset("screenshot")
-	asset.MimeType = new("image/png")
-	asset.StepID = step.ID
-	step.MediaAssets = []*models.MediaAsset{asset}
-
-	previous := &models.Step{ID: uuid.New(), GuideID: fixture.guide.ID, Type: models.StepTypeInteraction, SortOrder: "a-", ActionText: new("Open settings")}
-	next := &models.Step{ID: uuid.New(), GuideID: fixture.guide.ID, Type: models.StepTypeInteraction, SortOrder: "a1", ActionText: new("Confirm the change")}
-	fixture.expectSummarizeLoads(&step, previous, next)
-	fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
-		Return(io.NopCloser(bytes.NewReader(pngScreenshotBytes())), nil).Once()
-
-	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
-
-	// THEN
-	require.NoError(t, err)
-	assert.True(t, result.VisionUsed)
-	assert.Equal(t, "Click save", result.Output.Title)
-	fixture.steps.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
-
-	inputs := fixture.summarizer.CapturedInputs()
-	require.Len(t, inputs, 1)
-	assert.Equal(t, fixture.guide.Title, inputs[0].GuideTitle)
-	assert.Equal(t, "Open settings", inputs[0].PreviousLine)
-	assert.Equal(t, "Confirm the change", inputs[0].NextLine)
-	assert.Equal(t, pngScreenshotBytes(), inputs[0].ImageData)
-	assert.Equal(t, "image/png", inputs[0].ImageMimeType)
-	require.NotNil(t, inputs[0].ActionText)
-	assert.Equal(t, "Click the save button", *inputs[0].ActionText)
-}
-
-func TestStepsService_SummarizeStep_DeclaredImageWithHTMLBytesFallsBackToTextOnly(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsFixture(t)
-	fixture.summarizer.Vision = true
-	step := *fixture.step
-	asset := fixture.mediaAsset("screenshot")
-	asset.MimeType = new("image/png")
-	asset.StepID = step.ID
-	step.MediaAssets = []*models.MediaAsset{asset}
-	fixture.expectSummarizeLoads(&step, nil, nil)
-	fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
-		Return(io.NopCloser(bytes.NewReader([]byte("<html><body>not an image</body></html>"))), nil).Once()
-
-	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
-
-	// THEN
-	require.NoError(t, err)
-	assert.False(t, result.VisionUsed)
-	inputs := fixture.summarizer.CapturedInputs()
-	require.Len(t, inputs, 1)
-	assert.Empty(t, inputs[0].ImageData)
-	assert.Empty(t, inputs[0].ImageMimeType)
-}
-
-func TestStepsService_SummarizeStep_GenericDeclaredMimeUsesExtensionAndSniffedWebP(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsFixture(t)
-	fixture.summarizer.Vision = true
-	step := *fixture.step
-	asset := fixture.mediaAsset("screenshot")
-	asset.MimeType = new("application/octet-stream")
-	asset.StepID = step.ID
-	step.MediaAssets = []*models.MediaAsset{asset}
-	fixture.expectSummarizeLoads(&step, nil, nil)
-	fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
-		Return(io.NopCloser(bytes.NewReader(webpScreenshotBytes())), nil).Once()
-
-	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
-
-	// THEN
-	require.NoError(t, err)
-	assert.True(t, result.VisionUsed)
-	inputs := fixture.summarizer.CapturedInputs()
-	require.Len(t, inputs, 1)
-	assert.Equal(t, webpScreenshotBytes(), inputs[0].ImageData)
-	assert.Equal(t, "image/webp", inputs[0].ImageMimeType)
-}
-
-func TestStepsService_SummarizeStep_TextOnlyModelNeverFetchesImage(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsFixture(t)
-	fixture.summarizer.Vision = false
-	step := *fixture.step
-	asset := fixture.mediaAsset("screenshot")
-	asset.MimeType = new("image/png")
-	asset.StepID = step.ID
-	step.MediaAssets = []*models.MediaAsset{asset}
-	fixture.expectSummarizeLoads(&step, nil, nil)
-
-	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
-
-	// THEN
-	require.NoError(t, err)
-	assert.False(t, result.VisionUsed)
-	inputs := fixture.summarizer.CapturedInputs()
-	require.Len(t, inputs, 1)
-	assert.Empty(t, inputs[0].ImageData)
-}
-
-func TestStepsService_SummarizeStep_ImageProblemsFallBackToTextOnly(t *testing.T) {
+func TestStepsService_SummarizeStep(t *testing.T) {
 	t.Parallel()
 
 	testCases := []struct {
-		name         string
-		mimeType     string
-		fileSuffix   string
-		getObjectErr bool
-		oversized    bool
-		expectFetch  bool
+		name              string
+		vision            bool
+		actionText        string
+		mimeType          string
+		fileSuffix        string
+		imageData         []byte
+		storageErr        bool
+		expectFetch       bool
+		previousText      string
+		nextText          string
+		wantVisionUsed    bool
+		wantImageData     []byte
+		wantImageMimeType string
 	}{
-		{name: "fetch failure", mimeType: "image/png", fileSuffix: ".webp", getObjectErr: true, expectFetch: true},
-		{name: "oversized image", mimeType: "image/png", fileSuffix: ".webp", oversized: true, expectFetch: true},
-		{name: "wrong mime type is rejected without fetch", mimeType: "image/svg+xml", fileSuffix: ".svg", expectFetch: false},
+		{
+			name:              "vision model attaches screenshot",
+			vision:            true,
+			actionText:        "Click the save button",
+			mimeType:          "image/png",
+			imageData:         pngScreenshotBytes(),
+			expectFetch:       true,
+			previousText:      "Open settings",
+			nextText:          "Confirm the change",
+			wantVisionUsed:    true,
+			wantImageData:     pngScreenshotBytes(),
+			wantImageMimeType: "image/png",
+		},
+		{
+			name:        "declared image with html bytes falls back to text only",
+			vision:      true,
+			mimeType:    "image/png",
+			imageData:   []byte("<html><body>not an image</body></html>"),
+			expectFetch: true,
+		},
+		{
+			name:              "generic declared mime uses extension and sniffed webp",
+			vision:            true,
+			mimeType:          "application/octet-stream",
+			imageData:         webpScreenshotBytes(),
+			expectFetch:       true,
+			wantVisionUsed:    true,
+			wantImageData:     webpScreenshotBytes(),
+			wantImageMimeType: "image/webp",
+		},
+		{
+			name:     "text only model never fetches image",
+			vision:   false,
+			mimeType: "image/png",
+		},
+		{
+			name:        "falls back to text only when fetch fails",
+			vision:      true,
+			mimeType:    "image/png",
+			storageErr:  true,
+			expectFetch: true,
+		},
+		{
+			name:        "falls back to text only when image is oversized",
+			vision:      true,
+			mimeType:    "image/png",
+			imageData:   bytes.Repeat([]byte("x"), (8<<20)+1),
+			expectFetch: true,
+		},
+		{
+			name:       "rejects unsupported mime type without fetch",
+			vision:     true,
+			mimeType:   "image/svg+xml",
+			fileSuffix: ".svg",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -171,28 +113,34 @@ func TestStepsService_SummarizeStep_ImageProblemsFallBackToTextOnly(t *testing.T
 
 			// GIVEN
 			fixture := newStepsFixture(t)
-			fixture.summarizer.Vision = true
+			fixture.summarizer.Vision = tc.vision
 			step := *fixture.step
+			if tc.actionText != "" {
+				step.ActionText = new(tc.actionText)
+			}
 			asset := fixture.mediaAsset("screenshot")
 			asset.MimeType = new(tc.mimeType)
-			if tc.fileSuffix != ".webp" {
+			if tc.fileSuffix != "" {
 				asset.StoragePath = strings.Replace(asset.StoragePath, ".webp", tc.fileSuffix, 1)
 			}
 			asset.StepID = step.ID
 			step.MediaAssets = []*models.MediaAsset{asset}
-			fixture.expectSummarizeLoads(&step, nil, nil)
+
+			var previous, next *models.Step
+			if tc.previousText != "" {
+				previous = &models.Step{ID: uuid.New(), GuideID: fixture.guide.ID, Type: models.StepTypeInteraction, SortOrder: "a-", ActionText: new(tc.previousText)}
+			}
+			if tc.nextText != "" {
+				next = &models.Step{ID: uuid.New(), GuideID: fixture.guide.ID, Type: models.StepTypeInteraction, SortOrder: "a1", ActionText: new(tc.nextText)}
+			}
+			fixture.expectSummarizeLoads(&step, previous, next)
 			if tc.expectFetch {
-				data := []byte("png-bytes")
-				if tc.oversized {
-					data = bytes.Repeat([]byte("x"), (8<<20)+1)
-				}
 				var fetchErr error
-				if tc.getObjectErr {
-					data = nil
+				if tc.storageErr {
 					fetchErr = assert.AnError
 				}
 				fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).
-					Return(io.NopCloser(bytes.NewReader(data)), fetchErr).Once()
+					Return(io.NopCloser(bytes.NewReader(tc.imageData)), fetchErr).Once()
 			}
 
 			// WHEN
@@ -200,10 +148,25 @@ func TestStepsService_SummarizeStep_ImageProblemsFallBackToTextOnly(t *testing.T
 
 			// THEN
 			require.NoError(t, err)
-			assert.False(t, result.VisionUsed)
+			assert.Equal(t, tc.wantVisionUsed, result.VisionUsed)
+			assert.Equal(t, "Click save", result.Output.Title)
+			fixture.steps.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+
 			inputs := fixture.summarizer.CapturedInputs()
 			require.Len(t, inputs, 1)
-			assert.Empty(t, inputs[0].ImageData)
+			assert.Equal(t, fixture.guide.Title, inputs[0].GuideTitle)
+			assert.Equal(t, tc.previousText, inputs[0].PreviousLine)
+			assert.Equal(t, tc.nextText, inputs[0].NextLine)
+			assert.Equal(t, tc.wantImageMimeType, inputs[0].ImageMimeType)
+			if len(tc.wantImageData) == 0 {
+				assert.Empty(t, inputs[0].ImageData)
+			} else {
+				assert.Equal(t, tc.wantImageData, inputs[0].ImageData)
+			}
+			if tc.actionText != "" {
+				require.NotNil(t, inputs[0].ActionText)
+				assert.Equal(t, tc.actionText, *inputs[0].ActionText)
+			}
 		})
 	}
 }
