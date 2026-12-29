@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,7 @@ import (
 )
 
 type fakeGenerationPort struct {
+	blockOnCtx          bool
 	vision              bool
 	structuredOutputs   []types.StepSummaryOutput
 	structuredErrs      []error
@@ -41,10 +43,14 @@ func (f *fakeGenerationPort) SupportsVision() bool {
 	return f.vision
 }
 
-func (f *fakeGenerationPort) GenerateStructured(_ context.Context, input types.StepSummaryInput, withImage bool) (ai.Result[types.StepSummaryOutput], error) {
+func (f *fakeGenerationPort) GenerateStructured(ctx context.Context, input types.StepSummaryInput, withImage bool) (ai.Result[types.StepSummaryOutput], error) {
 	index := len(f.structuredInputs)
 	f.structuredInputs = append(f.structuredInputs, input)
 	f.structuredWithImage = append(f.structuredWithImage, withImage)
+	if f.blockOnCtx {
+		<-ctx.Done()
+		return ai.Result[types.StepSummaryOutput]{}, ctx.Err()
+	}
 	if index < len(f.structuredErrs) && f.structuredErrs[index] != nil {
 		return ai.Result[types.StepSummaryOutput]{}, f.structuredErrs[index]
 	}
@@ -398,6 +404,26 @@ func TestSummarizer_Summarize_CancelledContextStopsRetries(t *testing.T) {
 	// THEN
 	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
 	assert.LessOrEqual(t, len(port.structuredInputs), 1)
+	assert.Empty(t, port.textInputs)
+}
+
+func TestSummarizer_Summarize_TotalDeadlineStopsRetries(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN a port that stays busy until its context is done, and a short total budget
+	port := &fakeGenerationPort{blockOnCtx: true}
+	summarizer := newTestSummarizer(port)
+	summarizer.timeout = 30 * time.Millisecond
+
+	// WHEN
+	startedAt := time.Now()
+	_, err := summarizer.Summarize(context.Background(), testInput())
+	elapsed := time.Since(startedAt)
+
+	// THEN the total deadline ends the first attempt and no retry runs
+	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
+	assert.Less(t, elapsed, 5*time.Second)
+	require.Len(t, port.structuredInputs, 1)
 	assert.Empty(t, port.textInputs)
 }
 

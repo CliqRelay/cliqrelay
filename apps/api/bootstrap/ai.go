@@ -10,18 +10,24 @@ import (
 )
 
 func buildStepSummarizer(envConfig *constants.EnvConfig, logger *slog.Logger) interfaces.StepSummarizer {
-	if envConfig == nil {
-		engine, _ := ai.NewEngine(ai.Config{})
-		return stepsservice.NewStepSummarizer(engine, logger)
+	cfg := ai.Config{}
+	if envConfig != nil {
+		cfg = ai.Config{
+			BaseURL:        envConfig.OpenAIBaseURL,
+			APIKey:         envConfig.OpenAIAPIKey,
+			Model:          envConfig.OpenAIModel,
+			VisionOverride: envConfig.AIModelSupportsVision,
+			RequestTimeout: envConfig.AIRequestTimeout,
+		}
 	}
 
-	engine, _ := ai.NewEngine(ai.Config{
-		BaseURL:        envConfig.OpenAIBaseURL,
-		APIKey:         envConfig.OpenAIAPIKey,
-		Model:          envConfig.OpenAIModel,
-		VisionOverride: envConfig.AIModelSupportsVision,
-		RequestTimeout: envConfig.AIRequestTimeout,
-	})
+	engine, err := ai.NewEngine(cfg)
+	if err != nil {
+		if logger != nil {
+			logger.Error("failed to build AI engine for step summarizer", slog.String("err", err.Error()))
+		}
+		engine = nil
+	}
 
 	return stepsservice.NewStepSummarizer(engine, logger)
 }

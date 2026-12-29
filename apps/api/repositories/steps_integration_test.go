@@ -716,6 +716,32 @@ func TestBunStepsRepository_GetNeighbors(t *testing.T) {
 	require.NotNil(t, previous)
 	require.NotNil(t, previous.ActionText)
 	assert.Equal(t, "Click save", *previous.ActionText)
+
+	// GIVEN canvas neighbours in their own guide
+	canvasGuide := seedGuide(t, db, "", "Canvas Guide")
+	seedStep(t, db, canvasGuide.ID, models.StepTypeCanvas, "a0", "", &models.StepCanvasContent{
+		Type:        models.StepCanvasTypeCallout,
+		HeadingText: new("Section intro"),
+	})
+	seedStep(t, db, canvasGuide.ID, models.StepTypeInteraction, "a1", models.StepActionClick, nil)
+	seedStep(t, db, canvasGuide.ID, models.StepTypeCanvas, "a2", "", &models.StepCanvasContent{
+		Type:        models.StepCanvasTypeHeader,
+		HeadingText: new("Wrap up"),
+	})
+
+	// WHEN
+	previous, next, err = repo.GetNeighbors(context.Background(), canvasGuide.ID.String(), "a1")
+
+	// THEN canvas content is scanned for both neighbours
+	require.NoError(t, err)
+	require.NotNil(t, previous)
+	require.NotNil(t, previous.CanvasContent)
+	require.NotNil(t, previous.CanvasContent.HeadingText)
+	assert.Equal(t, "Section intro", *previous.CanvasContent.HeadingText)
+	require.NotNil(t, next)
+	require.NotNil(t, next.CanvasContent)
+	require.NotNil(t, next.CanvasContent.HeadingText)
+	assert.Equal(t, "Wrap up", *next.CanvasContent.HeadingText)
 }
 
 func TestBunStepsRepository_ListByGuideID(t *testing.T) {

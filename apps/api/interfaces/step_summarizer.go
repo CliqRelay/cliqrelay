@@ -9,5 +9,5 @@ import (
 type StepSummarizer interface {
 	Enabled() bool
 	SupportsVision() bool
-	Summarize(ctx context.Context, input types.StepSummaryInput) (types.StepSummaryResult, error)
+	Summarize(ctx context.Context, input types.StepSummaryInput) (types.SummarizeStepResult, error)
 }

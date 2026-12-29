@@ -74,10 +74,7 @@ func (s *StepsService) summarizeOne(ctx context.Context, step *models.Step, guid
 		return nil, err
 	}
 
-	return &types.SummarizeStepResult{
-		VisionUsed: result.VisionUsed,
-		Output:     result.Output,
-	}, nil
+	return &result, nil
 }
 
 func buildSummaryInput(step *models.Step, guide *models.Guide, previousLine string, nextLine string) types.StepSummaryInput {

@@ -332,18 +332,7 @@ func InitAuth(envConfig *constants.EnvConfig, authServiceHooks config.AuthServic
 			RequireEmailVerifiedOnInvitation: true,
 			ServiceHooks:                     &authServiceHooks.OrganizationsServiceHooksConfig,
 		}),
-		ratelimitplugin.New(ratelimitplugintypes.RateLimitPluginConfig{
-			Enabled:  true,
-			Provider: ratelimitplugintypes.RateLimitProviderRedis,
-			Window:   time.Second,
-			Max:      10,
-			CustomRules: map[string]ratelimitplugintypes.RateLimitRule{
-				"/api/v1/guides/{id}/export": {
-					Window: time.Minute,
-					Max:    10,
-				},
-			},
-		}),
+		ratelimitplugin.New(rateLimitPluginConfig()),
 	}
 
 	// Init Authula Instance
@@ -353,4 +342,23 @@ func InitAuth(envConfig *constants.EnvConfig, authServiceHooks config.AuthServic
 	})
 
 	return auth
+}
+
+func rateLimitPluginConfig() ratelimitplugintypes.RateLimitPluginConfig {
+	return ratelimitplugintypes.RateLimitPluginConfig{
+		Enabled:  true,
+		Provider: ratelimitplugintypes.RateLimitProviderRedis,
+		Window:   time.Second,
+		Max:      10,
+		CustomRules: map[string]ratelimitplugintypes.RateLimitRule{
+			"/api/v1/guides/{id}/export": {
+				Window: time.Minute,
+				Max:    10,
+			},
+			"/api/v1/steps/{id}/summarize": {
+				Window: time.Minute,
+				Max:    10,
+			},
+		},
+	}
 }

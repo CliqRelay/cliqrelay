@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/CliqRelay/cliqrelay/ai"
 	"github.com/CliqRelay/cliqrelay/constants"
@@ -18,6 +19,8 @@ const (
 	maxSummaryRunes = 500
 	requestName     = "summarize-step"
 )
+
+const defaultSummarizeTimeout = 2 * time.Minute
 
 type generationPort interface {
 	GenerateStructured(ctx context.Context, input types.StepSummaryInput, withImage bool) (ai.Result[types.StepSummaryOutput], error)
@@ -73,6 +76,7 @@ func (p *aiGenerationPort) GenerateText(ctx context.Context, input types.StepSum
 type stepSummarizer struct {
 	port    generationPort
 	enabled bool
+	timeout time.Duration
 	logger  *slog.Logger
 }
 
@@ -83,6 +87,7 @@ func NewStepSummarizer(engine *ai.Engine, logger *slog.Logger) interfaces.StepSu
 	}
 	summarizer.port = &aiGenerationPort{engine: engine}
 	summarizer.enabled = engine.Enabled()
+	summarizer.timeout = engine.RequestTimeout()
 	return summarizer
 }
 
@@ -94,23 +99,26 @@ func (s *stepSummarizer) SupportsVision() bool {
 	return s != nil && s.port != nil && s.port.SupportsVision()
 }
 
-func (s *stepSummarizer) Summarize(ctx context.Context, input types.StepSummaryInput) (types.StepSummaryResult, error) {
+func (s *stepSummarizer) Summarize(ctx context.Context, input types.StepSummaryInput) (types.SummarizeStepResult, error) {
 	if !s.Enabled() || s.port == nil {
-		return types.StepSummaryResult{}, constants.ErrAISummarizationNotConfigured
+		return types.SummarizeStepResult{}, constants.ErrAISummarizationNotConfigured
 	}
+
+	ctx, cancel := context.WithTimeout(ctx, s.totalTimeout())
+	defer cancel()
 
 	if result, ok := s.tryStructured(ctx, input, true); ok {
 		return result, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return types.StepSummaryResult{}, mapSummarizationError(err)
+		return types.SummarizeStepResult{}, mapSummarizationError(err)
 	}
 
 	if result, ok := s.tryStructured(ctx, input, false); ok {
 		return result, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return types.StepSummaryResult{}, mapSummarizationError(err)
+		return types.SummarizeStepResult{}, mapSummarizationError(err)
 	}
 
 	result, err := s.tryText(ctx, input)
@@ -118,41 +126,48 @@ func (s *stepSummarizer) Summarize(ctx context.Context, input types.StepSummaryI
 		return result, nil
 	}
 	loggerOrDefault(s.logger).Error("ai step summarization failed", "error_class", ai.ErrorClass(err))
-	return types.StepSummaryResult{}, mapSummarizationError(err)
+	return types.SummarizeStepResult{}, mapSummarizationError(err)
 }
 
-func (s *stepSummarizer) tryStructured(ctx context.Context, input types.StepSummaryInput, withImage bool) (types.StepSummaryResult, bool) {
+func (s *stepSummarizer) totalTimeout() time.Duration {
+	if s.timeout > 0 {
+		return 2 * s.timeout
+	}
+	return defaultSummarizeTimeout
+}
+
+func (s *stepSummarizer) tryStructured(ctx context.Context, input types.StepSummaryInput, withImage bool) (types.SummarizeStepResult, bool) {
 	withImage = imageEligible(withImage, s.SupportsVision(), input)
 
 	result, err := s.port.GenerateStructured(ctx, input, withImage)
 	if err != nil {
 		loggerOrDefault(s.logger).Error("ai step summarization structured attempt failed", "error_class", ai.ErrorClass(err), "with_image", withImage)
-		return types.StepSummaryResult{}, false
+		return types.SummarizeStepResult{}, false
 	}
 
 	output, valid := validateOutput(result.Output)
 	if !valid {
-		return types.StepSummaryResult{}, false
+		return types.SummarizeStepResult{}, false
 	}
 
 	if !withImage {
 		result.VisionUsed = false
 	}
-	return types.StepSummaryResult{Output: output, VisionUsed: result.VisionUsed}, true
+	return types.SummarizeStepResult{Output: output, VisionUsed: result.VisionUsed}, true
 }
 
-func (s *stepSummarizer) tryText(ctx context.Context, input types.StepSummaryInput) (types.StepSummaryResult, error) {
+func (s *stepSummarizer) tryText(ctx context.Context, input types.StepSummaryInput) (types.SummarizeStepResult, error) {
 	result, err := s.port.GenerateText(ctx, input)
 	if err != nil {
-		return types.StepSummaryResult{}, err
+		return types.SummarizeStepResult{}, err
 	}
 
 	summary := cleanText(result.Text)
 	if summary == "" {
-		return types.StepSummaryResult{}, ai.ErrModelFailure
+		return types.SummarizeStepResult{}, ai.ErrModelFailure
 	}
 
-	return types.StepSummaryResult{
+	return types.SummarizeStepResult{
 		Output: types.StepSummaryOutput{
 			Title:   truncateRunes(fallbackTitle(input), maxTitleRunes),
 			Summary: truncateRunes(summary, maxSummaryRunes),

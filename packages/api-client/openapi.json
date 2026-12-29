@@ -2811,9 +2811,11 @@
       "StepSummaryOutput": {
         "properties": {
           "summary": {
+            "description": "One or two sentence summary of the step, at most 500 characters.",
             "type": "string"
           },
           "title": {
+            "description": "Action-oriented imperative title for the step, at most 120 characters.",
             "type": "string"
           }
         },

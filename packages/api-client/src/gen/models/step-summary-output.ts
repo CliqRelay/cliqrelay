@@ -7,6 +7,8 @@
  */
 
 export type StepSummaryOutput = {
+  /** One or two sentence summary of the step, at most 500 characters. */
   summary: string;
+  /** Action-oriented imperative title for the step, at most 120 characters. */
   title: string;
 };

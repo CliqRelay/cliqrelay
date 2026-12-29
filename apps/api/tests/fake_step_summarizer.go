@@ -24,16 +24,16 @@ func (f *FakeStepSummarizer) Enabled() bool { return f.IsEnabled }
 
 func (f *FakeStepSummarizer) SupportsVision() bool { return f.Vision }
 
-func (f *FakeStepSummarizer) Summarize(ctx context.Context, input types.StepSummaryInput) (types.StepSummaryResult, error) {
+func (f *FakeStepSummarizer) Summarize(ctx context.Context, input types.StepSummaryInput) (types.SummarizeStepResult, error) {
 	f.mu.Lock()
 	f.inputs = append(f.inputs, input)
 	f.mu.Unlock()
 
 	if f.Err != nil {
-		return types.StepSummaryResult{}, f.Err
+		return types.SummarizeStepResult{}, f.Err
 	}
 
-	return types.StepSummaryResult{
+	return types.SummarizeStepResult{
 		Output:     types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."},
 		VisionUsed: len(input.ImageData) > 0,
 	}, nil
