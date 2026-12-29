@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as indexRouteImport } from './routes/index'
+import { Route as splatRouteImport } from './routes/$'
 import { Route as authRouteRouteImport } from './routes/auth/route'
 import { Route as createOrganizationIndexRouteImport } from './routes/create-organization/index'
 import { Route as dashboardRouteRouteImport } from './routes/dashboard/route'
@@ -38,6 +39,11 @@ import { Route as dashboardOrganizationsOrgIdTeamsTeamIdSettingsMembersIndexRout
 const indexRoute = indexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const splatRoute = splatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const authRouteRoute = authRouteRouteImport.update({
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/': typeof indexRoute
   '/auth': typeof authRouteRouteWithChildren
   '/dashboard': typeof dashboardRouteRouteWithChildren
+  '/$': typeof splatRoute
   '/create-organization': typeof createOrganizationIndexRoute
   '/guides/$guideId': typeof guidesGuideIdRoute
   '/dashboard/': typeof dashboardIndexRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof indexRoute
   '/auth': typeof authRouteRouteWithChildren
+  '/$': typeof splatRoute
   '/create-organization': typeof createOrganizationIndexRoute
   '/guides/$guideId': typeof guidesGuideIdRoute
   '/dashboard': typeof dashboardIndexRoute
@@ -231,6 +239,7 @@ export interface FileRoutesById {
   '/': typeof indexRoute
   '/auth': typeof authRouteRouteWithChildren
   '/dashboard': typeof dashboardRouteRouteWithChildren
+  '/$': typeof splatRoute
   '/create-organization': typeof createOrganizationIndexRoute
   '/guides/$guideId': typeof guidesGuideIdRoute
   '/dashboard/': typeof dashboardIndexRoute
@@ -260,6 +269,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/dashboard'
+    | '/$'
     | '/create-organization'
     | '/guides/$guideId'
     | '/dashboard/'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/$'
     | '/create-organization'
     | '/guides/$guideId'
     | '/dashboard'
@@ -311,6 +322,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/dashboard'
+    | '/$'
     | '/create-organization'
     | '/guides/$guideId'
     | '/dashboard/'
@@ -339,6 +351,7 @@ export interface RootRouteChildren {
   indexRoute: typeof indexRoute
   authRouteRoute: typeof authRouteRouteWithChildren
   dashboardRouteRoute: typeof dashboardRouteRouteWithChildren
+  splatRoute: typeof splatRoute
   createOrganizationIndexRoute: typeof createOrganizationIndexRoute
   guidesGuideIdRoute: typeof guidesGuideIdRoute
 }
@@ -350,6 +363,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof indexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$': {
+      id: '/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof splatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -621,6 +641,7 @@ const rootRouteChildren: RootRouteChildren = {
   indexRoute: indexRoute,
   authRouteRoute: authRouteRouteWithChildren,
   dashboardRouteRoute: dashboardRouteRouteWithChildren,
+  splatRoute: splatRoute,
   createOrganizationIndexRoute: createOrganizationIndexRoute,
   guidesGuideIdRoute: guidesGuideIdRoute,
 }
