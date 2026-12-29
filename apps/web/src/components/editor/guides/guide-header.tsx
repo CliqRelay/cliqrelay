@@ -62,17 +62,21 @@ export function GuideHeader({
     }
   };
 
-  const logoChip = <GuideLogo logo={logo} className="size-12" />;
+  const isLogoEditable = isEditMode && !!onUpdateGuide;
+  const logoChip = (
+    <GuideLogo logo={logo} className="size-12" showEditAffordance={isLogoEditable} />
+  );
 
   return (
     <div className="mb-6">
       <div className="flex items-start gap-4">
-        {isEditMode && onUpdateGuide ? (
+        {isLogoEditable ? (
           <button
             type="button"
-            aria-label="Edit logo"
+            aria-label="Edit guide logo"
+            title="Edit guide logo"
             onClick={() => setLogoEditorOpen(true)}
-            className="mt-1 shrink-0 cursor-pointer rounded-full transition-opacity hover:opacity-80"
+            className="mt-1 shrink-0 cursor-pointer rounded-full transition-opacity outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
           >
             {logoChip}
           </button>

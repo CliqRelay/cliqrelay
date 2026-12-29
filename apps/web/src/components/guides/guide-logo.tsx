@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 
-import { FileText } from "lucide-react";
+import { FileText, Pencil } from "lucide-react";
 import { DynamicIcon, iconNames } from "lucide-react/dynamic";
 
 import type { GuideLogo as GuideLogoData } from "@repo/data-commons";
@@ -11,6 +11,7 @@ import { getGuideLogoContrastColor, lucideIconNameToKebab } from "@/models";
 type Props = {
   logo: GuideLogoData | null;
   className?: string;
+  showEditAffordance?: boolean;
 };
 
 const knownIconNames = new Set<string>(iconNames);
@@ -29,7 +30,19 @@ function Fallback({ className }: { className?: string }) {
   );
 }
 
-export function GuideLogo({ logo, className }: Props) {
+function EditAffordanceBadge() {
+  return (
+    <span
+      data-testid="guide-logo-edit-badge"
+      aria-hidden
+      className="absolute -right-0.5 -bottom-0.5 z-10 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm ring-2 ring-background"
+    >
+      <Pencil className="size-3" aria-hidden />
+    </span>
+  );
+}
+
+export function GuideLogo({ logo, className, showEditAffordance = false }: Props) {
   const isUrlLogo = logo !== null && "url" in logo;
   const url = isUrlLogo ? logo.url : null;
   const [imageError, setImageError] = useState(false);
@@ -39,15 +52,11 @@ export function GuideLogo({ logo, className }: Props) {
     setImageError(false);
   }
 
-  if (!logo) {
-    return <Fallback className={className} />;
-  }
-
-  if ("url" in logo) {
-    if (imageError) {
-      return <Fallback className={className} />;
-    }
-    return (
+  let chip: ReactElement;
+  if (!logo || ("url" in logo && imageError)) {
+    chip = <Fallback className={className} />;
+  } else if ("url" in logo) {
+    chip = (
       <div data-testid="guide-logo" className={cn(chipClassName, "relative bg-muted", className)}>
         <img
           src={logo.url}
@@ -71,26 +80,35 @@ export function GuideLogo({ logo, className }: Props) {
         </div>
       </div>
     );
+  } else {
+    const iconName = knownIconNames.has(logo.icon) ? logo.icon : lucideIconNameToKebab(logo.icon);
+    chip = knownIconNames.has(iconName) ? (
+      <div
+        data-testid="guide-logo"
+        className={cn(chipClassName, className)}
+        style={{ backgroundColor: logo.backgroundColor }}
+      >
+        <DynamicIcon
+          name={iconName as never}
+          size="55%"
+          color={getGuideLogoContrastColor(logo.backgroundColor)}
+          aria-hidden
+          fallback={() => <FileText className="size-1/2" aria-hidden />}
+        />
+      </div>
+    ) : (
+      <Fallback className={className} />
+    );
   }
 
-  const iconName = knownIconNames.has(logo.icon) ? logo.icon : lucideIconNameToKebab(logo.icon);
-  if (!knownIconNames.has(iconName)) {
-    return <Fallback className={className} />;
+  if (!showEditAffordance) {
+    return chip;
   }
 
   return (
-    <div
-      data-testid="guide-logo"
-      className={cn(chipClassName, className)}
-      style={{ backgroundColor: logo.backgroundColor }}
-    >
-      <DynamicIcon
-        name={iconName as never}
-        size="55%"
-        color={getGuideLogoContrastColor(logo.backgroundColor)}
-        aria-hidden
-        fallback={() => <FileText className="size-1/2" aria-hidden />}
-      />
+    <div className="relative shrink-0">
+      {chip}
+      <EditAffordanceBadge />
     </div>
   );
 }

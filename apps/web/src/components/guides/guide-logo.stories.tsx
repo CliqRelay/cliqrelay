@@ -15,6 +15,7 @@ const meta = {
   args: {
     logo: null,
     className: "size-10",
+    showEditAffordance: false,
   },
 } satisfies Meta<typeof GuideLogo>;
 
@@ -52,6 +53,41 @@ export const InvalidIconFallsBack: Story = {
     await expect(
       await within(canvasElement).findByTestId("guide-logo-fallback"),
     ).toBeInTheDocument();
+  },
+};
+
+export const EditableIconLogoShowsPencilBadge: Story = {
+  args: {
+    logo: { icon: "Rocket", backgroundColor: "#abc123" },
+    showEditAffordance: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId("guide-logo")).toBeInTheDocument();
+    const badge = await canvas.findByTestId("guide-logo-edit-badge");
+    await expect(badge).toBeInTheDocument();
+    await expect(badge).toHaveAttribute("aria-hidden", "true");
+  },
+};
+
+export const EditableMissingLogoShowsPencilBadge: Story = {
+  args: { showEditAffordance: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId("guide-logo-fallback")).toBeInTheDocument();
+    await expect(await canvas.findByTestId("guide-logo-edit-badge")).toBeInTheDocument();
+  },
+};
+
+export const ViewModeHidesPencilBadge: Story = {
+  args: {
+    logo: { icon: "Rocket", backgroundColor: "#abc123" },
+    showEditAffordance: false,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId("guide-logo")).toBeInTheDocument();
+    await expect(canvas.queryByTestId("guide-logo-edit-badge")).not.toBeInTheDocument();
   },
 };
 
