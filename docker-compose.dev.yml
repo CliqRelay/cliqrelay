@@ -25,7 +25,7 @@ services:
       - cliqrelay_network
 
   rustfs:
-    image: rustfs/rustfs:1.0.0
+    image: rustfs/rustfs:1.0.5
     container_name: cliqrelay-rustfs
     ports:
       - "${RUSTFS_PORT}:9000"
