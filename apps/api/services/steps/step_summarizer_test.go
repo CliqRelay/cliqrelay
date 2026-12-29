@@ -427,6 +427,39 @@ func TestSummarizer_Summarize_TotalDeadlineStopsRetries(t *testing.T) {
 	assert.Empty(t, port.textInputs)
 }
 
+func TestSummarizer_Summarize_InvalidStructuredOutputLogsWarningWithoutModelText(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN both structured attempts return invalid output, then the text fallback succeeds
+	var buf bytes.Buffer
+	port := &fakeGenerationPort{
+		structuredOutputs: []types.StepSummaryOutput{
+			{Title: "SECRET_TITLE", Summary: "  "},
+			{Title: "  ", Summary: "SECRET_SUMMARY"},
+		},
+		textModel: "A short summary.",
+	}
+	summarizer := newTestSummarizer(port)
+	summarizer.logger = slog.New(slog.NewTextHandler(&buf, nil))
+	input := testInput()
+	input.ImageData = []byte("png-bytes")
+	input.ImageMimeType = "image/png"
+
+	// WHEN
+	result, err := summarizer.Summarize(context.Background(), input)
+
+	// THEN the fallback succeeds and each invalid attempt logs a warning without the model text
+	require.NoError(t, err)
+	assert.Equal(t, "A short summary.", result.Output.Summary)
+	assert.Contains(t, buf.String(), "ai step summarization structured output invalid")
+	assert.Contains(t, buf.String(), "with_image=true")
+	assert.Contains(t, buf.String(), "with_image=false")
+	assert.Contains(t, buf.String(), "reason=empty_summary")
+	assert.Contains(t, buf.String(), "reason=empty_title")
+	assert.NotContains(t, buf.String(), "SECRET_TITLE")
+	assert.NotContains(t, buf.String(), "SECRET_SUMMARY")
+}
+
 func TestSummarizer_Summarize_LogsDoNotContainModelOutput(t *testing.T) {
 	t.Parallel()
 

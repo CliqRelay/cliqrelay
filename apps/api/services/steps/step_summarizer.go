@@ -147,6 +147,16 @@ func (s *stepSummarizer) tryStructured(ctx context.Context, input types.StepSumm
 
 	output, valid := validateOutput(result.Output)
 	if !valid {
+		reason := "empty_output"
+		switch {
+		case strings.TrimSpace(result.Output.Title) == "" && strings.TrimSpace(result.Output.Summary) == "":
+			reason = "empty_title_and_summary"
+		case strings.TrimSpace(result.Output.Title) == "":
+			reason = "empty_title"
+		case strings.TrimSpace(result.Output.Summary) == "":
+			reason = "empty_summary"
+		}
+		loggerOrDefault(s.logger).Warn("ai step summarization structured output invalid", "with_image", withImage, "reason", reason)
 		return types.SummarizeStepResult{}, false
 	}
 
