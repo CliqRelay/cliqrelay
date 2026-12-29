@@ -357,17 +357,6 @@ func RegisterGuidesOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
 
 	_ = svc.AddOperation(
 		http.MethodPost,
-		fmt.Sprintf("%s/guides/{id}/summarize-all-steps", basePath),
-		openapi.WithOperationID("summarizeAllSteps"),
-		openapi.WithSummary("Summarize all steps in a guide"),
-		openapi.WithDescription("Generates and returns AI titles and summaries for every step in a guide"),
-		openapi.WithTags("Guides"),
-		openapi.WithRequest(&types.GuideID{}),
-		openapi.WithResponseStatus(http.StatusOK, &types.SummarizeAllStepsResponse{}),
-	)
-
-	_ = svc.AddOperation(
-		http.MethodPost,
 		fmt.Sprintf("%s/guides/{id}/export", basePath),
 		openapi.WithOperationID("exportGuide"),
 		openapi.WithSummary("Export guide"),

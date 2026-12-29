@@ -28,7 +28,6 @@ import {
   RecalculateDurationResponse,
   RestoreGuideResponse,
   StarGuideResponse,
-  SummarizeAllStepsResponse,
   UnarchiveGuideResponse,
   UnpublishGuideResponse,
   UnstarGuideResponse,
@@ -218,16 +217,6 @@ export const UnstarGuideParams = zod.object({
 });
 
 export const UnstarGuideResponseSchema = UnstarGuideResponse;
-
-/**
- * Generates and returns AI titles and summaries for every step in a guide
- * @summary Summarize all steps in a guide
- */
-export const SummarizeAllStepsParams = zod.object({
-  id: zod.string(),
-});
-
-export const SummarizeAllStepsResponseSchema = SummarizeAllStepsResponse;
 
 /**
  * Unarchives a guide and returns it to draft status

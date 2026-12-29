@@ -24,7 +24,7 @@ func TestSummarizeError(t *testing.T) {
 		{name: "wrapped unknown errors do not leak their cause", err: fmt.Errorf("get steps: %w", errors.New("connection refused db.internal:5432")), wantStatus: http.StatusInternalServerError, wantMessage: "internal server error"},
 		{name: "known not found sentinels keep their message", err: constants.ErrStepNotFound, wantStatus: http.StatusNotFound, wantMessage: "step not found"},
 		{name: "known bad request sentinels keep their message", err: constants.ErrInvalidStepID, wantStatus: http.StatusBadRequest, wantMessage: "invalid step ID"},
-		{name: "known unprocessable sentinels keep their message", err: constants.ErrTooManyStepsToSummarize, wantStatus: http.StatusUnprocessableEntity, wantMessage: "guide has too many steps to summarize in one request"},
+		{name: "known unprocessable sentinels keep their message", err: constants.ErrRedactionUnsupported, wantStatus: http.StatusUnprocessableEntity, wantMessage: "media asset does not support redaction"},
 		{name: "deleted guide keeps its conflict message", err: constants.ErrGuideDeleted, wantStatus: http.StatusConflict, wantMessage: "guide has been deleted"},
 	}
 

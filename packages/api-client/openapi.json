@@ -649,38 +649,6 @@
         }
       }
     },
-    "/api/v1/guides/{id}/summarize-all-steps": {
-      "post": {
-        "tags": [
-          "Guides"
-        ],
-        "summary": "Summarize all steps in a guide",
-        "description": "Generates and returns AI titles and summaries for every step in a guide",
-        "operationId": "summarizeAllSteps",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SummarizeAllStepsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/guides/{id}/unarchive": {
       "post": {
         "tags": [
@@ -2840,41 +2808,6 @@
         ],
         "type": "string"
       },
-      "StepSummarizeResult": {
-        "properties": {
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "output": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/StepSummaryOutput"
-              }
-            ]
-          },
-          "status": {
-            "type": "string"
-          },
-          "step_id": {
-            "type": "string"
-          },
-          "vision_used": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "step_id",
-          "status",
-          "vision_used"
-        ],
-        "type": "object"
-      },
       "StepSummaryOutput": {
         "properties": {
           "summary": {
@@ -2897,32 +2830,6 @@
           "canvas"
         ],
         "type": "string"
-      },
-      "SummarizeAllStepsResponse": {
-        "properties": {
-          "failed_count": {
-            "type": "integer"
-          },
-          "guide_id": {
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/StepSummarizeResult"
-            },
-            "type": "array"
-          },
-          "succeeded_count": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "guide_id",
-          "results",
-          "succeeded_count",
-          "failed_count"
-        ],
-        "type": "object"
       },
       "SummarizeStepResponse": {
         "properties": {

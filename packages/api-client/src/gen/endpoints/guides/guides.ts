@@ -44,7 +44,6 @@ import type {
   RecalculateDurationResponse,
   RestoreGuideResponse,
   StarGuideResponse,
-  SummarizeAllStepsResponse,
   UnarchiveGuideResponse,
   UnpublishGuideResponse,
   UnstarGuideResponse,
@@ -1861,92 +1860,6 @@ export const useUnstarGuide = <TError = unknown, TContext = unknown>(
   TContext
 > => {
   return useMutation(getUnstarGuideMutationOptions(options), queryClient);
-};
-export const getSummarizeAllStepsUrl = (id: string) => {
-  return `${import.meta.env.VITE_API_URL}/api/v1/guides/${id}/summarize-all-steps`;
-};
-
-/**
- * Generates and returns AI titles and summaries for every step in a guide
- * @summary Summarize all steps in a guide
- */
-export const summarizeAllSteps = async (
-  id: string,
-  options?: Parameters<typeof customFetch>[1],
-): Promise<SummarizeAllStepsResponse> => {
-  return customFetch<SummarizeAllStepsResponse>(getSummarizeAllStepsUrl(id), {
-    ...options,
-    method: "POST",
-  });
-};
-
-export const getSummarizeAllStepsMutationKey = () => ["summarizeAllSteps"] as const;
-
-export const getSummarizeAllStepsMutationOptions = <
-  TError = unknown,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof summarizeAllSteps>>,
-    TError,
-    SummarizeAllStepsMutationVariables,
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof summarizeAllSteps>>,
-  TError,
-  SummarizeAllStepsMutationVariables,
-  TContext
-> => {
-  const mutationKey = getSummarizeAllStepsMutationKey();
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof summarizeAllSteps>>,
-    SummarizeAllStepsMutationVariables
-  > = (props) => {
-    const { id } = props ?? {};
-
-    return summarizeAllSteps(id, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type SummarizeAllStepsMutationResult = NonNullable<
-  Awaited<ReturnType<typeof summarizeAllSteps>>
->;
-
-export type SummarizeAllStepsMutationError = unknown;
-export type SummarizeAllStepsMutationVariables = { id: string };
-
-/**
- * Generates and returns AI titles and summaries for every step in a guide
- * @summary Summarize all steps in a guide
- */
-export const useSummarizeAllSteps = <TError = unknown, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof summarizeAllSteps>>,
-      TError,
-      SummarizeAllStepsMutationVariables,
-      TContext
-    >;
-    request?: SecondParameter<typeof customFetch>;
-  },
-  queryClient?: QueryClient,
-): UseMutationResult<
-  Awaited<ReturnType<typeof summarizeAllSteps>>,
-  TError,
-  SummarizeAllStepsMutationVariables,
-  TContext
-> => {
-  return useMutation(getSummarizeAllStepsMutationOptions(options), queryClient);
 };
 export const getUnarchiveGuideUrl = (id: string) => {
   return `${import.meta.env.VITE_API_URL}/api/v1/guides/${id}/unarchive`;

@@ -7,22 +7,14 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	authulamodels "github.com/Authula/authula/models"
-	"github.com/google/uuid"
 
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/models"
 	"github.com/CliqRelay/cliqrelay/types"
 )
-
-const summarizeAllConcurrency = 3
-
-const maxStepsToSummarizeAll = 50
-
-const summarizeAllTimeout = 5 * time.Minute
 
 const maxStepImageBytes = 8 << 20
 
@@ -63,107 +55,6 @@ func (s *StepsService) SummarizeStep(ctx context.Context, actor *authulamodels.A
 	}
 
 	return s.summarizeOne(ctx, step, guide, stepDisplayLine(previous), stepDisplayLine(next))
-}
-
-func (s *StepsService) SummarizeAllSteps(ctx context.Context, actor *authulamodels.Actor, guideID string) (*types.SummarizeAllStepsResult, error) {
-	if !s.summarizerEnabled() {
-		return nil, constants.ErrAISummarizationNotConfigured
-	}
-	if strings.TrimSpace(guideID) == "" {
-		return nil, constants.ErrInvalidGuideID
-	}
-	if _, err := uuid.Parse(guideID); err != nil {
-		return nil, constants.ErrInvalidGuideID
-	}
-
-	guide, err := s.guidesRepo.GetByID(ctx, guideID)
-	if err != nil {
-		return nil, err
-	}
-	if guide == nil {
-		return nil, constants.ErrGuideNotFound
-	}
-
-	steps, err := s.stepsRepo.GetByGuideID(ctx, guideID)
-	if err != nil {
-		return nil, err
-	}
-	if len(steps) > maxStepsToSummarizeAll {
-		return nil, constants.ErrTooManyStepsToSummarize
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, summarizeAllTimeout)
-	defer cancel()
-
-	results := make([]*types.StepSummarizeResult, len(steps))
-	semaphore := make(chan struct{}, summarizeAllConcurrency)
-
-	var wg sync.WaitGroup
-	for index, step := range steps {
-		if ctx.Err() != nil {
-			results[index] = cancelledResult(step)
-			continue
-		}
-
-		select {
-		case semaphore <- struct{}{}:
-		case <-ctx.Done():
-			results[index] = cancelledResult(step)
-			continue
-		}
-		if ctx.Err() != nil {
-			<-semaphore
-			results[index] = cancelledResult(step)
-			continue
-		}
-
-		var previousLine, nextLine string
-		if index > 0 {
-			previousLine = stepDisplayLine(steps[index-1])
-		}
-		if index+1 < len(steps) {
-			nextLine = stepDisplayLine(steps[index+1])
-		}
-
-		wg.Add(1)
-		go func(index int, step *models.Step, previousLine string, nextLine string) {
-			defer wg.Done()
-			defer func() { <-semaphore }()
-
-			result, err := s.summarizeOne(ctx, step, guide, previousLine, nextLine)
-			if err != nil {
-				results[index] = failedResult(step, ctx)
-				return
-			}
-			results[index] = &types.StepSummarizeResult{
-				StepID:     step.ID.String(),
-				Status:     types.StepSummarizeStatusSucceeded,
-				VisionUsed: result.VisionUsed,
-				Output:     &result.Output,
-			}
-		}(index, step, previousLine, nextLine)
-	}
-	wg.Wait()
-
-	for index, result := range results {
-		if result == nil {
-			results[index] = cancelledResult(steps[index])
-		}
-	}
-
-	succeeded := 0
-	for _, result := range results {
-		if result.Status == types.StepSummarizeStatusSucceeded {
-			succeeded++
-		}
-	}
-
-	return &types.SummarizeAllStepsResult{
-		GuideID:        guideID,
-		Results:        results,
-		SucceededCount: succeeded,
-		FailedCount:    len(results) - succeeded,
-	}, nil
 }
 
 func (s *StepsService) summarizerEnabled() bool {
@@ -283,24 +174,4 @@ func screenshotMimeType(asset *models.MediaAsset) string {
 		}
 	}
 	return screenshotMimeByExtension[strings.ToLower(filepath.Ext(asset.StoragePath))]
-}
-
-func cancelledResult(step *models.Step) *types.StepSummarizeResult {
-	return &types.StepSummarizeResult{
-		StepID: step.ID.String(),
-		Status: types.StepSummarizeStatusFailed,
-		Error:  "cancelled",
-	}
-}
-
-func failedResult(step *models.Step, ctx context.Context) *types.StepSummarizeResult {
-	message := "summarization failed"
-	if ctx.Err() != nil {
-		message = "cancelled"
-	}
-	return &types.StepSummarizeResult{
-		StepID: step.ID.String(),
-		Status: types.StepSummarizeStatusFailed,
-		Error:  message,
-	}
 }

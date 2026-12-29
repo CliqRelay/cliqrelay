@@ -79,19 +79,6 @@ func TestStepsUseCase_SummarizeStep_MalformedIDRejectedBeforeDB(t *testing.T) {
 	require.ErrorIs(t, err, constants.ErrInvalidStepID)
 }
 
-func TestStepsUseCase_SummarizeAllSteps_MalformedIDRejectedBeforeDB(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-
-	// WHEN
-	_, err := fixture.useCase.SummarizeAllSteps(context.Background(), tests.NewTestActor(), "not-a-uuid")
-
-	// THEN
-	require.ErrorIs(t, err, constants.ErrInvalidGuideID)
-}
-
 func TestStepsUseCase_SummarizeStep_DeletedGuide(t *testing.T) {
 	t.Parallel()
 
@@ -122,75 +109,6 @@ func TestStepsUseCase_SummarizeStep_MissingStep(t *testing.T) {
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrStepNotFound)
-}
-
-func TestStepsUseCase_SummarizeAllSteps_DeniedBeforeSummarizerCall(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
-	fixture.expectEditAccess(guide, constants.ErrGuideEditDenied)
-
-	// WHEN
-	result, err := fixture.useCase.SummarizeAllSteps(context.Background(), tests.NewTestActor(), guide.ID.String())
-
-	// THEN
-	require.ErrorIs(t, err, constants.ErrGuideEditDenied)
-	assert.Nil(t, result)
-}
-
-func TestStepsUseCase_SummarizeAllSteps_DeletedGuide(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide", DeletedAt: new(time.Now())}
-	fixture.expectEditAccess(guide, nil)
-
-	// WHEN
-	_, err := fixture.useCase.SummarizeAllSteps(context.Background(), tests.NewTestActor(), guide.ID.String())
-
-	// THEN
-	require.ErrorIs(t, err, constants.ErrGuideDeleted)
-}
-
-func TestStepsUseCase_SummarizeAllSteps_AllowedDelegatesToService(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	guide := &models.Guide{ID: uuid.New(), TeamID: uuid.New(), Title: "Guide"}
-	expected := &types.SummarizeAllStepsResult{
-		GuideID:        guide.ID.String(),
-		Results:        []*types.StepSummarizeResult{},
-		SucceededCount: 0,
-		FailedCount:    0,
-	}
-	fixture.expectEditAccess(guide, nil)
-	fixture.steps.On("SummarizeAllSteps", mock.Anything, tests.NewTestActor(), guide.ID.String()).Return(expected, nil).Once()
-
-	// WHEN
-	result, err := fixture.useCase.SummarizeAllSteps(context.Background(), tests.NewTestActor(), guide.ID.String())
-
-	// THEN
-	require.NoError(t, err)
-	assert.Same(t, expected, result)
-}
-
-func TestStepsUseCase_SummarizeAllSteps_MissingGuide(t *testing.T) {
-	t.Parallel()
-
-	// GIVEN
-	fixture := newStepsUseCaseFixture(t)
-	guideID := uuid.New().String()
-	fixture.guides.On("GetByIDUnfiltered", mock.Anything, guideID).Return(nil, constants.ErrGuideNotFound).Once()
-
-	// WHEN
-	_, err := fixture.useCase.SummarizeAllSteps(context.Background(), tests.NewTestActor(), guideID)
-
-	// THEN
-	require.ErrorIs(t, err, constants.ErrGuideNotFound)
 }
 
 func TestStepsUseCase_SummarizeStep_AllowedDelegatesToService(t *testing.T) {

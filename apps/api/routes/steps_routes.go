@@ -24,7 +24,6 @@ func StepsRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) [
 	reorderHandler := steps.NewReorderStepsHandler(stepsUseCase)
 	duplicateHandler := steps.NewDuplicateStepHandler(stepsUseCase)
 	summarizeHandler := steps.NewSummarizeStepHandler(stepsUseCase)
-	summarizeAllHandler := steps.NewSummarizeAllStepsHandler(stepsUseCase)
 
 	authMiddleware := []func(http.Handler) http.Handler{
 		authulamiddleware.RequireActor(authulamodels.ActorUser),
@@ -92,12 +91,6 @@ func StepsRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) [
 			Path:       fmt.Sprintf("%s/steps/{id}/summarize", base),
 			Middleware: authMiddleware,
 			Handler:    summarizeHandler.Handle(),
-		},
-		{
-			Method:     "POST",
-			Path:       fmt.Sprintf("%s/guides/{id}/summarize-all-steps", base),
-			Middleware: authMiddleware,
-			Handler:    summarizeAllHandler.Handle(),
 		},
 	}
 }

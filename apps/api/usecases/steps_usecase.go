@@ -174,27 +174,6 @@ func (uc *StepsUseCase) SummarizeStep(ctx context.Context, actor *authulamodels.
 	return uc.stepsService.SummarizeStep(ctx, actor, step)
 }
 
-func (uc *StepsUseCase) SummarizeAllSteps(ctx context.Context, actor *authulamodels.Actor, guideID string) (*types.SummarizeAllStepsResult, error) {
-	if _, err := uuid.Parse(guideID); err != nil {
-		return nil, constants.ErrInvalidGuideID
-	}
-
-	guide, err := uc.guidesService.GetByIDUnfiltered(ctx, guideID)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := uc.authzService.CanEditGuide(ctx, actor, guide.TeamID.String(), guide); err != nil {
-		return nil, err
-	}
-
-	if guide.DeletedAt != nil {
-		return nil, constants.ErrGuideDeleted
-	}
-
-	return uc.stepsService.SummarizeAllSteps(ctx, actor, guideID)
-}
-
 func (uc *StepsUseCase) Duplicate(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {
 	step, err := uc.stepsService.GetByID(ctx, stepID)
 	if err != nil {
