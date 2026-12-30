@@ -102,11 +102,38 @@ export const createOutboxWriter = ({
       return undefined;
     }
 
-    return repository.appendStep(navigationStepInput(session, url, capturedAt, "none"));
+    return repository.appendStep(navigationStepInput(session, url, capturedAt));
   };
 
   const enrich = (stepIds: readonly string[], dataUrl: string): Promise<void> =>
     enrichmentQueue.enqueue({ stepIds, dataUrl });
+
+  const enqueueRowWithInitialNavigationCleanup = async <T>(
+    operation: (trackInitialNavigation: (stepId: string) => void) => Promise<T>,
+  ): Promise<{ value: T; initialNavigationStepId?: string }> => {
+    let initialNavigationStepId: string | undefined;
+
+    try {
+      const value = await enqueueRow(() =>
+        operation((stepId) => {
+          initialNavigationStepId = stepId;
+        }),
+      );
+      return { value, initialNavigationStepId };
+    } catch (error) {
+      if (initialNavigationStepId) {
+        try {
+          await repository.markScreenshotUnavailable([initialNavigationStepId]);
+        } catch (cleanupError) {
+          console.warn(
+            "[background] Failed to mark the initial navigation screenshot unavailable:",
+            cleanupError,
+          );
+        }
+      }
+      throw error;
+    }
+  };
 
   const writeCapture = async (
     message: CaptureBridgeMessage,
@@ -129,36 +156,48 @@ export const createOutboxWriter = ({
       }
 
       return frameSource.captureInteraction(tabId, payload.capturedAt, payload.captureId);
-    })();
+    })().catch(() => null);
 
-    const rows = await enqueueRow(async () => {
-      const session = await getRecordingSession();
-      if (!session) {
-        return null;
-      }
+    const { value: rows } = await enqueueRowWithInitialNavigationCleanup(
+      async (trackInitialNavigation) => {
+        const session = await getRecordingSession();
+        if (!session) {
+          return null;
+        }
 
-      await ensureInitialNavigation(session, payload.url, payload.capturedAt);
+        const initialNavigation = await ensureInitialNavigation(
+          session,
+          payload.url,
+          payload.capturedAt,
+        );
+        if (initialNavigation) {
+          trackInitialNavigation(initialNavigation.id);
+        }
 
-      const step = await repository.appendStep({
-        sessionId: session.id,
-        guideId: session.guideId,
-        kind: "interaction",
-        action: payload.action,
-        actionText: buildActionText(
-          payload.action,
-          payload.targetElement,
-          payload.typedText,
-          payload.keyCombo,
-        ),
-        url: payload.url,
-        capturedAt: payload.capturedAt,
-        targetElement: payload.targetElement as Record<string, unknown> | undefined,
-        typingSessionId: payload.typingSessionId,
-        screenshotState: "pending",
-      });
+        const step = await repository.appendStep({
+          sessionId: session.id,
+          guideId: session.guideId,
+          kind: "interaction",
+          action: payload.action,
+          actionText: buildActionText(
+            payload.action,
+            payload.targetElement,
+            payload.typedText,
+            payload.keyCombo,
+          ),
+          url: payload.url,
+          capturedAt: payload.capturedAt,
+          targetElement: payload.targetElement as Record<string, unknown> | undefined,
+          typingSessionId: payload.typingSessionId,
+          screenshotState: "pending",
+        });
 
-      return { step, stepIds: [step.id] };
-    });
+        return {
+          step,
+          stepIds: initialNavigation ? [initialNavigation.id, step.id] : [step.id],
+        };
+      },
+    );
 
     if (!rows) {
       return null;
@@ -175,41 +214,61 @@ export const createOutboxWriter = ({
     return rows.step;
   };
 
-  const writeTyping = async (message: CaptureBridgeMessage): Promise<LocalStep | null> => {
+  const writeTyping = async (
+    message: CaptureBridgeMessage,
+    tabId?: number,
+  ): Promise<LocalStep | null> => {
     const payload = message.payload;
 
-    const result = await enqueueRow(async () => {
-      const session = await getRecordingSession();
-      if (!session) {
-        return null;
+    const { value: result, initialNavigationStepId } = await enqueueRowWithInitialNavigationCleanup(
+      async (trackInitialNavigation) => {
+        const session = await getRecordingSession();
+        if (!session) {
+          return null;
+        }
+
+        const typingSessionId = payload.typingSessionId;
+        if (!typingSessionId) {
+          console.warn("[background] Dropped typing capture without a typing session id");
+          return null;
+        }
+
+        if (payload.typedText === "") {
+          await repository.deleteTypingStep(session.id, typingSessionId);
+          return null;
+        }
+
+        const initialNavigation = await ensureInitialNavigation(
+          session,
+          payload.url,
+          payload.capturedAt,
+        );
+        if (initialNavigation) {
+          trackInitialNavigation(initialNavigation.id);
+        }
+
+        return repository.upsertTypingStep({
+          sessionId: session.id,
+          guideId: session.guideId,
+          kind: "interaction",
+          action: "input",
+          actionText: buildActionText("input", undefined, payload.typedText),
+          url: payload.url,
+          capturedAt: payload.capturedAt,
+          typingSessionId,
+          typingActive: payload.typingComplete !== true,
+          screenshotState: "none",
+        });
+      },
+    );
+
+    if (initialNavigationStepId) {
+      if (tabId === undefined) {
+        await repository.markScreenshotUnavailable([initialNavigationStepId]);
+      } else {
+        await enrichNavigationScreenshot(initialNavigationStepId, tabId, payload.url);
       }
-
-      const typingSessionId = payload.typingSessionId;
-      if (!typingSessionId) {
-        console.warn("[background] Dropped typing capture without a typing session id");
-        return null;
-      }
-
-      if (payload.typedText === "") {
-        await repository.deleteTypingStep(session.id, typingSessionId);
-        return null;
-      }
-
-      await ensureInitialNavigation(session, payload.url, payload.capturedAt);
-
-      return repository.upsertTypingStep({
-        sessionId: session.id,
-        guideId: session.guideId,
-        kind: "interaction",
-        action: "input",
-        actionText: buildActionText("input", undefined, payload.typedText),
-        url: payload.url,
-        capturedAt: payload.capturedAt,
-        typingSessionId,
-        typingActive: payload.typingComplete !== true,
-        screenshotState: "none",
-      });
-    });
+    }
 
     return result;
   };
@@ -241,7 +300,7 @@ export const createOutboxWriter = ({
     tabId: number,
     url: string,
   ): Promise<void> => {
-    const frame = await frameSource.captureNavigation(tabId, url);
+    const frame = await frameSource.captureNavigation(tabId, url).catch(() => null);
     if (!frame) {
       await repository.markScreenshotUnavailable([stepId]);
       return;

@@ -92,7 +92,7 @@ export const createCaptureHandler = ({
 
     const isTyping = message.payload.action === "input" && message.payload.typedText != null;
     const write = isTyping
-      ? writer.writeTyping(message)
+      ? writer.writeTyping(message, tabId)
       : writer.writeCapture(message, {
           tabId,
           ...(prefetched ? { frame: prefetched.frame } : {}),

@@ -146,7 +146,7 @@ describe("capture handler", () => {
 
       await handleCapture(typingMessage, sender());
 
-      expect(writer.writeTyping).toHaveBeenCalledWith(typingMessage);
+      expect(writer.writeTyping).toHaveBeenCalledWith(typingMessage, TAB_ID);
       expect(writer.writeCapture).not.toHaveBeenCalled();
     });
 
