@@ -57,15 +57,17 @@ export const WithScreenshot: Story = {
   },
 };
 
-export const WithoutScreenshotShowsPlaceholder: Story = {
+export const WithoutScreenshotCentresTitle: Story = {
   args: {
     step: makeInteractionStep({ actionText: "Click the Save button", mediaAssets: [] }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const heading = canvas.getByRole("heading", { name: "Click the Save button" });
 
-    await expect(canvas.getByText("No screenshot")).toBeInTheDocument();
+    await expect(canvas.queryByText("No screenshot")).not.toBeInTheDocument();
     await expect(canvas.queryByRole("img")).not.toBeInTheDocument();
+    await expect(heading.parentElement?.parentElement).toHaveClass("justify-center");
   },
 };
 

@@ -40,6 +40,16 @@ export const ShowsFullEditorWithoutGripOrAnchor: Story = {
   },
 };
 
+export const OpenDoesNotAutofocusFirstField: Story = {
+  play: async () => {
+    const dialog = await screen.findByRole("dialog", { name: "Click the Save button" });
+    const input = within(dialog).getByPlaceholderText("e.g., Submit button, Email field");
+
+    await waitFor(() => expect(input).toBeVisible(), { timeout: 3000 });
+    await expect(input).not.toHaveFocus();
+  },
+};
+
 export const DeleteCallsBackWithStepId: Story = {
   play: async ({ args }) => {
     const dialog = await screen.findByRole("dialog", { name: "Click the Save button" });

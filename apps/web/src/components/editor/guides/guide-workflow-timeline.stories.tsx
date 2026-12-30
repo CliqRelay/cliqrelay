@@ -154,7 +154,7 @@ export const GridViewRendersMiniCardsWithoutForms: Story = {
     await expect(canvasElement.querySelector("[data-steps-view='grid']")).toBeInTheDocument();
     await expect(canvas.getByRole("heading", { name: "First tip" })).toBeInTheDocument();
     await expect(canvas.getByRole("heading", { name: "Third step" })).toBeInTheDocument();
-    await expect(canvas.getByText("No screenshot")).toBeInTheDocument();
+    await expect(canvas.queryByText("No screenshot")).not.toBeInTheDocument();
     await expect(canvas.queryByRole("combobox")).not.toBeInTheDocument();
   },
 };

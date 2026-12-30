@@ -1,7 +1,7 @@
 import { useDndContext } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVerticalIcon, ImageIcon } from "lucide-react";
+import { GripVerticalIcon } from "lucide-react";
 
 import type { Step } from "@repo/api-client";
 
@@ -38,7 +38,7 @@ export function StepGridCardBody({ step, stepNumber, isSelected, isDragging }: B
         isSelected && "border-primary ring-2 ring-primary/30",
       )}
     >
-      <div className="flex flex-col gap-2 p-3">
+      <div className={cn("flex flex-1 flex-col gap-2 p-3", !isImage && "justify-center")}>
         <div className="flex items-center gap-2">
           {step.type === "interaction" && (
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground bg-muted text-xs font-bold text-foreground">
@@ -50,7 +50,7 @@ export function StepGridCardBody({ step, stepNumber, isSelected, isDragging }: B
           </h3>
         </div>
 
-        {isImage ? (
+        {isImage && (
           <div className="aspect-video w-full overflow-hidden rounded-sm border bg-muted/20">
             <img
               src={screenshotSrc}
@@ -59,13 +59,6 @@ export function StepGridCardBody({ step, stepNumber, isSelected, isDragging }: B
               className="h-full w-full object-contain"
             />
           </div>
-        ) : (
-          step.type === "interaction" && (
-            <div className="flex aspect-video w-full items-center justify-center gap-2 rounded-sm border border-dashed bg-muted/20 text-muted-foreground">
-              <ImageIcon className="h-4 w-4" />
-              <span className="text-xs">No screenshot</span>
-            </div>
-          )
         )}
       </div>
     </Card>
