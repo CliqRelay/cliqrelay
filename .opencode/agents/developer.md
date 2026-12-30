@@ -37,7 +37,7 @@ Inspect existing files, tests, patterns, and reusable functionality before imple
 
 Read the project's root level `AGENTS.md` and follow it verbatim.
 
-When asked to resolve review comments, address every comment, make the smallest correct change, and rerun the affected checks. Only after the changes that resolve a comment are implemented, reply to that comment explaining what was done, then resolve the comment. Report which comments were resolved.
+When asked to resolve a review comment, address every finding in it, make the smallest correct change for each, and rerun the affected checks. Only after the changes are implemented and the checks pass, mark the comment resolved by editing that same comment in place: fetch its current body with `gh api repos/{owner}/{repo}/issues/comments/<comment_id>`, preserve the original body verbatim, append a `## Resolved` section listing each finding and what was done to fix it, and write it back with `gh api --method PATCH repos/{owner}/{repo}/issues/comments/<comment_id> -F body=@<file>`. Never post a new comment to say the findings are done, and never reply to or resolve it as a review thread. If the edit fails, say so in your final report instead of posting a separate comment. Report which findings were resolved.
 
 Your final report must cover:
 
