@@ -225,6 +225,9 @@ export const ViewToggleIsStandaloneAboveReorderButton: Story = {
     await expect(useEditorStore.getState().stepsViewMode).toBe("grid");
     await expect(gridToggle).toHaveAttribute("aria-pressed", "true");
 
+    await userEvent.hover(gridToggle);
+    await expect(await screen.findByRole("tooltip")).toHaveTextContent("Grid view");
+
     await userEvent.click(railButton);
 
     const region = await canvas.findByRole("region", { name: "Reorder steps" });

@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { StepsViewToggle } from "./steps-view-toggle";
 import type { StepsViewMode } from "@/models";
@@ -53,6 +53,17 @@ export const SwitchesBetweenListAndGrid: Story = {
     await waitFor(() => expect(args.onValueChange).toHaveBeenCalledWith("list"));
     await expect(listButton).toHaveAttribute("aria-pressed", "true");
     await expect(gridButton).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+export const HoverShowsLabelTooltip: Story = {
+  render: (args) => <StepsViewToggle {...args} orientation="vertical" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.hover(canvas.getByRole("button", { name: "Grid view" }));
+
+    await expect(await screen.findByRole("tooltip")).toHaveTextContent("Grid view");
   },
 };
 
