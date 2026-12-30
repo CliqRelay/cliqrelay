@@ -54,6 +54,71 @@ describe("useInlineEditField save failures", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  test("keeps the new value while the save is pending and editing stops", async () => {
+    let resolveSave: (saved: boolean) => void = () => {};
+    const onSave = vi.fn().mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const harness = renderHook(
+      ({ externalValue, isEditing }: { externalValue: string; isEditing: boolean }) =>
+        useInlineEditField(externalValue, isEditing, onSave),
+      { initialProps: { externalValue: "Old value", isEditing: false } },
+    );
+
+    harness.rerender({ externalValue: "Old value", isEditing: true });
+    act(() => {
+      harness.result.current.startEditing();
+      harness.result.current.handleChange("New value");
+      harness.result.current.save();
+    });
+    harness.rerender({ externalValue: "Old value", isEditing: false });
+
+    expect(harness.result.current.localValue).toBe("New value");
+
+    harness.rerender({ externalValue: "New value", isEditing: false });
+    await act(async () => {
+      resolveSave(true);
+    });
+    expect(harness.result.current.localValue).toBe("New value");
+
+    harness.rerender({ externalValue: "Server value", isEditing: false });
+    expect(harness.result.current.localValue).toBe("Server value");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  test("rolls back after editing stops when the pending save resolves false", async () => {
+    let resolveSave: (saved: boolean) => void = () => {};
+    const onSave = vi.fn().mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const harness = renderHook(
+      ({ externalValue, isEditing }: { externalValue: string; isEditing: boolean }) =>
+        useInlineEditField(externalValue, isEditing, onSave),
+      { initialProps: { externalValue: "Old value", isEditing: false } },
+    );
+
+    harness.rerender({ externalValue: "Old value", isEditing: true });
+    act(() => {
+      harness.result.current.startEditing();
+      harness.result.current.handleChange("New value");
+      harness.result.current.save();
+    });
+    harness.rerender({ externalValue: "Old value", isEditing: false });
+    expect(harness.result.current.localValue).toBe("New value");
+
+    await act(async () => {
+      resolveSave(false);
+    });
+    await waitFor(() => expect(harness.result.current.localValue).toBe("Old value"));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   test("rolls back when the save returns a thenable that resolves false", async () => {
     const thenable = {
       // oxlint-disable-next-line unicorn/no-thenable -- fake thenable for the save-result guard

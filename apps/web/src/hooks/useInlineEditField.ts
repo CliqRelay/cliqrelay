@@ -31,6 +31,7 @@ export function useInlineEditField(
   const lastSavedRef = useRef(externalValue);
   const localValueRef = useRef(externalValue);
   const cancelledRef = useRef(false);
+  const pendingSaveRef = useRef<string | null>(null);
 
   const setValue = (value: string) => {
     localValueRef.current = value;
@@ -38,7 +39,7 @@ export function useInlineEditField(
   };
 
   useEffect(() => {
-    if (isEditing) return;
+    if (isEditing || pendingSaveRef.current !== null) return;
     if (externalValue !== lastSavedRef.current) {
       setValue(externalValue);
       lastSavedRef.current = externalValue;
@@ -63,7 +64,14 @@ export function useInlineEditField(
     }
     const previousValue = lastSavedRef.current;
     lastSavedRef.current = trimmed;
+    pendingSaveRef.current = trimmed;
     setValue(trimmed);
+
+    const clearPending = () => {
+      if (pendingSaveRef.current === trimmed) {
+        pendingSaveRef.current = null;
+      }
+    };
 
     const rollback = () => {
       if (cancelledRef.current) return;
@@ -79,6 +87,7 @@ export function useInlineEditField(
     try {
       result = onSave(trimmed);
     } catch (error) {
+      clearPending();
       rollback();
       toast.error("Error", {
         description: error instanceof Error ? error.message : "Failed to save",
@@ -88,17 +97,20 @@ export function useInlineEditField(
     if (isPromiseLike(result)) {
       Promise.resolve(result).then(
         (saved) => {
+          clearPending();
           if (saved === false) rollback();
         },
         (error: unknown) => {
+          clearPending();
           rollback();
           toast.error("Error", {
             description: error instanceof Error ? error.message : "Failed to save",
           });
         },
       );
-    } else if (result === false) {
-      rollback();
+    } else {
+      clearPending();
+      if (result === false) rollback();
     }
   };
 
