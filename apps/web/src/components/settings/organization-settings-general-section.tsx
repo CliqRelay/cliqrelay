@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 
+import { useUpdateOrganization } from "authula/react";
 import { z } from "zod";
 
 import { OrganizationSettingsGeneralSectionSkeleton } from "@/components/settings/org-settings-skeletons";
@@ -7,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { authulaClient } from "@/lib/authula-client";
 import { toast } from "@/lib/toast";
 import { useOrgStore } from "@/stores";
 import { getCsrfTokenHeader } from "@/utils/http.utils";
@@ -49,7 +49,7 @@ function OrganizationSettingsGeneralForm({ orgId, orgName }: { orgId: string; or
   const setOrg = useOrgStore((state) => state.setOrg);
   const setOrganizations = useOrgStore((state) => state.setOrganizations);
 
-  const { mutateAsync: updateOrganization } = authulaClient.organizations.useUpdateOrganization({
+  const { mutateAsync: updateOrganization } = useUpdateOrganization({
     request: {
       credentials: "include",
       headers: {
