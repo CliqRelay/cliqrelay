@@ -20,7 +20,7 @@ export function GuideEditableTitle({
   onStopEditing,
 }: Props) {
   const field = useInlineEditField(title, isEditing, (value) => {
-    onUpdate?.(value);
+    if (value) onUpdate?.(value);
   });
 
   if (isEditMode && isEditing) {
@@ -30,7 +30,7 @@ export function GuideEditableTitle({
         value={field.localValue}
         onChange={(e) => field.handleChange(e.target.value)}
         onBlur={() => {
-          field.flush();
+          field.save();
           onStopEditing();
         }}
         onKeyDown={(e) => {

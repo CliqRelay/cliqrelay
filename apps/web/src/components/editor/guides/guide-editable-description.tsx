@@ -30,7 +30,7 @@ export function GuideEditableDescription({
         value={field.localValue}
         onChange={(e) => field.handleChange(e.target.value)}
         onBlur={() => {
-          field.flush();
+          field.save();
           onStopEditing();
         }}
         onKeyDown={(e) => {
