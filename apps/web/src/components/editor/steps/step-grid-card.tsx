@@ -39,17 +39,6 @@ export function StepGridCardBody({ step, stepNumber, isSelected, isDragging }: B
       )}
     >
       <div className={cn("flex flex-1 flex-col gap-2 p-3", !isImage && "justify-center")}>
-        <div className="flex items-center gap-2">
-          {step.type === "interaction" && (
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground bg-muted text-xs font-bold text-foreground">
-              {stepNumber}
-            </span>
-          )}
-          <h3 className="line-clamp-2 text-sm leading-snug font-semibold tracking-tight">
-            {title}
-          </h3>
-        </div>
-
         {isImage && (
           <div className="aspect-video w-full overflow-hidden rounded-sm border bg-muted/20">
             <img
@@ -60,6 +49,17 @@ export function StepGridCardBody({ step, stepNumber, isSelected, isDragging }: B
             />
           </div>
         )}
+
+        <div className="flex items-center gap-2">
+          {step.type === "interaction" && (
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground bg-muted text-xs font-bold text-foreground">
+              {stepNumber}
+            </span>
+          )}
+          <h3 className="line-clamp-2 text-sm leading-snug font-semibold tracking-tight">
+            {title}
+          </h3>
+        </div>
       </div>
     </Card>
   );

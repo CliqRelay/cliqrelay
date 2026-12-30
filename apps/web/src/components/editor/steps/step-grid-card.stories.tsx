@@ -51,6 +51,11 @@ export const WithScreenshot: Story = {
 
     const image = canvas.getByRole("img", { name: "Save button screenshot" });
     await expect(image).toHaveAttribute("src", TEST_IMAGE_URL);
+    await expect(
+      image.compareDocumentPosition(
+        canvas.getByRole("heading", { name: "Click the Save button" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     await userEvent.click(canvas.getByRole("button", { name: "Click the Save button" }));
     await expect(args.onOpen).toHaveBeenCalledWith("step-1");
