@@ -5,7 +5,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { ArrowLeft, Eye, PenLine } from "lucide-react";
 
-import { api, type Guide } from "@repo/api-client";
+import { api } from "@repo/api-client";
 import { ExtensionSlot } from "@repo/extensions-sdk";
 
 import { GuideEditor } from "@/components/editor/guides/guide-editor";
@@ -13,17 +13,15 @@ import { GuideActionsDropdown } from "@/components/guides/guide-actions-dropdown
 import { GuideStatusBadge } from "@/components/guides/guide-status-badge";
 import { StarButton } from "@/components/guides/star-button";
 import { useToggleStar } from "@/components/guides/use-toggle-star";
+import { useUpdateGuide } from "@/components/guides/use-update-guide";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ExtensionSlotKeys } from "@/constants/extension-slots";
 import { useStepMediaReplace } from "@/hooks/useStepMediaReplace";
-import { toast } from "@/lib/toast";
-import { mergeGuideMetadataUpdates } from "@/models/guides";
-import { updateGuide } from "@/server-fns/guides";
 import { useOrgStore } from "@/stores";
-import { invalidateGuideLists } from "@/utils/guides-cache.utils";
+import { updateCachedGuide } from "@/utils/guides-cache.utils";
 
 export const Route = createFileRoute("/dashboard/guides/$guideId")({
   component: GuideDetailPage,
@@ -119,85 +117,16 @@ function GuideDetailPage() {
   const guide = guideQuery.data?.guide ?? null;
   const currentGuide = guide;
 
-  const updateCachedGuide = (updater: (prev: Guide) => Guide) => {
-    queryClient.setQueryData(api.guides.getGetGuideByIdQueryKey(guideId), (old: unknown) => {
-      const prev = (old as { guide?: Guide | null } | undefined)?.guide;
-      if (!prev) {
-        return old;
-      }
-      return { guide: updater(prev) };
-    });
-  };
-
-  const handleUpdateGuide = async (updates: {
-    title?: string;
-    description?: string | null;
-    metadata?: Record<string, unknown> | null;
-  }): Promise<boolean> => {
-    try {
-      if (!currentGuide?.id) {
-        return false;
-      }
-
-      let effectiveUpdates = updates;
-      if (updates.metadata !== undefined) {
-        const freshGuide = (await guideQuery.refetch()).data?.guide ?? currentGuide;
-        effectiveUpdates = {
-          ...updates,
-          metadata: mergeGuideMetadataUpdates(
-            freshGuide.metadata as Record<string, unknown> | null | undefined,
-            updates.metadata,
-          ),
-        };
-      }
-
-      const updatedGuide = await updateGuide({
-        data: {
-          guideId: currentGuide.id,
-          input: effectiveUpdates,
-        },
-      });
-      if (!updatedGuide) {
-        return false;
-      }
-      if (
-        updates.title !== undefined ||
-        updates.description !== undefined ||
-        updates.metadata !== undefined
-      ) {
-        queryClient.setQueryData(
-          api.guides.getGetGuideByIdQueryKey(currentGuide.id),
-          (old: unknown) => {
-            const prev = (old as { guide?: Guide | null } | undefined)?.guide ?? currentGuide;
-            const mergedGuide: Guide = {
-              ...prev,
-              ...(updates.title !== undefined ? { title: updatedGuide.title } : {}),
-              ...(updates.description !== undefined
-                ? { description: updatedGuide.description }
-                : {}),
-              ...(updates.metadata !== undefined ? { metadata: updatedGuide.metadata } : {}),
-              isStarred: prev.isStarred,
-              creator: updatedGuide.creator ?? prev.creator,
-            };
-            return { guide: mergedGuide };
-          },
-        );
-      }
-      invalidateGuideLists(queryClient);
-      return true;
-    } catch (error) {
-      toast.error("Error", {
-        description: error instanceof Error ? error.message : "Failed to save",
-      });
-      return false;
-    }
-  };
+  const { handleUpdateGuide } = useUpdateGuide(
+    guideId,
+    async () => (await guideQuery.refetch()).data?.guide,
+  );
 
   const toggleStarred = () => {
     if (!currentGuide) {
       return;
     }
-    updateCachedGuide((prev) => ({ ...prev, isStarred: !prev.isStarred }));
+    updateCachedGuide(queryClient, guideId, (prev) => ({ ...prev, isStarred: !prev.isStarred }));
   };
 
   const handleStarToggle = async () => {

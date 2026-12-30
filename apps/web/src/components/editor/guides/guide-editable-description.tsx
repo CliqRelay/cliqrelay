@@ -1,11 +1,11 @@
 import { Textarea } from "@/components/ui/textarea";
-import { useInlineEditField } from "@/hooks/useInlineEditField";
+import { useInlineEditField, type InlineEditSaveResult } from "@/hooks/useInlineEditField";
 import { cn } from "@/lib/utils";
 
 type Props = {
   description: string | null;
   isEditMode: boolean;
-  onUpdate?: (description: string | null) => void;
+  onUpdate?: (description: string | null) => InlineEditSaveResult;
   isEditing: boolean;
   onStartEditing: () => void;
   onStopEditing: () => void;
@@ -20,8 +20,15 @@ export function GuideEditableDescription({
   onStopEditing,
 }: Props) {
   const field = useInlineEditField(description ?? "", isEditing, (value) => {
-    onUpdate?.(value || null);
+    return onUpdate?.(value || null) ?? true;
   });
+
+  const beginEditing = () => {
+    if (isEditMode) {
+      field.startEditing();
+      onStartEditing();
+    }
+  };
 
   if (isEditMode && isEditing) {
     return (
@@ -30,7 +37,7 @@ export function GuideEditableDescription({
         value={field.localValue}
         onChange={(e) => field.handleChange(e.target.value)}
         onBlur={() => {
-          field.flush();
+          field.save();
           onStopEditing();
         }}
         onKeyDown={(e) => {
@@ -54,10 +61,12 @@ export function GuideEditableDescription({
         isEditMode && "-mx-1 cursor-pointer rounded-md px-1 transition-colors hover:bg-muted/50",
         !field.localValue && "text-muted-foreground/50 italic",
       )}
-      onClick={() => {
-        if (isEditMode) {
-          field.startEditing();
-          onStartEditing();
+      tabIndex={isEditMode ? 0 : undefined}
+      onClick={beginEditing}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          beginEditing();
         }
       }}
     >

@@ -1,6 +1,20 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { api } from "@repo/api-client";
+import { api, type Guide } from "@repo/api-client";
+
+export function updateCachedGuide(
+  queryClient: QueryClient,
+  guideId: string,
+  updater: (prev: Guide) => Guide,
+) {
+  queryClient.setQueryData(api.guides.getGetGuideByIdQueryKey(guideId), (old: unknown) => {
+    const prev = (old as { guide?: Guide | null } | undefined)?.guide;
+    if (!prev) {
+      return old;
+    }
+    return { guide: updater(prev) };
+  });
+}
 
 export function invalidateGuideLists(queryClient: QueryClient) {
   queryClient.invalidateQueries({

@@ -1,11 +1,11 @@
 import { Input } from "@/components/ui/input";
-import { useInlineEditField } from "@/hooks/useInlineEditField";
+import { useInlineEditField, type InlineEditSaveResult } from "@/hooks/useInlineEditField";
 import { cn } from "@/lib/utils";
 
 type Props = {
   title: string;
   isEditMode: boolean;
-  onUpdate?: (title: string) => void;
+  onUpdate?: (title: string) => InlineEditSaveResult;
   isEditing: boolean;
   onStartEditing: () => void;
   onStopEditing: () => void;
@@ -20,8 +20,16 @@ export function GuideEditableTitle({
   onStopEditing,
 }: Props) {
   const field = useInlineEditField(title, isEditing, (value) => {
-    onUpdate?.(value);
+    if (!value) return false;
+    return onUpdate?.(value) ?? true;
   });
+
+  const beginEditing = () => {
+    if (isEditMode) {
+      field.startEditing();
+      onStartEditing();
+    }
+  };
 
   if (isEditMode && isEditing) {
     return (
@@ -30,7 +38,7 @@ export function GuideEditableTitle({
         value={field.localValue}
         onChange={(e) => field.handleChange(e.target.value)}
         onBlur={() => {
-          field.flush();
+          field.save();
           onStopEditing();
         }}
         onKeyDown={(e) => {
@@ -51,10 +59,12 @@ export function GuideEditableTitle({
         "text-4xl font-bold tracking-tight text-foreground",
         isEditMode && "-mx-1 cursor-pointer rounded-md px-1 transition-colors hover:bg-muted/50",
       )}
-      onClick={() => {
-        if (isEditMode) {
-          field.startEditing();
-          onStartEditing();
+      tabIndex={isEditMode ? 0 : undefined}
+      onClick={beginEditing}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          beginEditing();
         }
       }}
     >
