@@ -48,6 +48,7 @@ export function GuideEditor({ guide, mode, canEdit = true, onUpdateGuide, mediaR
   const revealStep = useRevealStep(selectStep);
 
   const resetEditor = useEditorStore((state) => state.reset);
+  const stepsViewMode = useEditorStore((state) => state.stepsViewMode);
 
   useEffect(() => {
     resetEditor();
@@ -86,6 +87,7 @@ export function GuideEditor({ guide, mode, canEdit = true, onUpdateGuide, mediaR
         <Activity mode={mode === "edit" ? "visible" : "hidden"}>
           <GuideWorkflowEditMode
             steps={steps}
+            viewMode={stepsViewMode}
             stepsLoading={stepsLoading}
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}

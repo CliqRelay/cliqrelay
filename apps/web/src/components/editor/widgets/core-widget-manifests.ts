@@ -1,6 +1,6 @@
 import { ListOrderedIcon } from "lucide-react";
 
-import { StepsReorderWidgetButton } from "./steps-reorder-widget-button";
+import { StepsReorderPanel } from "./steps-reorder-panel";
 import type { EditorWidgetManifest } from "@/models";
 
 export const CORE_WIDGET_MANIFESTS = [
@@ -8,6 +8,6 @@ export const CORE_WIDGET_MANIFESTS = [
     id: "reorder-steps",
     label: "Reorder steps",
     icon: ListOrderedIcon,
-    button: StepsReorderWidgetButton,
+    panel: StepsReorderPanel,
   },
 ] as const satisfies readonly EditorWidgetManifest[];

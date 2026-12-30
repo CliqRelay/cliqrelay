@@ -203,37 +203,48 @@ export const SwitchingWidgetsKeepsPanelOpen: Story = {
   },
 };
 
-export const RailButtonOpensDialogDirectly: Story = {
+export const ViewToggleIsStandaloneAboveReorderButton: Story = {
   args: { widgets: CORE_WIDGET_MANIFESTS },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const railButton = canvas.getByRole("button", { name: "Reorder steps" });
+    const listToggle = canvas.getByRole("button", { name: "List view" });
+    const gridToggle = canvas.getByRole("button", { name: "Grid view" });
 
-    await expect(railButton).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(
+      listToggle.compareDocumentPosition(gridToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(
+      gridToggle.compareDocumentPosition(railButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(listToggle).toHaveAttribute("aria-pressed", "true");
+    await expect(gridToggle).toHaveAttribute("aria-pressed", "false");
+    await expect(useEditorStore.getState().stepsViewMode).toBe("list");
+
+    await userEvent.click(gridToggle);
+    await expect(useEditorStore.getState().stepsViewMode).toBe("grid");
+    await expect(gridToggle).toHaveAttribute("aria-pressed", "true");
 
     await userEvent.click(railButton);
 
-    await expect(await screen.findByRole("dialog", { name: "Reorder steps" })).toBeInTheDocument();
+    const region = await canvas.findByRole("region", { name: "Reorder steps" });
     await expect(railButton).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.queryByRole("region", { name: "Reorder steps" })).not.toBeInTheDocument();
-  },
-};
+    await expect(
+      within(region).queryByRole("button", { name: "Grid view" }),
+    ).not.toBeInTheDocument();
+    await expect(screen.queryByRole("dialog", { name: "Reorder steps" })).not.toBeInTheDocument();
 
-export const EscapeClosesDialogAndRestoresFocus: Story = {
-  args: { widgets: CORE_WIDGET_MANIFESTS },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const railButton = canvas.getByRole("button", { name: "Reorder steps" });
+    await userEvent.click(within(region).getByRole("button", { name: "Open reorder dialog" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reorder steps" });
+    await expect(
+      within(dialog).queryByRole("button", { name: "Grid view" }),
+    ).not.toBeInTheDocument();
 
-    await userEvent.click(railButton);
-    await screen.findByRole("dialog", { name: "Reorder steps" });
-
-    await userEvent.keyboard("{Escape}");
-
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Reorder steps" })).not.toBeInTheDocument(),
     );
-    await expect(railButton).toHaveFocus();
+    await expect(canvas.getByRole("region", { name: "Reorder steps" })).toBeInTheDocument();
   },
 };
 

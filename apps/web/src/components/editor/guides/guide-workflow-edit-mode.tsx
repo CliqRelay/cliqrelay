@@ -3,10 +3,11 @@ import type { Step } from "@repo/api-client";
 import { GuideTimelineEmpty } from "./guide-timeline-empty";
 import { GuideTimelineSkeleton } from "./guide-timeline-skeleton";
 import { GuideWorkflowTimeline } from "./guide-workflow-timeline";
-import type { StepTypeOption } from "@/models";
+import type { StepTypeOption, StepsViewMode } from "@/models";
 
 type Props = {
   steps: Step[];
+  viewMode?: StepsViewMode;
   stepsLoading?: boolean;
   hasNextPage?: boolean;
   isFetchingNextPage?: boolean;
@@ -29,6 +30,7 @@ type Props = {
 
 export function GuideWorkflowEditMode({
   steps,
+  viewMode = "list",
   stepsLoading = false,
   hasNextPage = false,
   isFetchingNextPage = false,
@@ -55,6 +57,7 @@ export function GuideWorkflowEditMode({
   return (
     <GuideWorkflowTimeline
       steps={steps}
+      viewMode={viewMode}
       hasNextPage={hasNextPage}
       isFetchingNextPage={isFetchingNextPage}
       onLoadMore={onLoadMore}

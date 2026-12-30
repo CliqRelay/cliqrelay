@@ -28,7 +28,7 @@ export function useDebouncedSave(
     const fns = debouncedFns.current;
     return () => {
       fns.forEach((fn) => {
-        fn.cancel();
+        fn.flush();
       });
     };
   }, []);

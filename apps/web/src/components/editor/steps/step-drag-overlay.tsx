@@ -2,16 +2,26 @@ import { GripVerticalIcon } from "lucide-react";
 
 import type { Step } from "@repo/api-client";
 
+import { StepGridCardBody } from "./step-grid-card";
 import { Card, CardContent } from "@/components/ui/card";
-import { getStepTitle } from "@/models";
+import { getStepTitle, type StepsViewMode } from "@/models";
 
 type Props = {
   step: Step;
   index: number;
+  layout?: StepsViewMode;
 };
 
-export function StepDragOverlay({ step, index }: Props) {
+export function StepDragOverlay({ step, index, layout = "list" }: Props) {
   const title = getStepTitle(step, index + 1);
+
+  if (layout === "grid") {
+    return (
+      <div className="w-72">
+        <StepGridCardBody step={step} stepNumber={index + 1} />
+      </div>
+    );
+  }
 
   return (
     <Card className="shadow-xl">

@@ -1,8 +1,10 @@
 import { ExtensionSlot } from "@repo/extensions-sdk";
 
+import { StepsViewToggle } from "./steps-view-toggle";
 import { WidgetRailButton } from "./widget-rail-button";
 import { ExtensionSlotKeys } from "@/constants/extension-slots";
 import type { EditorWidgetManifest, EditorWidgetProps } from "@/models";
+import { useEditorStore } from "@/stores";
 
 export const WIDGET_PANEL_ID = "guide-editor-widget-panel";
 
@@ -21,11 +23,20 @@ export function WidgetRail({
   onCloseWidget,
   widgetProps,
 }: Props) {
+  const stepsViewMode = useEditorStore((state) => state.stepsViewMode);
+  const setStepsViewMode = useEditorStore((state) => state.setStepsViewMode);
+
   return (
     <div
       data-editor-widget-surface
       className="pointer-events-none flex max-h-[calc(100dvh-7rem)] w-11 flex-col gap-0.5 rounded border bg-background/95 p-1 shadow-lg backdrop-blur-sm"
     >
+      <StepsViewToggle
+        value={stepsViewMode}
+        onValueChange={setStepsViewMode}
+        orientation="vertical"
+      />
+
       {widgets.map((widget) => {
         const WidgetButton = widget.button;
         const isActive = activeWidgetId === widget.id;

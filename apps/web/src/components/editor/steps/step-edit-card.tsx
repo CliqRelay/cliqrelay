@@ -37,9 +37,19 @@ type Props = {
   selectedStepId?: string | null;
   actions?: EditableStepItemActions;
   isReplacing?: boolean;
+  sortable?: boolean;
+  anchor?: boolean;
 };
 
-export function StepEditCard({ step, stepNumber, selectedStepId, actions, isReplacing }: Props) {
+export function StepEditCard({
+  step,
+  stepNumber,
+  selectedStepId,
+  actions,
+  isReplacing,
+  sortable = true,
+  anchor = true,
+}: Props) {
   const { onSelect, onUpdate, onDelete, onDuplicate, onReplaceMedia, onAddStepBeforeWithType } =
     actions ?? {};
   const filePickerRef = useRef<HTMLInputElement>(null);
@@ -239,18 +249,20 @@ export function StepEditCard({ step, stepNumber, selectedStepId, actions, isRepl
 
       <div
         ref={setNodeRef}
-        id={getStepAnchorId(step.id)}
-        tabIndex={-1}
+        id={anchor ? getStepAnchorId(step.id) : undefined}
+        tabIndex={anchor ? -1 : undefined}
         style={style}
         className="group flex items-start gap-2"
       >
-        <div
-          className="mt-3 cursor-grab touch-none opacity-0 transition-all duration-300 group-hover:opacity-100"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVerticalIcon className="h-4 w-4 text-muted-foreground" />
-        </div>
+        {sortable && (
+          <div
+            className="mt-3 cursor-grab touch-none opacity-0 transition-all duration-300 group-hover:opacity-100"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVerticalIcon className="h-4 w-4 text-muted-foreground" />
+          </div>
+        )}
 
         {isAlertLikeCanvasStep ? canvasStep : isCodeCanvasStep ? codeStep : cardStep}
         {filePicker}
