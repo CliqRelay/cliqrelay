@@ -1,0 +1,929 @@
+/*
+  taste-skill layout.css - layout v4 (references/layout-v4.md): the hero alone on the first screen, equal
+  left and right edges, the hero types (heroes.json) and the display tokens a font pairing sets (fonts.json).
+  Link it after system.css, ui/cards.css and backgrounds/backgrounds.css; load layout.js after system.js.
+
+  Section   system.css sets the rhythm: every main > section as tall as its content, its h2 first,
+            --padt over it and --padb under its last block; this file adds the heroes and the display tokens.
+  Hero      <section class="hero hero--<type>"><div class="wrap"><div class="hero-text ..">..</div></div>
+            first in main: one screen, or a full product window with hero--peek.
+  Edges     one container; no one-sided bleed (a block stands on the lines or runs edge to edge).
+  Type      start.mjs deals the pairing (VI-02) and prints --font-*, --display-weight (400; 400 to 500
+            on tech) and --display-tracking; a page may add --display-stretch, --display-axes and
+            --ly-scale (the face's optical size against the default grotesk, 1 when unsure).
+  Place     a suitable photograph takes hero--place (band, bleed, split, name or foot: section 0b).
+            Without one, the dealer uses the statement hero.
+            Nothing is laid over a photograph to make words readable, on any type: no scrim,
+            gradient or veil (PH-31, VI-49). The bleed form can put words on a calm photograph or on a panel.
+
+  Every number here is in references/layout-v4.md with what it was measured on; change it there first.
+*/
+
+/* ---------------------------------------------------------------- tokens */
+:root {
+  --ly-nav: var(--nav, 72px);
+  --ly-screen: calc(var(--vh100, 100svh) - var(--ly-nav));      /* one screen under the fixed header: 828 at 1440x900, 788 at 390x844 */
+  --ly-pad: var(--padt, 112px);
+  --ly-hero-pad: var(--hgap, 48px);
+  --ly-head-gap: var(--head-gap, 48px);            /* a section's heading block to its visual (system.css) */
+  /* the tallest a picture in a section gets, the screen under the header less 128px (700 at 1440x900), and the
+     hero's content box (716 = 900 - 72 - 48 - 64) */
+  --ly-fit: calc(var(--vh100, 100svh) - var(--nav, 72px) - 128px);
+  --ly-hero-h: calc(var(--vh100, 100svh) - var(--nav, 72px) - var(--hgap, 48px) - var(--hpadb, 64px) - var(--bar, 0px));
+  --ly-scale: 1;
+  /* hero sizes: straight lines from 390 to 1440, times the pairing's --ly-scale (layout-v4.md, section 3) */
+  --ly-h1:       calc(var(--ly-scale) * clamp(40px, 3.048vw + 28.11px, 72px));    /* 72 / 40: split, product, film, centred */
+  --ly-h1-xl:    calc(var(--ly-scale) * clamp(44px, 3.429vw + 30.63px, 80px));    /* 80 / 44: photo */
+  --ly-h1-col:   calc(var(--ly-scale) * clamp(40px, 2.286vw + 31.09px, 64px));    /* 64 / 40: collage */
+  --ly-h1-mega:  calc(var(--ly-scale) * clamp(56px, 9.524vw + 18.86px, 156px));   /* 156 / 56: editorial */
+  --ly-h1-word:  calc(var(--ly-scale) * clamp(54px, 8.571vw + 20.57px, 144px));   /* 144 / 54: word */
+  --ly-h1-quiet: calc(var(--ly-scale) * clamp(34px, 2.095vw + 25.83px, 56px));    /* 56 / 34: statement */
+  --ly-h1-side:  calc(var(--ly-scale) * clamp(40px, 1.143vw + 35.54px, 52px));    /* 52 / 40: triptych */
+  --ly-lead: clamp(17px, .286vw + 15.89px, 20px);                                  /* 20 / 17 */
+}
+
+/* the pairing's display axes (fonts.json): width through font-stretch, the rest as settings */
+h1, h2, h3, .ly-display { font-stretch: var(--display-stretch, 100%); font-variation-settings: var(--display-axes, normal); }
+.card h3, .card h4, .tile h3 { font-stretch: 100%; font-variation-settings: normal; }
+
+/* ---------------------------------------------------------------- sections
+   system.css makes every main > section as tall as its content with its h2 first; nothing here centres a
+   section's content or stretches it */
+main > .section:not(:where(.own, [data-own])) .section-head { margin-bottom: var(--ly-head-gap); }
+/* a visual about a screen tall with its heading (--ly-head, about 160px for a two-line h2 and a sub-line) */
+.fit-screen { height: clamp(280px, calc(var(--ly-fit) - var(--ly-head, 160px) - var(--ly-head-gap)), 720px); }
+@media (max-width: 1023px) { .fit-screen { height: auto; } }
+
+/* ---------------------------------------------------------------- edges */
+/* no one-sided bleed: a block either stands on the container's lines or runs edge to edge (a
+   full-bleed photograph or ground). layout-check.js flags a block that touches one viewport edge. */
+
+/* ---------------------------------------------------------------- the hero (every type) */
+/* Content stays together. Media-led heroes fill the available wrap. */
+.hero { position: relative; isolation: isolate; }
+.hero > .wrap > .hero-text { min-height: 0; }
+.hero:has(.hero__media,.hero__art,.hero__stage,.ly-collage,.hero__window,.hero__bg,.hero-visual) > .wrap > .hero-text { height: 100%; }
+.hero__in { display: flex; flex-direction: column; }
+.hero h1 { font-size: var(--ly-h1); line-height: 1.02; letter-spacing: var(--display-tracking-xl, var(--display-tracking)); text-wrap: balance; }
+.hero .hero__lead { font-size: var(--ly-lead); line-height: 1.5; max-width: 42ch; text-wrap: pretty; color: var(--muted); }
+.hero .hero__lead .muted, .hero__lead.muted { color: var(--muted); }
+.hero__kicker { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-small); color: var(--muted); }
+.hero__kicker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.hero__text > * + * { margin-top: var(--s-5); }
+.hero__text > .btn-row { margin-top: var(--s-6); }
+.hero__text > .hero__kicker + h1 { margin-top: var(--s-4); }
+.hero__grid { align-items: center; align-content: center; }
+/* a hero grid with a picture as tall as the hero (split, collage, triptych): one row, the whole height */
+.hero-text.hero__grid { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+.hero__head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-5); }
+.hero__head > :first-child > * + * { margin-top: var(--s-4); }
+.hero__foot { margin-top: var(--s-6); align-items: end; }
+.hero__foot > .btn-row { justify-content: flex-start; }
+.hero__fill { flex: 1 1 auto; position: relative; min-height: 0; }
+.hero__media { position: relative; overflow: hidden; border-radius: var(--r-lg); background: var(--surface); }
+.hero__media > img, .hero__media > video, .hero__media > picture > img {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: var(--ly-pos, 50% 50%);
+}
+@media (max-width: 1023px) {
+  .hero__head > :first-child, .hero__head > .btn-row { grid-column: 1 / -1; justify-content: flex-start; }
+  .hero__foot > .btn-row { justify-content: flex-start; }
+  .hero__media > img { object-position: var(--ly-pos-phone, var(--ly-pos, 50% 50%)); }
+}
+.hero__facts { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-5); margin: var(--s-2) 0 0; }
+.hero__facts > div { grid-column: auto / span 3; display: grid; gap: var(--s-1); }
+.hero__facts dt { font-size: var(--t-small); color: var(--muted); }
+.hero__facts dd { margin: 0; font-size: var(--t-body); font-weight: 500; }
+@media (max-width: 639px) { .hero__facts > div { grid-column: auto / span 6; } }
+.hero__dock { margin-top: var(--s-5); }
+
+/* a small card laid on a hero picture, 24px in from a corner (the opening hours, today's bake,
+   an order's state): one, opaque, in the page's colours */
+.ly-float {
+  position: absolute; z-index: 2; left: var(--s-5); bottom: var(--s-5); width: min(300px, calc(100% - 2 * var(--s-5)));
+  display: grid; gap: var(--s-1); padding: var(--s-4); border-radius: var(--r-md);
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line);   /* flat: no shadow at rest (ST-97) */
+}
+.ly-float--tr { left: auto; bottom: auto; right: var(--s-5); top: var(--s-5); }
+.ly-float__row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font-size: var(--t-small); color: var(--muted); }
+.ly-float__title { font-weight: 500; font-size: var(--t-body); }
+.ly-live { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-label); color: var(--ink); }
+.ly-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 50%, transparent); }
+@keyframes ly-pulse { 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+/* kind other (a cafe, a shop, a studio) and a place: nothing moves by itself (MO-07) */
+:root:is([data-type="place"], :has(meta[name="site-kind"][content="other"])) .ly-live::before { animation: none; }
+
+/* 1. hero--split: text on span-5, the picture on span-6 start-7, ending on the right line (never out
+      to the viewport edge: the page's two edges stay equal), as tall as the screen less the hero's
+      padding: 628 x 740 at 1440x900. A phone stacks text then picture, and the picture takes what the
+      first screen leaves (at least 240px), so the hero is still one screen */
+.hero--split .hero__media { height: 100%; min-height: 0; }
+.hero--split .hero__grid { align-items: stretch; }
+/* the words centred against the picture: a stack that ends far above a tall picture leaves a blank half beside it
+   (the owner, 6 Dec, r10 Oriel and Lumen: 250-330px; the gate FAILs hero-empty-column past 160px) */
+.hero--split .hero__text { align-self: center; }
+.hero--collage .hero__text { align-self: center; }
+/* the words' first line on the picture's top line: an h1 first in its column starts at its capitals */
+:is(.hero--split, .hero--collage) .hero__text > h1:first-child { text-box: trim-start cap alphabetic; }
+@media (max-width: 1023px) {
+  .hero--split .hero__grid, .hero--collage .hero__grid { display: flex; flex-direction: column; align-items: stretch; }
+  .hero--split .hero__media { height: auto; flex: 1 1 0; min-height: 240px; margin-top: var(--s-6); }
+}
+
+@media (max-width: 639px) and (max-height: 720px) {
+  :where(:root:not(.vh-js)) main > .hero--split { max-height: none; }
+  :where(:root:not(.vh-js)) .hero--split .hero__media { min-height: min(calc(var(--vh100, 100svh) * .22), 150px); margin-top: var(--s-3); }
+}
+/* the same where the starter's head script holds the screen height (html.vh-720): a height query switches
+   while the toolbar of Chrome or Brave on iOS hides and shows */
+@media (max-width: 639px) {
+  :where(:root.vh-720) main > .hero--split { max-height: none; }
+  :where(:root.vh-720) .hero--split .hero__media { min-height: min(calc(var(--vh100, 100svh) * .22), 150px); margin-top: var(--s-3); }
+}
+
+/* 2. hero--photo (product, service, software): the photograph over the whole first screen and the
+      words on its calm side, in a solid box in the page's own colours (the default), or with
+      data-box="none" straight on a calm part of the photograph that is dark (data-tone="dark") or
+      light (data-tone="light") and empty at the desktop crop. Nothing is laid over the photograph:
+      no scrim, gradient or veil (PH-31, VI-49). From 1023 down the photograph is a layer under the
+      header (--photo) and the words sit under it on the ground. On a place see hero--place. */
+.hero--photo { color: var(--ink); background: #1b1b1b; }
+.hero--photo > .hero__bg { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: var(--ly-pos, 50% 50%); }
+.hero--photo[data-box="none"][data-tone="dark"] { --ink: #ffffff; --muted: #ffffff; --line: rgb(255 255 255 / .4); --line-strong: rgb(255 255 255 / .7); color: #fff; }
+.hero--photo[data-box="none"][data-tone="light"] { --ink: #111111; --muted: #111111; --line: rgb(17 17 17 / .24); --line-strong: rgb(17 17 17 / .5); color: #111; }
+.hero--photo:not([data-box="none"]) .hero__text {
+  padding: var(--s-7); background: var(--p-bg); color: var(--p-ink); border-radius: var(--r-lg);
+  --ink: var(--p-ink); --muted: var(--p-muted); --line: color-mix(in oklab, var(--p-ink) 11%, transparent); --line-strong: color-mix(in oklab, var(--p-ink) 20%, transparent);
+}
+/* the facts are small words: on the photograph only on a calm part (data-box="none"), never beside a box */
+.hero--photo:not([data-box="none"]) .hero__facts { display: none; }
+.hero--photo > .wrap > .hero-text { display: flex; flex-direction: column; justify-content: flex-end; }
+.hero--photo[data-calm="left"] > .wrap > .hero-text, .hero--photo[data-calm="right"] > .wrap > .hero-text { justify-content: center; }
+.hero--photo[data-calm="top"] > .wrap > .hero-text { justify-content: flex-start; }
+.hero--photo .hero__text { width: calc(50% - var(--gutter) / 2); }   /* six of the twelve columns: 628 at 1440 */
+@media (max-width: 1023px) { .hero--photo .hero__text { width: 100%; } }
+.hero--photo[data-calm="right"] .hero__text { margin-left: auto; }
+.hero--photo h1 { font-size: var(--ly-h1-xl); max-width: 24ch; }   /* an 8-word headline on two lines */
+/* the page's own button pair (never a third style) */
+.hero--photo .btn-row { --ink: var(--p-ink); --bg: var(--p-bg); --action: var(--p-action); --action-ink: var(--p-action-ink); --line-strong: color-mix(in oklab, var(--p-ink) 20%, transparent); }
+html:is([data-buttons="arrow"], [data-buttons="block"]) .hero--photo[data-box="none"][data-tone="dark"] .btn--secondary { color: #fff; text-decoration-color: rgb(255 255 255 / .6); }
+/* a tablet and a phone: no calm part survives every crop, so the photograph is a layer under the
+   header (--photo) and the words sit --hgap under it on the page ground, in the page's own colours */
+@media (max-width: 1023px) {
+  .hero--photo, .hero--photo[data-tone] { background: var(--bg); color: var(--p-ink); --ink: var(--p-ink); --muted: var(--p-muted);
+    --line: color-mix(in oklab, var(--p-ink) 11%, transparent); --line-strong: color-mix(in oklab, var(--p-ink) 20%, transparent); }
+  .hero--photo { --photo: min(calc(var(--vh100, 100svh) * .46), 56vw); }
+  .hero--photo > .hero__bg { top: var(--nav); bottom: auto; height: var(--photo); object-position: var(--ly-pos-phone, var(--ly-pos, 50% 50%)); }
+  .hero--photo .hero__facts { display: none; }
+  .hero--photo > .wrap > .hero-text, .hero--photo[data-calm] > .wrap > .hero-text { justify-content: flex-start; }
+  .hero--photo .hero__text, .hero--photo:not([data-box="none"]) .hero__text { padding: 0; background: none; border-radius: 0; }
+  .hero--photo[data-calm="right"] .hero__text { margin-left: 0; }
+  html:is([data-buttons="arrow"], [data-buttons="block"]) .hero--photo[data-tone="dark"] .btn--secondary { color: var(--p-ink); text-decoration-color: var(--line-strong); }
+}
+@media (max-width: 639px) { .hero--photo { --photo: calc(var(--vh100, 100svh) * .42); } }
+
+/* 0. hero--place: the photo-led place hero, shown here in its band form (ST-53, PH-47, PH-81).
+      The band photograph sits full-bleed under the header and fills the height left by its words (0b).
+      The older place photo uses --photo. The phone band starts at 4:3; data-phone-fill can grow its crop
+      into the remaining space. On the ground below, --hgap
+      (40, 24 on a phone) under it: the h1 on columns 1-8 (up to 72px at 1440 and 36px at 390), and from the
+      split line the sub-line (the kind of place, where, today's hours) and one filled 48px button.
+      html[data-type="place"] .hero--photo is drawn the same way (the older markup).
+      <section class="hero hero--place"><img class="hero__bg" src=".." alt=".." fetchpriority="high">
+        <div class="wrap"><div class="hero-text"><div class="hero__text">
+          <h1>..</h1><p class="hero__lead">..</p><div class="btn-row"><a class="btn btn--primary">..</a></div>
+        </div></div></div></section> */
+.hero--place, :root[data-type="place"] .hero--photo { --photo: min(480px, calc(var(--vh100, 100svh) * .53)); background: var(--bg); color: var(--ink); }
+.hero--place > .hero__bg, :root[data-type="place"] .hero--photo > .hero__bg {
+  position: absolute; left: 0; right: 0; top: var(--nav); bottom: auto; z-index: 0; width: 100%; height: var(--photo); max-width: none;
+  object-fit: cover; object-position: var(--ly-pos, 50% 50%); border-radius: 0;
+}
+/* the hero as photos.mjs fetch prints it: <picture class="hero__bg"><source media="(max-width: 639px)" ..><img ..></picture>,
+   in any hero that takes an img.hero__bg (the place and photo heroes, the bleed heroes, the side spine, the inset frame).
+   The picture is the layer, placed as img.hero__bg is; its img fills it, cropped where the hero crops the picture (r24
+   Kalkhof: the bleed hero drew the img at its own size until the builder filled it) */
+.hero picture.hero__bg { display: block; overflow: hidden; }
+.hero picture.hero__bg > img {
+  display: block; width: 100%; height: 100%; max-width: none; border-radius: inherit;
+  object-fit: cover; object-position: inherit;
+}
+:is(.hero--photo, .hero--place) > picture.hero__bg > img { border-radius: 0; object-position: var(--ly-pos, 50% 50%); }
+@media (max-width: 1023px) {
+  :is(.hero--photo, .hero--place) > picture.hero__bg > img { object-position: var(--ly-pos-phone, var(--ly-pos, 50% 50%)); }
+}
+:root[data-type="place"] .hero--photo, :root[data-type="place"] .hero--photo[data-tone] { --ink: var(--p-ink); --muted: var(--p-muted); color: var(--p-ink); }
+:is(.hero--place, :root[data-type="place"] .hero--photo) > .wrap > .hero-text { display: block; }
+:is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text {
+  display: flex; flex-direction: column; gap: var(--s-4); align-items: flex-start;
+  width: 100%; margin: 0; padding: 0; background: none; border-radius: 0;
+}
+:is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text > * { margin: 0; }
+:is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text > h1 {
+  grid-column: 1 / span 8; grid-row: 1 / span 3; max-width: none;
+  --place-display: var(--ly-h1);
+  --place-floor: clamp(36px, 4vw, 48px);
+  font-size: clamp(var(--place-floor), calc(var(--ly-scale) * var(--place-title, var(--place-display))), var(--place-title, var(--place-display)));
+  line-height: 1.104; text-box: trim-start cap alphabetic;
+}
+:is(.hero--place, :root[data-type="place"] .hero--photo) .hero__lead { font-size: var(--t-lead); line-height: 1.5; max-width: 40ch; color: var(--muted); }
+:is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text > :is(.btn-row, .hero-book, .hero-book-link) { margin-top: var(--s-5); }
+:is(.hero--place, :root[data-type="place"] .hero--photo) .btn { height: 48px; }
+:is(.hero--place, :root[data-type="place"] .hero--photo) .hero__facts { display: none; }
+@media (max-width: 1023px) {
+  .hero--place, :root[data-type="place"] .hero--photo { --photo: min(56vw, calc(var(--vh100, 100svh) * .46)); }
+  :is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text { display: flex; flex-direction: column; gap: var(--s-5); }
+  :is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text > :is(.btn-row, .hero-book, .hero-book-link) { margin-top: 0; }
+}
+/* a tablet held upright (820x1180): a 56vw photograph would leave a third of the screen empty under
+   the button, so the photograph grows to a little over half the screen (656 at 820x1180) */
+@media (min-width: 640px) and (max-width: 1023px) and (orientation: portrait) {
+  .hero--place, :root[data-type="place"] .hero--photo { --photo: min(80vw, calc(var(--vh100, 100svh) * .56)); }
+}
+@media (max-width: 639px) {
+  .hero--place, :root[data-type="place"] .hero--photo { --photo: 75vw; }
+  :is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text > h1 { line-height: 1.156; }
+  :is(.hero--place, :root[data-type="place"] .hero--photo) .hero__lead { font-size: var(--t-lead); line-height: 1.5; }
+  :is(.hero--place, :root[data-type="place"] .hero--photo) .hero__text > :is(.btn-row, .hero-book, .hero-book-link) { margin-top: 0; }
+  /* a photograph whose phone source is tall enough (data-phone-fill: photos.mjs prints it with its 4:5 phone crop,
+     or with a phone sizes term that covers a 4:5 box) takes what the words leave of the first screen, from --photo
+     (390x292 at 390) to 4:5 (390x488), so the screen ends on the button, never on an empty band under it (a 390x844
+     screen: about 390x480). Without the attribute it keeps --photo: a 4:3 crop shown taller is blown up. The section's
+     grid has two rows, the photograph's (it is placed in that row, still out of the flow: both its lines named, as an
+     absolute box's auto line is the section's edge) and the words' */
+  main > :is(.hero--place:not([data-form="foot"]), :root[data-type="place"] .hero--photo):has(> .hero__bg[data-phone-fill]):has(> .wrap) {
+    padding-top: var(--nav); grid-template-rows: minmax(calc(var(--photo) + var(--hgap)), 1fr) auto;
+  }
+  main > :is(.hero--place:not([data-form="foot"]), :root[data-type="place"] .hero--photo):has(> .wrap) > .hero__bg[data-phone-fill] {
+    grid-row: 1 / 2; grid-column: 1 / -1; top: 0; bottom: auto; height: min(calc(100% - var(--hgap)), 125vw);
+  }
+  main > :is(.hero--place:not([data-form="foot"]), :root[data-type="place"] .hero--photo):has(> .hero__bg[data-phone-fill]):has(> .wrap) > .wrap { grid-row: 2; }
+}
+
+/* 0b. the place hero's five forms, dealt by deal.mjs --type place (data-form on the section; none = band).
+   In testing every place page had the same hero (a photograph band, the h1 left, the line right, then
+   120 to 200px of empty ground under it), so two cafes could not be told apart without their colours.
+     band   the photograph under the header down to the words, which end on the fold (no empty band)
+     bleed  the photograph over the whole first screen; the words on a solid panel of the page ground in
+            its lower corner (data-corner="end": the right one). For a calm desktop crop, data-box="none"
+            and data-tone="light|dark" put the words directly on the photograph.
+     split  the words and button in one stack on five columns, the
+            photograph on seven down to the fold; under 1024 it stacks as band
+     name   band, with the name or the street set large across the .wrap above the h1:
+            <p class="hero__name">Henderson Street</p> first in .hero__text
+   The markup is the same for all five: <section class="hero hero--place" data-form=".." data-enter>. */
+@media (min-width: 640px) {
+  /* the photograph is in the flow here: it takes what the words leave, so they end --hpadb above the fold */
+  main > .hero--place:not([data-form="bleed"], [data-form="foot"]) { display: flex; flex-direction: column; padding-top: var(--nav); }
+  main > .hero--place:not([data-form="bleed"], [data-form="foot"]) > .hero__bg {
+    position: relative; inset: auto; flex: 1 1 0; min-height: min(calc(var(--vh100, 100svh) * .36), 340px); height: auto; width: 100%;
+  }
+  main > .hero--place:not([data-form="bleed"], [data-form="foot"]) > .wrap { flex: none; height: auto; margin-top: var(--hgap); }
+  main > .hero--place[data-form="bleed"] { padding-top: calc(var(--nav) + max(var(--hgap), var(--hero-clearance))); }
+  :root .hero--place[data-form="bleed"] > .hero__bg { top: var(--nav); bottom: auto; height: calc(100% - var(--nav)); }
+  :root .hero--place[data-form="bleed"] > .wrap > .hero-text { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+  :root .hero--place[data-form="bleed"] .hero__text { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--s-5); width: min(100%, 580px); padding: var(--s-7); background: var(--bg); }
+  :root .hero--place[data-form="bleed"] .hero__text > * { grid-column: auto; }
+  :root .hero--place[data-form="bleed"][data-corner="end"] .hero__text { margin-left: auto; }
+  /* the words stand on the photograph, type only, over a scrim from the foot (fix-39 item 4: a white box on the
+     pasta read as a caption panel); data-box="panel" keeps the panel, data-tone="light" sets dark ink with no scrim */
+  :root .hero--place[data-form="bleed"]:not([data-box="panel"]) .hero__text { background: none; padding: 0; }
+  :root .hero--place[data-form="bleed"]:not([data-box="panel"], [data-tone="light"]) .hero__text { --ink: #fff; --muted: rgb(255 255 255 / .86); --heading-ink: currentColor; color: var(--ink); }
+  :root .hero--place[data-form="bleed"]:not([data-box="panel"], [data-tone="light"])::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: var(--nav); z-index: 0; pointer-events: none;
+    background: linear-gradient(to top, rgb(12 10 9 / .74), rgb(12 10 9 / .4) 34%, rgb(12 10 9 / 0) 66%); }
+}
+@media (min-width: 1024px) {
+  .hero--place[data-form="bleed"][data-box="none"][data-tone] .hero__text { background: transparent; padding: 0; }
+  .hero--place[data-form="bleed"][data-box="none"][data-tone="dark"] .hero__text { --ink: white; --heading-ink: currentColor; color: var(--ink); }
+  .hero--place[data-form="bleed"][data-box="none"][data-tone="light"] .hero__text { --ink: #111; --heading-ink: currentColor; color: var(--ink); }
+  .hero--place[data-form="bleed"][data-box="none"] .btn--secondary { background: var(--p-bg); color: var(--p-ink); }
+  main > .hero--place[data-form="split"] { display: block; padding-top: calc(var(--nav) + max(var(--hgap), var(--hero-clearance))); }
+  main > .hero--place[data-form="split"] > .wrap { height: 100%; }
+  main > .hero--place[data-form="split"] > .wrap { margin-top: 0; }
+  main > .hero--place[data-form="split"] > .hero__bg {
+    position: absolute; min-height: 0; top: calc(var(--nav) + max(var(--hgap), var(--hero-clearance))); bottom: auto; left: auto;
+    height: calc(100% - var(--nav) - max(var(--hgap), var(--hero-clearance)) - var(--hpadb) - var(--bar));   /* a replaced box never stretches between top and bottom */
+    right: max(var(--gut), calc((100% - var(--container)) / 2));
+    width: calc(min(100% - 2 * var(--gut), var(--container)) * 5 / 12 - var(--gutter) * 7 / 12);
+  }
+  :root .hero--place[data-form="split"] > .wrap > .hero-text { height: 100%; display: flex; flex-direction: column; justify-content: center; }   /* the words centred against the photograph (hero-empty-column) */
+  :root .hero--place[data-form="split"] .hero__text { display: flex; flex-direction: column; width: calc(100% * 7 / 12 - var(--gutter) * 5 / 12); }
+}
+:root .hero--place[data-form="name"] .hero__name {
+  grid-column: 1 / -1; grid-row: 1; margin: 0 0 var(--s-6);
+  font: var(--display-weight) clamp(52px, 10vw, 160px)/.92 var(--font-display); letter-spacing: -0.035em; text-wrap: balance;
+}
+:root .hero--place[data-form="name"] .hero__text > h1 { grid-row: 2 / span 3; }
+@media (max-width: 639px) {
+  :root .hero--place[data-form="bleed"] .hero__text { padding: 0; background: none; }
+  :root .hero--place[data-form="name"] .hero__name { font-size: clamp(44px, 14vw, 72px); margin-bottom: 0; }
+}
+
+@media (min-width: 1024px) {
+  :root .hero--place[data-form="bleed"] .hero__text { width: min(100%, 720px); }
+}
+
+.hero--place .hero__text > h1[data-long-title] { --place-title: var(--place-floor); }
+
+/* 3. hero--product: the head row (h1 and line left, the buttons right on the line's baseline), then
+      one object on a stage that fills the rest of the screen. The lit, rounded stage below is for a print
+      or a scene (tech, games); the product itself (a render, a cut-out, a photograph) takes 3b: no box */
+.hero--product .hero__stage { margin-top: var(--s-7); }
+.hero__stage {
+  position: relative; overflow: hidden; border-radius: var(--r-lg); min-height: clamp(260px, calc(var(--vh100, 100svh) * .4), 400px); flex: 1 1 auto;
+  background:
+    radial-gradient(60% 70% at 50% 42%, color-mix(in oklab, var(--ground-surface, #e9e0d2) 90%, white), transparent 72%),
+    linear-gradient(to bottom, var(--ground-bg, #d9ccb7) 0 72%, color-mix(in oklab, var(--ground-bg, #d9ccb7) 86%, black) 100%);
+}
+.hero__stage > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: var(--ly-pos, 50% 50%); }
+.hero__stage > img.is-cutout { object-fit: contain; padding: 5% 0 4%; }
+.hero__stage > [data-print], .hero__stage > [data-scene] { position: absolute; inset: 0; }
+/* 3b. the product itself on the stage, never boxed (in testing: a render at 44% of a rounded lit box
+      read as "small and boxed"). The lit box above stays for a print or a world scene (tech, games).
+      - a render (a [data-product] frame) or a cut-out (img.is-cutout): no box, no gradient, no radius;
+        the page's own ground. The stage runs across the wrap and down to --s-5 above the fold, the
+        head row's gap is --s-6, and a render's frame reaches 7% past the stage's top and bottom, so
+        the product's long side fills the stage's height (the place's 0.86-0.88 margin taken back):
+        a wide product's widest view (a bike's side) spans 80% or more of the wrap at 1440.
+      - a product photograph (any other img): edge to edge across the screen, square corners, no ground;
+        crop it (--ly-pos) so the product spans 80% or more of the wrap.
+      <div class="hero__stage"><div class="frame" data-product="…/specs/<id>.json" data-product-place="stage"
+        data-product-view="side"></div></div> (.ly-spot hotspots only when the brief asks for them) */
+.hero--product .hero__stage:is(:has(> [data-product]), :has(> img.is-cutout)) {
+  margin-top: var(--s-6); margin-bottom: calc(var(--s-5) - var(--hpadb, 64px));
+  border-radius: 0; background: none; overflow: visible;
+}
+.hero--product .hero__stage > [data-product] {
+  position: absolute; inset: -7% 0; width: auto; height: auto; min-height: 0;
+  padding: 0; border: 0; border-radius: 0; background: none; overflow: visible;
+}
+.hero--product .hero__stage > [data-product]::before { content: none; }
+.hero--product .hero__stage:has(> img:not(.is-cutout), > picture) {
+  border-radius: 0; background: none; margin-inline: calc(50% - 50vw); margin-bottom: calc(0px - var(--hpadb, 64px));
+}
+@media (max-width: 639px) { .hero--product .hero__stage:has(> img:not(.is-cutout), > picture) { margin-bottom: 0; } }
+/* every product render frame is the product on its section's ground: never a grey panel (sections.md
+   Product, rule 1); the frame keeps its size and clips a close-up at its edges */
+.frame[data-product] { background: none; border: 0; padding: 0; }
+/* a hotspot on the product: a disc that opens one short spec card on hover, focus or tap */
+.ly-spot { position: absolute; z-index: 2; left: var(--x); top: var(--y); transform: translate(-50%, -50%); }
+.ly-spot > button {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 0; background: var(--p-bg, #fff); color: var(--p-ink, #111); box-shadow: 0 0 0 6px rgb(255 255 255 / .28), 0 6px 18px -6px rgb(0 0 0 / .45);
+  transition: background-color var(--m-out) var(--ease);
+}
+.ly-spot > button svg { width: 12px; height: 12px; transition: transform var(--dur) var(--ease); }
+.ly-spot > button:hover, .ly-spot.is-open > button { transition-duration: var(--m-in); background-color: var(--surface); }
+.ly-spot.is-open > button svg { transform: rotate(45deg); }
+.ly-spot__card {
+  position: absolute; left: calc(100% + 12px); top: 50%; width: 230px; padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
+  background: var(--p-bg, #fff); color: var(--p-ink, #111); font-size: var(--t-small); line-height: 1.45;
+  box-shadow: 0 16px 36px -16px rgb(0 0 0 / .45); opacity: 0; visibility: hidden; transform: translate(-6px, -50%);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease), visibility 0s linear var(--dur);
+}
+.ly-spot__card strong { display: block; font-size: var(--t-body); font-weight: 500; margin-bottom: 2px; }
+.ly-spot--left .ly-spot__card { left: auto; right: calc(100% + 12px); transform: translate(6px, -50%); }
+.ly-spot.is-open .ly-spot__card, .ly-spot:hover .ly-spot__card, .ly-spot:focus-within .ly-spot__card { opacity: 1; visibility: visible; transform: translate(0, -50%); transition-delay: 0s; }
+/* a phone: the card opens under its disc, centred on it and nudged by layout.js (--dx) so it stays
+   16px inside the stage; never beside the disc, where the stage would cut it */
+@media (max-width: 639px) {
+  .hero--product .hero__stage { margin-top: var(--s-6); flex: none; min-height: 0; aspect-ratio: 4 / 5; }
+  /* a render or a cut-out takes what the head leaves, at least 240 tall: the product's width is the bound */
+  .hero--product .hero__stage:is(:has(> [data-product]), :has(> img.is-cutout)) { flex: 1 1 auto; aspect-ratio: auto; min-height: 240px; margin-bottom: 0; }
+  .ly-spot__card, .ly-spot--left .ly-spot__card { left: 50%; right: auto; top: calc(100% + 10px); width: 230px;
+    transform: translate(calc(-50% + var(--dx, 0px)), -4px); }
+  .ly-spot.is-open .ly-spot__card, .ly-spot:hover .ly-spot__card, .ly-spot:focus-within .ly-spot__card { transform: translate(calc(-50% + var(--dx, 0px)), 0); }
+}
+
+/* 4. hero--editorial: the headline IS the picture. Three lines of big left-aligned type (128px at
+      1440, 52 at 390) across the whole container, with one or two photographs set in the line as
+      pills (.ly-pic, 0.8em tall, 1.9em wide), whole on the first frame (no opening, no settle: the
+      h1 never reflows after load, MO-62); the lead and the buttons follow the title under a
+      hairline. No frame under it: the type fills the screen. */
+.hero--editorial .hero__in { justify-content: center; }
+.hero--editorial h1 { font-size: var(--ly-h1-mega); line-height: .98; letter-spacing: var(--display-tracking-xl, -0.04em); max-width: none; margin-block: 0; text-wrap: initial; }
+.hero--editorial .hero__foot { display: flex; flex-direction: column; gap: var(--s-5); margin-top: var(--s-5); align-items: flex-start; }
+.ly-pic {
+  display: inline-block; position: relative; overflow: hidden; vertical-align: -0.04em;
+  height: .8em; width: var(--w, 1.9em); margin-inline: .04em; border-radius: 999px; background: var(--surface);
+}
+.ly-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: var(--ly-pos, 50% 50%); }
+.ly-pic--sq { border-radius: .16em; }
+@media (max-width: 1023px) { .hero--editorial .hero__foot { row-gap: var(--s-6); } }
+@media (max-width: 639px) { .ly-pic { --w: 1.5em; } .hero--editorial h1 { padding-block: var(--s-5); } }
+
+/* 5. hero--collage: text on span-5, a UI collage from column 7 out through the right viewport edge;
+      the main window starts 56px in from its left and top and runs out through the right and bottom */
+.hero--collage h1 { font-size: var(--ly-h1-col); }
+.hero__art {
+  position: relative; overflow: hidden; height: 100%; min-height: 0;
+  border-radius: var(--r-lg); background: var(--ui-matte);
+  --fx-bg: var(--ui-matte); --fx-surface: var(--surface); --fx-ink: var(--ink); --fx-accent: var(--muted);
+}
+/* the frame stands on the container's right line; the window inside is cut by the frame's right and
+   bottom edges, never by the viewport. It runs --ly-cut (28px) past the right edge and keeps that much
+   plus 20px of its own empty margin at its right (--ly-cut-room, on its content), so the cut falls
+   after the last column a visitor reads (the status chip), never through it. A window's widest
+   columns (times, ids) are left out or hidden (.ly-cut-hide). */
+.hero__art > .ly-piece { position: absolute; }
+.hero__art { --ly-cut: 28px; --ly-cut-room: calc(var(--ly-cut) + 20px); }
+.hero__art > .ly-piece--main { left: var(--s-8); top: var(--s-8); width: calc(100% - var(--s-8) + var(--ly-cut)); }
+.hero__art .ly-cut-hide { display: none; }
+@media (max-width: 1023px) {
+  .hero__art { height: auto; flex: 1 1 0; min-height: 220px; margin-top: var(--s-6); }
+  .hero__art > .ly-piece--main { left: var(--s-6); top: var(--s-6); width: calc(100% - var(--s-6) + var(--ly-cut)); }
+}
+/* a phone: the window alone, its side bar hidden, 16px in; the small card waits for a wider screen
+   (a 300px card over a 340px frame covers the window and leaves a sliver of cut rows) */
+/* a phone (r10 Lumen, Pebble): the window stays inside its frame at the sides (a 28px cut on a 350px frame cut its
+   chips), and the frame runs to the hero's end at the fold, so a window or a phone taller than the screen is cropped
+   by the fold, never by its own frame above it (fold-card and hero-fold agree) */
+@media (max-width: 639px) {
+  .hero__art > .ly-piece--main { left: var(--s-4); top: var(--s-4); width: calc(100% - 2 * var(--s-4)); }
+  .hero__art > .ly-piece:not(.ly-piece--main) { display: none; }
+  main > .hero--collage:not(.hero--peek) .hero__art { margin-bottom: calc(0px - var(--hpadb, 24px) - var(--bar, 0px)); border-end-start-radius: 0; border-end-end-radius: 0; }
+}
+
+/* 6. hero--word: a single stable headline, followed by its offer and action. */
+.hero--word, .hero--editorial { overflow-x: clip; }
+.hero--word .hero__in { justify-content: center; }
+@media (min-width: 1024px) { .hero--word .hero__in { padding-top: var(--s-7); } }
+.hero--word h1 { font-size: var(--ly-h1-word); line-height: .92; max-width: none; }
+.hero--word .hero__foot { margin-top: var(--s-5); align-items: start; }
+.hero--word .hero__foot .btn-row { margin-top: var(--s-6); }
+.hero--word .hero__facts { margin-top: var(--s-8); }
+/* facts as a column: one row each, the label left and the value right, space between (no rules: the owner, 6 Dec) */
+.hero__facts.hero__facts--col { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 0; padding-top: 0; border-top: 0; margin-top: 0; }
+.hero__facts--col > div { grid-column: auto; display: flex; align-items: baseline; justify-content: flex-start; column-gap: 1rem;
+                          padding-block: var(--s-2); }
+.hero__facts--col dd { text-align: start; }
+@media (max-width: 1023px) {
+  .hero--word .hero__foot > .hero__facts--col { margin-top: var(--s-7); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gutter); }
+  .hero__facts--col > div { display: grid; gap: var(--s-1); justify-content: start; }
+  .hero__facts--col dd { text-align: left; }
+}
+/* In an earlier heading with several alternatives, keep the first word readable. */
+.ly-word > span ~ span { display: none; }
+/* letters that answer the pointer: each letter's weight (and width, on a face with a wdth axis). The
+   headline's lines are locked first (layout.js puts a break where each line ends at rest and stops
+   wrapping), so a heavier, wider letter never sends a word to the next line */
+.ly-letters .ly-l { display: inline-block; font-weight: var(--w, inherit); font-stretch: var(--wd, inherit); transition: font-weight .32s var(--ease, ease), font-stretch .32s var(--ease, ease); }
+h1.ly-locked { white-space: nowrap; text-wrap: nowrap; }
+
+/* 7. hero--film: a cinema frame. The film's poster fills one rounded frame on the container's lines,
+      the whole first screen less 16px (1280 x 804 at 1440x900); the headline, the line and the
+      buttons stand in a solid box of the page's inverse ground at the frame's lower left, the play
+      control and its label (a solid pill) at its right foot (x.ai's film card). Nothing is laid
+      over the film to make words readable: no scrim or gradient (PH-31). */
+.hero--film { padding-block: var(--s-4); }
+.hero--film .hero__media { flex: 1 1 auto; min-height: 520px; background: #000; color: #fff; display: flex; flex-direction: column; justify-content: flex-end; }
+.hero__over { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s-6); padding: var(--s-6); }
+.hero__over > :first-child {
+  justify-self: start; max-width: 600px; padding: var(--s-7); border-radius: var(--r-md);
+  background: var(--p-inv-bg); color: var(--p-inv-ink);
+  --heading-ink: currentColor; --bg: var(--p-inv-bg); --ink: var(--p-inv-ink); --muted: var(--p-inv-muted); --action: var(--p-inv-action); --action-ink: var(--p-inv-action-ink);
+  --line: color-mix(in oklab, var(--p-inv-ink) 14%, transparent); --line-strong: color-mix(in oklab, var(--p-inv-ink) 30%, transparent);
+}
+.hero__over h1 { max-width: 24ch; }
+.hero__over .hero__lead { color: var(--p-inv-ink); margin-top: var(--s-5); }
+.hero__over .btn-row { margin-top: var(--s-6); }
+.hero--film .ly-play { position: relative; left: auto; bottom: auto; }
+.hero--film .ly-play__label { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--p-inv-bg); color: var(--p-inv-ink); }
+/* the running time under the play label (before the media block below, which hides it on a phone) */
+.ly-play__label small { display: block; margin-top: 2px; font-size: var(--t-small); color: var(--p-inv-muted); font-weight: 400; }
+@media (max-width: 1023px) {
+  .hero__over { grid-template-columns: 1fr; gap: var(--s-4); padding: var(--s-5); }
+  .hero__over > :first-child { max-width: none; justify-self: stretch; padding: var(--s-6); }
+  .hero--film .ly-play { order: -1; justify-self: start; gap: var(--s-3); font-size: var(--t-body); }
+  .ly-play__label small { display: none; }
+}
+/* 1024 to 1279: the play control beside the box left the headline 356px; the box takes the frame's width, the
+   control above it, as on a tablet */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root .hero--film .hero__over { grid-template-columns: 1fr; }
+  :root .hero--film .ly-play { order: -1; justify-self: start; }
+}
+@media (max-width: 639px) {
+  .hero__over { padding: var(--s-3); }
+  .hero__over > :first-child { padding: var(--s-5); }
+  .hero--film .hero__media { min-height: 0; }
+}
+.ly-play { position: absolute; z-index: 2; left: var(--s-6); bottom: var(--s-6); display: inline-flex; align-items: center; gap: var(--s-4);
+           padding: 0; border: 0; background: none; color: #fff; cursor: pointer; font: 500 var(--t-lead)/1.2 var(--font-text); text-align: left; }
+.ly-play__disc { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #111; flex: none;
+                 transition: transform var(--dur) var(--ease); }
+.ly-play__disc svg { width: 18px; height: 18px; margin-left: 3px; }
+.ly-play:hover .ly-play__disc, .ly-play:focus-visible .ly-play__disc { opacity: .85; }
+@media (max-width: 639px) { .ly-play__disc { width: 52px; height: 52px; } }
+
+/* A statement finishes after its action and terms. */
+.hero--statement .hero__in { justify-content: flex-start; }
+.hero--statement h1 { font-size: var(--ly-h1-quiet); line-height: 1.1; max-width: 24ch; }
+.hero--statement .hero__lead { margin-top: var(--s-5); }
+.hero--statement .btn-row { margin-top: var(--s-6); }
+
+/* Three distinct subjects share the exhibit. The offer and its action stay together. */
+.hero--triptych .hero__grid > :first-child { align-self: start; }
+.hero--triptych h1 { font-size: var(--ly-h1-side); line-height: 1.04; }
+.hero--triptych .hero__lead { font-size: var(--t-lead); max-width: 35ch; margin-top: var(--s-5); }
+.hero--triptych .hero__cta { display: flex; justify-content: flex-start; margin-top: var(--s-5); }
+/* Earlier pages placed the button after the exhibit. Keep that markup in reading order. */
+@media (min-width: 1024px) {
+  .hero--triptych .hero__grid:has(> .hero__cta) { grid-template-rows: 1fr auto auto 1fr; row-gap: 0; }
+  .hero--triptych .hero__grid:has(> .hero__cta) > :first-child { grid-area: 2 / 1 / 3 / 8; }
+  .hero--triptych .hero__grid > .hero__cta { grid-area: 3 / 1 / 4 / 8; }
+  .hero--triptych .hero__grid:has(> .hero__cta) > .ly-collage { grid-area: 1 / 8 / -1 / -1; }
+}
+.ly-collage { position: relative; height: 100%; min-height: 0; }
+/* the crossfade only once the sets start to cycle (.is-cycling, layout.js): a set that changes as the
+   page's styles arrive takes its place at once, never fades across the first paint */
+.ly-collage__set { position: absolute; inset: 0; }
+.ly-collage.is-cycling > .ly-collage__set { transition: opacity .7s var(--ease, ease); }
+.ly-collage__set:not(.is-on) { opacity: 0; pointer-events: none; }
+/* a copy of the markup that lost its .is-on: the first set shows rather than an empty hole */
+.ly-collage:not(:has(> .ly-collage__set.is-on)) > .ly-collage__set:first-child { opacity: 1; pointer-events: auto; }
+.ly-collage .ly-piece { position: absolute; overflow: hidden; border-radius: var(--r-md); background: var(--surface);
+                        box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 18px 40px -18px rgb(0 0 0 / .32); }
+.ly-collage .ly-piece > img { width: 100%; height: 100%; object-fit: cover; max-width: none; }
+.ly-collage > button.loop-pause.loop-pause { right: calc(4% + 12px); bottom: calc(4% + 12px); }
+@media (max-width: 1023px) {
+  .hero--triptych .hero__cta { order: 1; margin-top: var(--s-6); justify-content: stretch; }
+  .hero--triptych .ly-collage { order: 2; } .hero--triptych .hero__cta .btn { width: 100%; height: 56px; }
+  .hero--triptych .hero__grid { display: flex; flex-direction: column; align-items: stretch; }
+  .hero--triptych .hero__grid > :first-child { align-self: stretch; }
+  .ly-collage { height: auto; flex: 1 1 0; min-height: 300px; margin-block: var(--s-6); }
+}
+
+/* 10. Centred copy above a complete product window in normal flow. */
+.hero--centred .hero__c { display: grid; justify-items: center; text-align: center; gap: var(--s-4); max-width: 880px; margin-inline: auto; }
+.hero--centred h1 { max-width: 24ch; }   /* 45 characters on two lines at 1440 (layout-v4.md, Quiet sizes; heroes.json maxChars) */
+.hero--centred .hero__lead { max-width: 66ch; color: var(--muted); }
+.hero--centred .btn-row { justify-content: center; margin-top: var(--s-3); }
+.hero--centred > .wrap > .hero-text { display: flex; flex-direction: column; }
+.hero--centred .hero__window {
+  position: relative; flex: none; margin-top: var(--s-4); border-radius: var(--r-lg);
+  background: var(--ui-matte); max-height: 760px; overflow: auto;
+}
+.hero--centred .hero__window:has(> .ly-piece) { padding: var(--s-3); }
+.hero--centred .hero__window > .ly-piece { position: relative; z-index: 1; width: 100%; margin-inline: auto; }
+.ly-mark { display: inline-block; width: .8em; height: .8em; vertical-align: -.06em; margin-inline: .06em; border-radius: 50%; background: var(--ink); position: relative; }
+.ly-mark::before, .ly-mark::after { content: ""; position: absolute; top: 27%; width: 13%; height: 42%; border-radius: 99px; background: var(--bg); transform: skewX(-12deg); }
+.ly-mark::before { left: 31%; } .ly-mark::after { left: 56%; }
+@media (min-width: 640px) and (max-width: 1199px) and (max-height: 800px) {
+  :where(:root:not(.vh-js)) main > .hero--centred { --hgap: var(--s-5); --hero-clearance: var(--hgap); }
+  :where(:root:not(.vh-js)) .hero--centred .hero__c > .pill { display: none; }
+  :where(:root:not(.vh-js)) .hero--centred h1 { max-width: none; font-size: clamp(40px, 4.5vw, 54px); }
+}
+/* the same where the starter's head script holds the screen height (html.vh-800): a height query switches
+   while the toolbar of Chrome or Brave on iOS hides and shows */
+@media (min-width: 640px) and (max-width: 1199px) {
+  :where(:root.vh-800) main > .hero--centred { --hgap: var(--s-5); --hero-clearance: var(--hgap); }
+  :where(:root.vh-800) .hero--centred .hero__c > .pill { display: none; }
+  :where(:root.vh-800) .hero--centred h1 { max-width: none; font-size: clamp(40px, 4.5vw, 54px); }
+}
+@media (max-width: 639px) {
+  .hero--centred .btn-row { width: 100%; }
+  .hero--centred .hero__window:has(> .ly-piece) { padding: var(--s-4); }
+}
+
+/* ---------------------------------------------------------------- micro-interactions the heroes share */
+/* A product window keeps its own block in the page as the reader scrolls past the fold. */
+main > .hero:is(.hero--peek, .hero--centred:has(.hero__window)) {
+  max-height: none;
+  --peek-height: clamp(560px, 72vw, 760px); --hgap: var(--s-6);
+  height: auto; min-height: var(--vh100, 100svh); padding-bottom: var(--padb);
+}
+main > .hero:is(.hero--peek, .hero--centred:has(.hero__window)) > .wrap,
+main > .hero:is(.hero--peek, .hero--centred:has(.hero__window)) > .wrap > .hero-text { height: auto; }
+.hero--peek .hero-text > :is(.hero__media, .hero__art, .hero-visual, .app-frame, .device, .panel):not(.hero__window) {
+  flex: none; height: var(--peek-height); min-height: 0;
+  mask-image: none;
+}
+.hero--peek .hero__art > .ly-piece--main { min-height: calc(100% - var(--s-8) - var(--s-5)); }
+:is(.hero--peek, .hero--centred:has(.hero__window)) .hero__c { gap: var(--s-3); }
+:is(.hero--peek, .hero--centred:has(.hero__window)) .hero__c > .btn-row { margin-top: var(--s-1); }
+@media (min-width: 1024px) {
+  .hero--peek .hero-text:is(.hero__grid, .hero-split) { height: auto; grid-template-rows: auto; }
+  /* the side-by-side split's picture offset; not under a headline across (it sits under the copy already). :where keeps
+     the rule's old weight, so the work window's own rules still win over it (hero-split-window) */
+  .hero--peek:where(:not([data-headline="across"], .hero--collage)) .hero-text:is(.hero__grid, .hero-split) > :is(.hero__media, .hero__art, .hero-visual, .app-frame, .device, .panel) {
+    margin-top: max(0px, calc(var(--vh100, 100svh) - var(--peek-height) - var(--nav) - var(--hgap) + var(--s-8)));
+  }
+}
+@media (max-width: 639px) {
+  /* the air under the nav is the smaller --hgap here (24px, not the phone's 74px clearance, which max() kept over it),
+     as on the short screen's centred hero: the window shows its 300px at every scale dealt (a large headline on three
+     lines included; layout-check.js peekNeed) */
+  main > .hero:is(.hero--peek, .hero--centred:has(.hero__window)) {
+  max-height: none; --hgap: var(--s-5); --hero-clearance: var(--hgap); }
+  .hero--peek .hero__art, .hero--peek .hero__media { margin-top: var(--s-4); }
+  .hero--peek .hero__art > .ly-piece--main { min-height: calc(100% - 2 * var(--s-4)); }
+}
+
+/* Foot puts the words on the photograph at both widths. */
+main > .hero--place[data-form="foot"] {
+  display: flex; flex-direction: column; justify-content: flex-end;
+  --hpadb: clamp(48px, 5vw, 72px); padding-bottom: var(--hpadb);
+}
+main > .hero--place[data-form="foot"] > .hero__bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero--place[data-form="foot"]::before {
+  content: ""; position: absolute; z-index: 1; inset: 60% 0 0; pointer-events: none;
+  background: linear-gradient(transparent, rgb(0 0 0 / 35%));
+}
+main > .hero--place[data-form="foot"] > .wrap { flex: none; height: auto; margin-block: 0; }
+:root .hero--place[data-form="foot"] .hero__text {
+  --ink: var(--photo-ink, white); --heading-ink: var(--ink); color: var(--ink);
+  --action: var(--p-inv-action); --action-ink: var(--p-inv-action-ink);
+  display: flex; flex-direction: column; gap: var(--s-4); align-items: flex-start;
+}
+:root .hero--place[data-form="foot"] .hero__text > h1 {
+  --place-display: var(--ly-h1);
+}
+:root .hero--place[data-form="foot"] .hero__text > .btn-row { margin: var(--s-2) 0 0; }
+:root .hero--place[data-form="foot"] .hero__text > .hero__lead { max-width: none; color: var(--ink); }
+
+/* In a work-led split the copy shares the top row and the work takes the next. */
+:is(.hero--split, .hero--collage)[data-work-window] .hero__grid {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--s-5);
+}
+.hero[data-work-window] .hero__text { width: 100%; }
+main .hero[data-work-window] .hero__grid > :is(.hero__art, .hero__media) {
+  width: 100%; flex: none; margin: 0; min-height: 0; height: auto; max-height: 760px; overflow: auto;
+  padding: var(--s-4); background: var(--ui-matte);
+}
+.hero[data-work-window] :is(.hero__art, .hero__media) > :is(.ly-piece--main,.app-frame,.d-win) {
+  position: relative; inset: auto; width: 100%; min-height: 0; margin: 0;
+}
+@media (min-width: 1024px) {
+  .hero[data-work-window] .hero__text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-4); }
+  .hero[data-work-window] .hero__text > * { margin: 0; }
+  .hero[data-work-window] .hero__grid { gap: var(--s-6); }
+  /* a work window that peeks: 96px of air under the bar (the hero's 122px clearance left a two-line headline of the
+     template's longest length 386px of the window, under the 396 a 900px screen asks: hero-maxchars) */
+  main > .hero.hero--peek[data-work-window] { --hero-clearance: var(--s-9); }
+}
+
+main > .hero[data-work-window]:not(.hero--peek) { height: var(--vh100, 100svh); }
+.hero[data-work-window]:not(.hero--peek) .hero__text { flex: none; }
+main .hero[data-work-window]:not(.hero--peek) .hero__grid > :is(.hero__art,.hero__media) { flex: 0 1 auto; }
+main > .hero[data-work-window]:not(.hero--peek) > .wrap { min-height: 0; height: 100%; }
+@media (max-width: 639px) {
+  main > .hero--place[data-form="foot"]:has(> .wrap) { display: flex; }
+}
+/* A shop can dock one row of named goods beneath its opening. */
+main > .hero:has(> .hero-picks) {
+  --pick-height: 96px; max-height: none; height: calc(var(--vh100, 100svh) + var(--pick-height));
+  padding-bottom: calc(var(--hpadb) + var(--bar) + var(--pick-height));
+}
+.hero--place[data-form="foot"]:has(> .hero-picks) > .hero__bg { max-height: var(--vh100, 100svh); }
+.hero--place[data-form="foot"]:has(> .hero-picks)::before { inset: calc(var(--vh100, 100svh) * .6) 0 var(--pick-height); }
+.hero > .hero-picks {
+  position: absolute; z-index: 2; inset: auto 0 0; background: var(--bg); color: var(--ink);
+  height: var(--pick-height); display: flex; align-items: stretch; gap: var(--gutter); padding-block: var(--s-3);
+  inset-inline: max(var(--gut), (100% - var(--container)) / 2);
+}
+.hero-picks > a { min-width: 0; flex: 1; display: flex; align-items: center; gap: var(--s-3); color: inherit; text-decoration: none; }
+.hero-picks img { width: 64px; height: 64px; object-fit: cover; }
+.hero-picks small { display: block; font-variant-numeric: tabular-nums; }
+.hero-picks a:is(:hover,:focus-visible) span { text-decoration: underline; }
+@media (max-width: 639px) {
+  main > .hero:has(> .hero-picks) { --pick-height: 120px; }
+  .hero-picks > a { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--s-1); font-size: var(--t-small); }
+  .hero-picks img { width: 46px; height: 40px; }
+}
+
+/* Put the booking form just after .hero-text in the same .wrap. */
+main > .hero:has(> .wrap > .hero-book) > .wrap {
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; row-gap: var(--s-5);
+}
+.hero-book {
+  display: flex; align-items: end; gap: var(--s-4); min-width: 0;
+  padding: var(--s-5); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg); color: var(--ink);
+}
+.hero-book .field { flex: 1; min-width: 0; }
+.hero-book .field :is(input, select) { min-width: 0; height: var(--btn-h); }
+.hero-book > small { align-self: center; font-size: max(16px, var(--t-body)); color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (min-width: 640px) {
+  main > .hero--place:not([data-form="bleed"], [data-form="split"], [data-form="foot"]):has(.hero-book) > .hero__bg { min-height: min(calc(var(--vh100, 100svh) * .18), 150px); }
+}
+@media (min-width: 1024px) {
+  main > .hero--place[data-form="split"]:has(.hero-book) { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--s-5); }
+  main > .hero--place[data-form="split"]:has(.hero-book) > .wrap { display: grid; grid-template-rows: subgrid; grid-row: 1 / -1; }
+  main > .hero--place[data-form="split"]:has(.hero-book) > .hero__bg { grid-row: 1 / 2; top: 0; height: 100%; }
+}
+.hero .hero-book-link { display: none; }
+.booking-band { padding: var(--s-3) var(--gut); background: var(--surface); }
+.booking-band > summary { display: list-item; min-height: 44px; align-content: center; cursor: pointer; }
+.booking-band > .hero-book { margin: var(--s-3) 0 0; }
+@media (max-width: 850px) {
+  .hero-book { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  main > .hero:has(.hero-book) > .wrap { display: block; }
+  .hero .hero-book[data-phone-link], .hero .hero-book:has(+ .hero-book-link) { display: none; }
+  .hero .hero-book-link { display: inline-flex; margin-top: var(--s-5); }
+  :root[data-type="service"] main > .hero--photo:has(.hero-book) { --photo: min(calc(var(--vh100, 100svh) * .32), 70vw); }
+}
+
+/* The booking bar's other places (deal.mjs BOOK_PLACES, the PLAN's booking line; layout-check.js lyRules.bookPlace
+   measures which one a page built and the gate's book-match holds it to the dealt one). The same form.hero-book in each:
+   foot (above: docked on the hero's foot), and these four. */
+/* words: the fields in the hero's words column, under the lead, in place of its button row */
+.hero .hero__text > .hero-book {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); align-items: end; gap: var(--s-3);
+  max-width: 36rem; margin-top: var(--s-6); padding: 0; border: 0; background: none;
+}
+.hero .hero__text > .hero-book > :is(button, .btn) { grid-column: 1 / -1; justify-self: start; }
+.hero .hero__text > .hero-book > small { grid-column: 1 / -1; align-self: start; }
+/* section: a short band right after the hero (main > section.book-after), its h2 beside the one-row bar */
+main > .book-after { padding-block: var(--s-8); background: var(--surface); }
+main > section.section.book-after > .wrap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-4) var(--gutter); align-items: center; }
+main > section.section.book-after > .wrap > h2 { grid-column: 1 / span 4; }
+main > section.section.book-after > .wrap > .hero-book { grid-column: 5 / -1; }
+main > .book-after h2 { margin: 0; font-size: min(var(--t-h2, 56px), 44px); }
+main > .book-after .hero-book { background: var(--bg); }
+/* nav: the nav's main button (the summary) opens the bar as a panel under the nav */
+.nav-book > summary { list-style: none; cursor: pointer; }
+.nav-book > summary::-webkit-details-marker { display: none; }
+.nav-book > .hero-book {
+  position: absolute; top: 100%; left: 0; right: 0; width: min(100% - 2 * var(--gut), var(--container)); margin: 0 auto;
+  border-top: 0; border-radius: 0 0 var(--r-md) var(--r-md);
+}
+@media (max-width: 1023px) { .nav__actions > .nav-book { display: block; } }
+/* ride: a compact bar right after the hero; it rides under the nav for the rest of the page */
+main > .book-ride { position: sticky; top: var(--nav); z-index: 40; padding-block: var(--s-3); background: var(--bg); }
+main > .book-ride > .hero-book { width: min(100% - 2 * var(--gut), var(--container)); margin: 0 auto; padding: 0; border: 0; background: none; align-items: center; gap: var(--s-3); }
+.book-ride .field { display: flex; align-items: center; gap: var(--s-2); white-space: nowrap; }
+.book-ride .field :is(input, select) { height: 44px; }
+main > .book-ride > .hero-book-link { display: none; }
+@media (max-width: 639px) { main > .book-ride { display: none; } } /* the ride repeats the hero button on phones (8 Dec, r15 kalkwand) */
+/* it steps aside while the visitor reads on (layout.js ride: data-ride="away" scrolling down, gone when back up), so
+   it never rides over running text (the gate's bar-covers) */
+main > .book-ride { transition: translate 200ms var(--m-ease, ease), opacity 200ms var(--m-ease, ease), visibility 0s linear 0s; }
+main > .book-ride[data-ride="away"] { translate: 0 calc(-100% - var(--nav)); opacity: 0; visibility: hidden; pointer-events: none; transition: translate 200ms var(--m-ease, ease), opacity 200ms var(--m-ease, ease), visibility 0s linear 200ms; }
+@media (prefers-reduced-motion: reduce) { main > .book-ride, main > .book-ride[data-ride="away"] { transition: none; } }
+@media (max-width: 850px) {
+  main > section.section.book-after > .wrap > :is(h2, .hero-book) { grid-column: 1 / -1; }
+  main > .book-ride { position: static; padding-inline: var(--gut); }
+  main > .book-ride > .hero-book { display: none; }
+  main > .book-ride > .hero-book-link { display: inline-flex; width: 100%; justify-content: center; }
+}
+@media (max-width: 639px) {
+  .hero .hero__text > .hero-book:is([data-phone-link], :has(+ .hero-book-link)) { display: none; }
+  .hero .hero__text > .hero-book-link { align-self: stretch; justify-content: center; }
+}
+
+/* Previous split markup may still contain a definition list. Keep it in the copy stack. */
+.hero--split .hero__text > :is(.hero-facts,.hero__facts) {
+  display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin-top: var(--s-2); padding: 0; border: 0;
+}
+.hero--split .hero__text > :is(.hero-facts,.hero__facts) > div { display: flex; gap: var(--s-2); align-items: baseline; }
+
+:root .hero--place[data-form="split"] .hero__text { gap: 0; }
+:root .hero--place[data-form="split"] .hero__text > .hero__lead { margin-top: var(--s-5); }
+:root .hero--place[data-form="split"] .hero__text > :is(.btn-row, .hero-book, .hero-book-link) { margin-top: var(--s-6); }
+
+/* buttons keep the page's one hover (system.css, motion.css: the fill steps, the arrow moves 3px, the
+   press sinks 1px; no shadow on a button, ST-105); a text link draws its underline from the left */
+.ly-link { position: relative; font-weight: 500; text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size var(--m-out) var(--ease); }
+.ly-link:hover, .ly-link:focus-visible { transition-duration: var(--m-in); background-size: 100% 1px; }
+
+/* steps inside a piece of UI (layout.js [data-ly-steps]): each arrives in place, nothing travels */
+[data-ly-steps] [data-step] { transition: opacity .35s var(--ease, ease), transform .35s var(--ease, ease); }
+[data-ly-steps] [data-step].is-off { opacity: 0; transform: translateY(6px); }
+
+/* ---------------------------------------------------------------- no entrance
+   the hero is set on its first frame on every kind: no entrance fade, rise or opening (MO-62) */
+@media (prefers-reduced-motion: reduce) {
+  .ly-live::before { animation: none; }
+  .ly-word > span, .ly-collage__set, .ly-collage.is-cycling > .ly-collage__set, .ly-letters .ly-l { transition: none; }
+}
+
+/* a short phone (320x640: under 700px tall): the first screen still ends whole with the hero's button on it.
+   The photograph over the words takes less of it, the facts under the words go (the lead carries the hard
+   fact), and a collage keeps less height. The centred hero's window shows its bar and question on that screen:
+   the news pill and the second button go (the first button stays), and the gaps close up */
+@media (max-width: 639px) and (max-height: 700px) {
+  :root:where(:not(.vh-js)) { --hgap: 24px; }
+  :where(:root:not(.vh-js)) .hero--photo, :where(:root:not(.vh-js)) .hero--place, :root:where(:not(.vh-js))[data-type="place"] .hero--photo { --photo: min(calc(var(--vh100, 100svh) * .26), 48vw); }
+  :where(:root:not(.vh-js)) main > .hero .hero__facts { display: none; }
+  :where(:root:not(.vh-js)) .hero--triptych .ly-collage { min-height: 180px; margin-block: var(--s-5); }
+  :where(:root:not(.vh-js)) .hero--centred .hero__c > .pill, :where(:root:not(.vh-js)) .hero--centred .btn-row > :not(:first-child) { display: none; }
+  :where(:root:not(.vh-js)) .hero--centred .hero__c { gap: var(--s-3); }
+  :where(:root:not(.vh-js)) .hero--centred .btn-row { margin-top: var(--s-1); }
+  :where(:root:not(.vh-js)) .hero--centred .hero__window { margin-top: var(--s-4); }
+}
+/* the same where the starter's head script holds the screen height (html.vh-700): a height query switches
+   while the toolbar of Chrome or Brave on iOS hides and shows */
+@media (max-width: 639px) {
+  :root:where(.vh-700) { --hgap: 24px; }
+  :where(:root.vh-700) .hero--photo, :where(:root.vh-700) .hero--place, :root:where(.vh-700)[data-type="place"] .hero--photo { --photo: min(calc(var(--vh100, 100svh) * .26), 48vw); }
+  :where(:root.vh-700) main > .hero .hero__facts { display: none; }
+  :where(:root.vh-700) .hero--triptych .ly-collage { min-height: 180px; margin-block: var(--s-5); }
+  :where(:root.vh-700) .hero--centred .hero__c > .pill, :where(:root.vh-700) .hero--centred .btn-row > :not(:first-child) { display: none; }
+  :where(:root.vh-700) .hero--centred .hero__c { gap: var(--s-3); }
+  :where(:root.vh-700) .hero--centred .btn-row { margin-top: var(--s-1); }
+  :where(:root.vh-700) .hero--centred .hero__window { margin-top: var(--s-4); }
+}
+
+/* The centred hero's left form (its alignment is dealt: data-hero-align="left") keeps the explanation and action on the
+   window's left edge; a wide work view takes either alignment. */
+.hero--centred[data-hero-align="left"] .hero__c { justify-items: start; text-align: left; margin-inline: 0; max-width: 52rem; }
+.hero--centred[data-hero-align="left"] .btn-row { justify-content: flex-start; }
+.hero[data-view="wide"] .hero__window { width: 100%; max-width: none; margin-inline: 0; }
+.work-board { padding: clamp(20px,4vw,64px); background: var(--surface); color: var(--ink); }
+.work-board__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-4); justify-content: space-between; padding-bottom: var(--s-6); }
+.work-board__head strong { font: var(--display-weight) var(--t-h2)/1.1 var(--font-display); }
+.work-board dl > div { display: grid; grid-template-columns: minmax(8rem, 1fr) 4fr; align-items: center; border-top: 1px solid var(--line-strong); min-height: clamp(70px,calc(var(--vh100, 100svh) * .12),120px); }
+.work-board dd { margin: 0; }
+.work-board dd span { display: block; margin-inline-start: var(--start); width: var(--length); min-width: fit-content; padding: var(--s-3); background: var(--ink); color: var(--bg); font-variant-numeric: tabular-nums; }
+@media (max-width: 639px) {
+  .work-board dl > div { grid-template-columns: 1fr auto; }
+  .work-board dd span { width: auto; margin: 0; }
+}
+
+/* Game art extends behind a quiet reading plate at both crops. */
+main > .hero[data-view="world"] { --photo: 0px; position: relative; isolation: isolate; overflow: hidden; }
+.hero[data-view="world"] > .hero__bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero[data-view="world"] > .wrap { position: relative; z-index: 1; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
+.hero[data-view="world"] .hero__text { width: fit-content; max-width: min(31rem,100%); padding: var(--s-5); background: var(--p-bg); color: var(--p-ink); border-radius: 0; }
+.hero[data-view="world"] .hero__text p { margin-block: var(--s-3) var(--s-4); color: inherit; }
+/* Under 1024px the world stands on its own above the words, the hero one screen tall: the drawing takes the room the
+   words leave (40% of the screen at least, 30% on a phone) under the
+   nav, its slice kept round the subject (data-focus on the drawing, object-position on a picture), and the words on
+   the page ground under it, so the plate never lies over the subject (r11 Moss: the knight was hidden at 768 and 390). */
+@media (max-width: 1023px) {
+  main > .hero[data-view="world"] { display: flex; flex-direction: column; min-height: var(--vh100, 100svh); height: auto; max-height: none; overflow: clip; padding-top: var(--nav); padding-bottom: var(--padb); background: var(--bg); }
+  main > .hero[data-view="world"] > .hero__bg { position: relative; inset: auto; display: block; width: 100%; flex: 1 1 auto; height: auto; min-height: max(240px, calc(var(--vh100, 100svh) * .4)); }
+  main > .hero[data-view="world"] > .wrap { flex: none; padding-top: var(--s-5); padding-bottom: 0; }
+  .hero[data-view="world"] .hero__text { width: 100%; max-width: none; padding: 0; background: none; color: var(--ink); }
+}
+@media (max-width: 639px) {
+  main > .hero[data-view="world"] > .hero__bg { min-height: max(220px, calc(var(--vh100, 100svh) * .3)); }
+}
+
+/* The quiet headline occupies the copy column, even when the text is short. Its size is no longer capped at 64px on a
+   quiet page (every hero once came out at 56 to 64px): the dealt scale decides (data-hero-scale, at the end of this
+   file); a hero without one keeps its template's own token. */
+:root:not([data-temper="lively"], [data-temper="loud"]) .hero {
+  --ly-lead: var(--t-lead);
+}
+:root:not([data-temper="lively"], [data-temper="loud"]) .hero h1 {
+  width: 100%; max-width: none;
+  letter-spacing: max(-.02em, var(--display-tracking-xl, -.012em));
+}
+:root:not([data-temper="lively"], [data-temper="loud"]) .hero h1[data-long-title] { font-size: clamp(36px, 4vw, 48px); }
+:root:not([data-temper="lively"], [data-temper="loud"]) .hero h1[data-short-title] { font-size: clamp(36px, 6vw, 80px); }
+@media (min-width: 1024px) {
+  .hero__grid > :first-child:has(h1) { grid-column: 1 / 8; }
+  .hero__grid > :is(.hero__media, .hero__art, .ly-collage) { grid-column: 8 / -1; }
+  .hero__head > :first-child { min-width: 64%; }
+  .hero--film .hero__over { grid-template-columns: minmax(0, 1fr) auto; }
+  .hero--film .hero__over > :first-child { width: min(100%, 62rem); max-width: none; }
+  .hero--photo .hero__text, :root .hero--place[data-form="bleed"] .hero__text { width: 68%; }
+  .hero--centred .hero__c { width: 80%; max-width: none; }
+  /* The launch notice sits above the headline inside its clearance. */
+  main > .hero--centred:has(.hero__c > .pill) { padding-top: calc(var(--nav) + var(--hero-clearance) - 38px); }
+}
+
+@media (min-width: 1024px) {
+  .hero[data-headline="across"] .hero__grid { grid-template-rows: auto minmax(0, 1fr); row-gap: var(--s-5); }
+  .hero[data-headline="across"] .hero__grid > * { grid-column: 1 / -1; }
+  .hero--triptych[data-headline="across"] .hero__grid:has(.hero__cta) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .hero--triptych[data-headline="across"] .hero__grid:has(.hero__cta) > * { grid-area: auto / 1 / auto / -1; }
+}
+
+@media (min-width: 1024px) {
+  :root .hero--place[data-form="bleed"][data-headline="split"] .hero__text {
+    width: calc((100% + var(--gutter)) * 7 / 12 - var(--gutter) + 2 * var(--s-7));
+  }
+}
+
+/* ---------------------------------------------------------------- the dealt headline scale and alignment
+   deal.mjs deals both per page, within what the template takes (heroes.json h1.scales and h1.aligns), and the PLAN's
+   hero size and hero align lines name them; the gate's hero-match measures them at 1440.
+   data-hero-scale on the hero: quiet is 64px at 1440 and 36px at 390; large is 84px at 1440 and 42px at 390, display
+   100px and 48px: the hero headline stays within 7vw (system.md), never a poster. The studied heroes run from 55px (a quarter) to 76 (the median) and 130 (three
+   quarters) at 1440. The template's maxChars for that scale keeps the headline on two
+   lines; at display the headline is the hero's picture, so its lines sit closer. (.hero.hero: above every template's own
+   h1 size, the place hero's too.) */
+html:root .hero.hero[data-hero-scale="quiet"] h1 { font-size: clamp(36px, calc(36px + (100vw - 390px) * 28 / 1050), 64px); }
+html:root .hero.hero[data-hero-scale="large"] h1 { font-size: clamp(42px, calc(42px + (100vw - 390px) * 42 / 1050), 84px); line-height: 1; max-width: none; }
+html:root .hero.hero[data-hero-scale="display"] h1 { font-size: clamp(48px, calc(48px + (100vw - 390px) * 52 / 1050), 100px); line-height: .96; max-width: none; letter-spacing: max(-.03em, var(--display-tracking-xl, -.02em)); }
+/* data-hero-align="centre" where the template takes a centred form beside its left one: the words on the page's axis,
+   the lead and the actions under the headline's middle, the facts in one centred row under them */
+.hero[data-hero-align="centre"] :is(h1, .hero__lead) { text-align: center; margin-inline: auto; }
+.hero[data-hero-align="centre"] .hero__lead { max-width: 42ch; }
+.hero[data-hero-align="centre"] .btn-row { justify-content: center; }
+.hero[data-hero-align="centre"] .hero__foot { justify-items: center; text-align: center; }
+.hero[data-hero-align="centre"] .hero__foot > * { grid-column: 1 / -1; }
+.hero[data-hero-align="centre"] .hero__facts.hero__facts--col { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-3) var(--s-6); }
+.hero[data-hero-align="centre"] .hero__facts--col > div { display: grid; justify-items: center; gap: var(--s-1); }
+/* a type-only hero set large or display, or centred (its foot stacked), takes the whole first screen, so the next
+   section's heading never stands cut at the fold under the larger headline */
+main > .hero:is([data-hero-scale="large"], [data-hero-scale="display"], [data-hero-align="centre"]):not(.hero--word:not([data-hero-align="centre"]), :has(.hero__media, .hero__bg, .hero__art, .hero__window, .hero__stage, .ly-collage, .hero-visual, .frame--hero)) { min-height: var(--vh100, 100svh); }
+/* (the word hero, left, keeps its own short height: one 100px line, its lead and facts; a full screen stood half empty, and
+   the template's longest display headline, 20 characters, stays on one line, so the fold never cuts the next heading)
+   the editorial hero holds its words in the middle of that screen (at the display scale its headline takes one line
+   where the old poster size took two, and the words stood at the top of an empty screen) */
+main > .hero.hero--editorial:is([data-hero-scale="large"], [data-hero-scale="display"]) { display: flex; flex-direction: column; }
+main > .hero.hero--editorial:is([data-hero-scale="large"], [data-hero-scale="display"]) > .wrap { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }

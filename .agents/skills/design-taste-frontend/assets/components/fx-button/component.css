@@ -1,0 +1,11 @@
+/* fx-button: the system's buttons, with colour feedback and a keyboard focus ring */
+.cx-btns { display: grid; justify-items: center; gap: var(--s-5); text-align: center; }
+.cx-btns__row { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-3); }
+
+.cx-fxbtn { position: relative; isolation: isolate; }
+.cx-fxbtn > :not(.cx-fxbtn__fx) { position: relative; z-index: 1; }
+.cx-fxbtn__fx { display: none; }
+@media (max-width: 639px) {
+  .cx-btns { justify-items: stretch; }
+  .cx-btns__row { flex-direction: column; align-items: stretch; }
+}

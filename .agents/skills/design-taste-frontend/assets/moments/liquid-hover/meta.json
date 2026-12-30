@@ -1,0 +1,74 @@
+{
+  "tempers": ["lively", "loud"],
+  "kinds": ["place", "service", "product", "tech", "software", "gaming"],
+  "id": "liquid-hover",
+  "name": "Liquid hover",
+  "kind": "liquid",
+  "fits": [
+    "hero",
+    "section"
+  ],
+  "trigger": "hover",
+  "cost": "mid",
+  "webgl": 1,
+  "tones": [
+    "tech",
+    "playful"
+  ],
+  "intensity": "bold",
+  "look": "The pointer pushes a photograph like the surface of water: the picture bends along the pointer's path with a wet shine and a hair of colour split, and the ripple diffuses away in a second or two, back to the plain picture.",
+  "reduced": "The photograph stands; also on touch screens and without WebGL.",
+  "phone": "The plain photograph, no canvas, no WebGL context.",
+  "pointerOnly": true,
+  "maxPerPage": 1,
+  "weight": 0,
+  "needs": {
+    "photo": true,
+    "picture": "The game or creative tool's own picture is the product."
+  },
+  "avoidWith": [
+    "picture-develops",
+    "cursor-spotlight",
+    "window-parallax"
+  ],
+  "states": {
+    "start": {
+      "see": true,
+      "wait": 500
+    },
+    "middle": {
+      "see": true,
+      "pointer": {
+        "from": [
+          0.22,
+          0.3
+        ],
+        "to": [
+          0.64,
+          0.62
+        ],
+        "moves": 18,
+        "step": 20
+      },
+      "wait": 120
+    },
+    "end": {
+      "see": true,
+      "pointer": {
+        "from": [
+          0.22,
+          0.3
+        ],
+        "to": [
+          0.64,
+          0.62
+        ],
+        "moves": 18,
+        "step": 20
+      },
+      "wait": 6000
+    }
+  },
+  "counts": false,
+  "retired": "Not dealt (motion-1, 10 Dec): no calm admired site ripples its pictures (0 of 14); card pictures zoom 1.02 to 1.06 on hover instead (.m-zoom). The folder stays for reference."
+}

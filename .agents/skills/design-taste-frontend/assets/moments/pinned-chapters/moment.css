@@ -1,0 +1,63 @@
+main [data-moment="pinned-chapters"][data-moment] > .mo-pc__grid { display: grid; gap: var(--s-7); align-items: center; align-content: start; height: auto; }
+[data-moment="pinned-chapters"] .mo-pc__text { display: grid; gap: var(--head-gap, var(--s-7)); align-content: start; }   /* the heading 56px over its steps, the page rhythm (cramped took 32 as too close) */
+[data-moment="pinned-chapters"] .mo-pc__steps { display: grid; gap: var(--s-5); }
+[data-moment="pinned-chapters"] .mo-pc__step { display: grid; gap: var(--s-2); padding-left: var(--s-5); border-left: 2px solid var(--line); }
+[data-moment="pinned-chapters"] .mo-pc__step h3 { font-family: var(--font-text); font-weight: 500; font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; color: var(--ink); }
+[data-moment="pinned-chapters"] .mo-pc__step p { font-size: var(--t-body); color: var(--ink); max-width: 46ch; }
+[data-moment="pinned-chapters"] .mo-pc__step p > .mo-pc__p-in { display: block; }
+[data-moment="pinned-chapters"] .mo-pc__visual { margin: var(--s-4) 0 0; border-radius: var(--r-md); overflow: hidden; }
+[data-moment="pinned-chapters"] .mo-pc__visual > img, [data-moment="pinned-chapters"] .mo-pc__visual > picture > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+/* a photograph in a <picture> (the photo pipeline art-directs its sources) fills the frame as a bare img does */
+[data-moment="pinned-chapters"] .mo-pc__visual > picture { display: block; height: 100%; }
+[data-moment="pinned-chapters"]:not(.is-live) .mo-pc__visuals { display: none; }
+
+/* the static rows from 640px: the step's text left, its visual right, hairlines between the steps */
+@media (min-width: 640px) {
+  [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__steps { gap: var(--s-6); }
+  [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__step {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: var(--gutter); row-gap: var(--s-2); align-items: center;
+    border-left: 0; border-top: 1px solid var(--line); padding: var(--s-6) 0 0; }
+  [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__step h3 { grid-column: 1; align-self: end; }
+  [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__step p { grid-column: 1; align-self: start; }
+  [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__step .mo-pc__visual { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+  [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__visual > img, [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__visual > picture > img { max-height: 30svh; }
+}
+
+/* At rest the steps and their visuals set the height. */
+main > [data-moment="pinned-chapters"][data-moment]:not(.is-live) { height: auto; min-height: 0; }
+/* a phone: shorter visuals */
+@media (max-width: 639px) {
+  [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__visual > img, [data-moment="pinned-chapters"]:not(.is-live) .mo-pc__visual > picture > img { aspect-ratio: 16 / 9; max-height: 26svh; }
+}
+
+
+main > [data-moment="pinned-chapters"].is-live { height: auto; min-height: 0; }
+main [data-moment="pinned-chapters"].is-live[data-moment] > .mo-pc__grid { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); align-items: start; }
+/* the frame is half the screen (6 Dec: a fifth of the screen read as a thumbnail) */
+[data-moment="pinned-chapters"].is-live .mo-pc__text { grid-column: 1 / span 5; }
+[data-moment="pinned-chapters"].is-live .mo-pc__visuals { grid-column: 7 / -1; }
+[data-moment="pinned-chapters"].is-live .mo-pc__step { padding-block: var(--s-6); min-height: 46svh; align-content: center; }
+[data-moment="pinned-chapters"].is-live .mo-pc__visuals { position: sticky; top: calc(var(--nav) + var(--s-4)); align-self: start; width: 100%; margin: 0; padding: 0; }
+[data-moment="pinned-chapters"].is-live .mo-pc__visual { margin: 0; }
+[data-moment="pinned-chapters"].is-live .mo-pc__visuals img { width: 100%; max-height: 72svh; object-fit: contain; }
+[data-moment="pinned-chapters"].is-live .mo-pc__visuals [hidden] { display: none; }
+/* Compact states are native buttons. On a narrow screen the open detail follows its button. */
+.is-compact .mo-pc__step button {
+  min-height: 44px; padding: var(--s-2) 0; border: 0; background: none;
+  color: var(--muted); font: inherit; text-align: left; cursor: pointer;
+}
+.is-compact .mo-pc__step button { transition: color 160ms ease-out; }
+.is-compact .mo-pc__step button:hover { color: var(--ink); }
+.is-compact .mo-pc__step button[aria-expanded="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .25em; }
+[data-moment].is-compact .mo-pc__step [hidden] { display: none; }
+[data-moment].is-compact .mo-pc__visual { aspect-ratio: auto; max-height: none; }
+@media (min-width: 640px) {
+  [data-moment].is-compact .mo-pc__steps { grid-template-columns: minmax(0,5fr) minmax(0,7fr); column-gap: var(--gutter); }
+  [data-moment].is-compact .mo-pc__step { display: contents; }
+  [data-moment].is-compact .mo-pc__step h3, [data-moment].is-compact .mo-pc__step p { grid-column: 1; align-self: start; }
+  [data-moment].is-compact .mo-pc__step .mo-pc__visual { grid-column: 2; grid-row: 1 / span 4; align-self: start; }
+}
+
+@media (max-width: 639px) {
+  [data-moment="pinned-chapters"] .mo-pc__visual [data-step-detail] { display: block; }
+}

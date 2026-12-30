@@ -1,0 +1,30 @@
+main [data-moment="photo-chapters"][data-moment] > .mo-ph { display: grid; gap: var(--s-7); align-content: start; height: auto; }
+main > [data-moment="photo-chapters"][data-moment]:not(.is-live) { height: auto; min-height: 0; }
+[data-moment="photo-chapters"] .mo-ph__head { display: grid; gap: var(--s-4); max-width: 46ch; }
+[data-moment="photo-chapters"] .mo-ph__list { display: grid; gap: var(--s-6) var(--s-5); margin: 0; padding: 0; list-style: none; }
+[data-moment="photo-chapters"] .mo-ph__ch { display: grid; gap: var(--s-2); align-content: start; }
+[data-moment="photo-chapters"] .mo-ph__pic { margin: 0 0 var(--s-3); border-radius: var(--r-md); overflow: hidden; }
+[data-moment="photo-chapters"] .mo-ph__pic > img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+[data-moment="photo-chapters"] .mo-ph__ch h3 { font-family: var(--font-text); font-weight: 500; font-size: var(--t-lead); line-height: 1.3; letter-spacing: -0.01em; color: var(--ink); }
+[data-moment="photo-chapters"] .mo-ph__ch p { font-size: clamp(16px, 1.4vw, 17px); color: var(--ink); max-width: 44ch; }
+[data-moment="photo-chapters"] .mo-ph__words { display: grid; gap: var(--s-2); }
+@media (min-width: 640px) {
+  [data-moment="photo-chapters"]:not(.is-live) .mo-ph__list { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  [data-moment="photo-chapters"]:not(.is-live) .mo-ph__pic > img { aspect-ratio: 4 / 5; max-height: 44svh; }
+}
+@media (max-width: 639px) {
+  [data-moment="photo-chapters"]:not(.is-live) .mo-ph__pic > img { aspect-ratio: 16 / 10; }
+}
+
+
+main > [data-moment="photo-chapters"].is-live { height: auto; min-height: 0; }
+main [data-moment="photo-chapters"].is-live[data-moment] > .mo-ph { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); align-items: start; }
+/* the stage is half the screen: the photograph is what changes, so it gets the room (6 Dec: a fifth of the screen read as a thumbnail) */
+[data-moment="photo-chapters"].is-live .mo-ph__list { grid-column: 1 / span 5; }
+[data-moment="photo-chapters"].is-live .mo-ph__stage { grid-column: 7 / -1; }
+[data-moment="photo-chapters"].is-live .mo-ph__ch { padding-block: var(--s-6); min-height: 46svh; align-content: center; }
+[data-moment="photo-chapters"].is-live .mo-ph__stage { position: sticky; top: calc(var(--nav) + var(--s-4)); align-self: start; width: 100%; margin: 0; padding: 0; }
+[data-moment="photo-chapters"].is-live .mo-ph__pic { margin: 0; }
+[data-moment="photo-chapters"].is-live .mo-ph__stage img { width: 100%; height: min(76svh, 760px); aspect-ratio: auto; object-fit: cover; }
+[data-moment="photo-chapters"].is-live .mo-ph__stage [hidden] { display: none; }
+[data-moment="photo-chapters"].is-live .mo-ph__head { grid-column: 1 / -1; }

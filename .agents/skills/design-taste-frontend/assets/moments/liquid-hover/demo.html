@@ -1,0 +1,51 @@
+<!doctype html>
+<html data-type="software" lang="en" data-radius="soft" data-ground="sky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid hover · moment demo</title>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="../moments.js"><link rel="modulepreload" href="../lib.js"><link rel="modulepreload" href="moment.js">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500&family=Hanken+Grotesk:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../system.css">
+<link rel="stylesheet" href="../_demo/demo.css">
+<link rel="stylesheet" href="../../layout/layout.css">
+<link rel="stylesheet" href="moment.css">
+<style>
+  :root { --p-bg: #0b1016; --p-surface: #141b24; --p-ink: #eef2f6; --p-muted: #9aa4b0; --p-accent: #6cc3ff; --p-accent-ink: #0b1016; --p-action: #eef2f6; --p-action-ink: #0b1016;
+          --font-display: "Schibsted Grotesk", system-ui, sans-serif; --font-text: "Hanken Grotesk", system-ui, sans-serif; --display-weight: 400; }
+  .demo-study { display: flex; flex-direction: column; background: var(--surface); }
+  .study-bar, .study-settings > div { display: flex; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+  .study-bar { align-items: center; min-height: 44px; }
+  .study-settings { margin-top: auto; }
+  .study-settings > div { border-top: 1px solid var(--line); }
+  .study-settings dd { margin: 0; }
+  .demo-study .hero-photo { height: min(45svh, 414px); max-height: 100%; margin: 0; border-radius: var(--r-lg); }
+  @media (max-width: 1023px) { .demo-study .hero-photo { flex: 1; height: auto; min-height: 0; } }
+  .hero-head { max-width: 760px; display: grid; gap: var(--s-5); }
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap nav__bar">
+  <a class="nav__logo" href="#top">Northbound Studio</a>
+  <nav class="nav__links" aria-label="Main"><a class="nav__link" href="#top">Preview</a><a class="nav__link" href="#notes">Field notes</a></nav>
+  <div class="nav__actions"><a class="btn btn--primary btn--sm" href="#study">Open the study</a></div>
+</div></header>
+<main id="top">
+  <section class="hero hero--split"><div class="wrap"><div class="hero-text grid hero__grid"><div class="hero__text span-6"><h1>A photograph that moves</h1><p class="hero__lead">A coastal photograph in the browser: move the pointer and the water moves.</p><div class="btn-row"><a class="btn btn--primary" href="#study">Open the study</a><a class="btn btn--secondary" href="#notes">Field notes</a></div></div><div class="hero__media span-6 start-7 demo-study" data-ui><div class="study-bar"><strong>Coastal study</strong><span>Preview</span></div><figure class="hero-photo" id="study" data-moment="liquid-hover" data-moment-opts='{"strength": 0.8}'>
+        <img src="../_demo/photo-702.jpg" alt="The cliffs and the beach at the end of the pass" width="1800" height="1200">
+      </figure><dl class="study-settings"><div><dt>Strength</dt><dd>0.8</dd></div><div><dt>Input</dt><dd>Pointer movement</dd></div></dl></div></div></div></section>
+  <section id="notes" class="section"><div class="wrap grid grid--top"><div class="span-6"><h2>Coastal field notes</h2><p>The study follows the waterline beneath the cliff. The foreground moves with the pointer while the original photograph remains visible on a phone.</p></div><figure class="span-6 pl-photo"><img src="../_demo/photo-1049.jpg" alt="An island off the coast at low tide" width="1800" height="1200"></figure></div></section>
+<section class="section closing" data-family="closing-action"><div class="wrap">
+    <div class="closing__cta"><div class="section-head--split"><div><h2>Return to the coastal study</h2></div><a class="btn btn--primary" href="#study">Open the study</a></div></div>
+  </div>
+</section>
+</main>
+<footer class="footer" aria-label="Footer"><div class="wrap">
+    <div class="closing__links"><div class="footer__legal"><a href="#top">Northbound Studio</a><span>Photographs by Dominik Schröder and Rosan Harmens on Unsplash.</span></div></div>
+  </div></footer>
+<script type="module" src="../../system.js"></script>
+<script type="module" src="../moments.js"></script>
+</body>
+</html>

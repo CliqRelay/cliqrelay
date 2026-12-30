@@ -1,0 +1,46 @@
+{
+  "tempers": ["quiet", "lively", "loud"],
+  "kinds": ["place", "service", "product", "tech", "software", "gaming"],
+  "id": "window-parallax",
+  "name": "Window parallax",
+  "kind": "scroll",
+  "fits": [
+    "section"
+  ],
+  "trigger": "scroll",
+  "cost": "low",
+  "webgl": 0,
+  "tones": [
+    "warm",
+    "editorial",
+    "product"
+  ],
+  "intensity": "quiet",
+  "look": "One wide photograph seen through a frame moves a little slower than the page, so the frame reads as a window onto a larger picture.",
+  "reduced": "The photograph stands.",
+  "phone": "It runs on a phone with two thirds of the travel: the photograph still moves a little slower than the page in its frame.",
+  "phoneRuns": true,
+  "maxPerPage": 1,
+  "weight": 0.3,
+  "needs": {
+    "photo": true
+  },
+  "avoidWith": [
+    "picture-develops",
+    "liquid-hover"
+  ],
+  "states": {
+    "start": {
+      "view": 0.2,
+      "wait": 300
+    },
+    "middle": {
+      "view": 0.5,
+      "wait": 300
+    },
+    "end": {
+      "view": 0.8,
+      "wait": 300
+    }
+  }
+}

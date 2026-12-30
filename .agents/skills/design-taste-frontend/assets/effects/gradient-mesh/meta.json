@@ -1,0 +1,15 @@
+{
+  "id": "gradient-mesh",
+  "name": "Gradient mesh",
+  "family": "mesh",
+  "look": "One side of the field carries the accent. A slow fold moves through the page colours. An optional grid follows the fold.",
+  "kinds": ["software", "tech", "gaming"],
+  "bestOn": ["hero", "card", "band"],
+  "motion": "slow",
+  "cost": "mid",
+  "palettes": ["light", "dark", "colour"],
+  "tones": ["tech", "product", "playful"],
+  "intensity": "quiet",
+  "webgl": 1,
+  "treatment": false
+}

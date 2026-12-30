@@ -1,0 +1,47 @@
+{
+  "tempers": ["quiet", "lively", "loud"],
+  "kinds": ["place", "service", "product", "tech", "software", "gaming"],
+  "id": "headline-arrives",
+  "name": "Headline arrives",
+  "kind": "text",
+  "fits": [
+    "hero"
+  ],
+  "trigger": "load",
+  "cost": "low",
+  "webgl": 0,
+  "tones": [
+    "editorial",
+    "warm",
+    "product",
+    "tech",
+    "playful"
+  ],
+  "intensity": "quiet",
+  "retired": "Not dealt as a moment: its look (the headline words rising out of masks, 38 ms apart) is one of the hero entrances dealt from the deck (motion.md, The hero's entrance); a moment that also moves the headline would be a second entrance.",
+  "look": "The hero headline's words rise once out of their masks, 38 ms apart, and settle; the sub-line and the buttons fade up behind them.",
+  "reduced": "The headline stands as written; nothing moves.",
+  "phone": "The headline or button stands as written.",
+  "maxPerPage": 1,
+  "weight": 0,
+  "needs": {
+    "words": "a headline of 3 to 9 words"
+  },
+  "avoidWith": [
+    "lines-rise"
+  ],
+  "states": {
+    "start": {
+      "see": true,
+      "wait": 60
+    },
+    "middle": {
+      "see": true,
+      "wait": 420
+    },
+    "end": {
+      "see": true,
+      "wait": 2200
+    }
+  }
+}

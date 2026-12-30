@@ -1,0 +1,1107 @@
+{
+ "about": "The hero types of layout v4 (references/layout-v4.md section 3), each built in this folder as hero-<id>.html and shot at 1440x900, 1024x768, 820x1180 and 390x844. A builder deals one at random by the brief's type and the material it really has: node <skill>/assets/layout/deal.mjs --type <software|product|service> --has <photo,ui,film,object,ground>. A place with a matching photograph uses hero-place.html in one of five forms. Without one it uses the statement hero. A hero takes the height of its copy from 72svh to 100svh. A large picture or product window fills the first screen. Where the next section begins in view, keep its heading and action whole. Its blocks stand on the container's two lines (x 80 and 1360 at 1440, 24 and 366 at 390) or run edge to edge; never out to one viewport edge only. The foot form allows a bottom scrim up to 35% over the lowest 40%. Dimensions are measured on the shipped demos at 1440×900 and 390×844. Quiet headline sizes are independent of --ly-scale. A dealt product window with hero--peek can extend below the fold with at least 420px visible at 1440x900.",
+ "twoLineChars": 45,
+ "twoLineCharsAbout": "A headline of up to this many characters stands on at most two lines at 1440 (layout-v4.md, Quiet sizes): check.mjs holds every hero to it, and each hero set at the quiet h1 size (--ly-h1: split, product, film, centred) takes it as its maxChars. A hero set larger (photo, editorial, word, triptych) caps lower; place, collage and statement allow more on three lines.",
+ "fields": {
+  "types": "The page types the hero suits: a weight above 0 says it suits that type (a game reads the gaming weights), 0 or none that it does not. deal.mjs deals every hero that suits the type and whose needs --has meets at one weight, away from the last 6 deals: a weight is never a preference. A place with a photograph takes the place hero in one of its five forms, without one the statement hero.",
+  "loud": "A hero dealt on a loud page only, with the reason (clean-11a item 1): its name turned or drawn as a band, or its offer in a card on the photograph. deal.mjs leaves it out of a quiet or lively page's deal (start.mjs passes the plan's --temper); --hero still prints it.",
+  "needs": "Material the hero uses. A vertical bar means either. photo is a photograph of the subject, art its artwork, ui its screen, film actual footage, object a cut-out or render, setting a game world to illustrate, and ground a flat field.",
+  "h1": "The CSS token, quiet desktop and phone sizes, leading, line limits and the longest headline tested at the quiet size (maxChars). maxCharsAt: the longest headline on two lines at a larger scale where it is not maxChars divided by the size step (1.5 large, 2.2 display).",
+  "grid": "where each block stands on the 12 columns at 1440 (from 1024 up); below 1024 everything stacks in the order given",
+  "at1440": "Measured on the desktop demo at 1440×900. Positions are relative to the page origin.",
+  "at390": "Measured on the phone demo at 390×844. Positions are relative to the page origin.",
+  "moment": "the hero's own small motion (layout.js) alongside its dealt entrance (still, fade or rise on a quiet page; see motion.md), how it rests, and what reduced motion and a phone show; 'none' means nothing more than that entrance. The page's dealt moments are apart (moments.mjs pick). On kind other (site-kind other) and on a place the hero's own loops rest (the page's moments and scene are dealt by fit, moments.mjs): the collage sets and the steps rest on their first or finished picture (pointer-driven letters and hover stay)",
+  "moments": "assets/moments/index.json ids that may be dealt onto this hero (one at most; moments.mjs pick --fits hero decides), as { id, only? }: only \"tech\" means software, AI and gaming briefs only",
+  "grounds": "assets/backgrounds/index.json ids the hero may stand on, as { id, only?, dark? }: only \"tech\" for software, AI and gaming briefs only; dark true for a dark page only",
+  "effects": "assets/effects ids the hero's visual may carry, as { id, as? }: every effect is for tech, software, AI and gaming briefs only, never a place or a local business; 'as' says where it goes when that is not the visual itself",
+  "mistakes": "what makes it fail the house's look",
+  "avoid": "the material that rules it out: with it in --has the hero is never dealt (word and statement are for briefs without a strong photograph or a film; with one, it leads)",
+  "scales": "The headline scales the template takes (quiet, large, display; missing: quiet only). deal.mjs deals one per page, evenly and away from the last page's, and the hero carries it as data-hero-scale (layout.css): quiet is the token's size, large 84px at 1440 (42px at 390), display 100px (48px): within 7vw.",
+  "aligns": "The alignments the template takes (left, centre, right), its demo's first; missing: its own fixed alignment, never dealt. Where it takes two, deal.mjs deals one and the hero carries data-hero-align.",
+  "sig": "Its composition at 1440x900, measured on its demo by sig.mjs (layout-check.js lyRules.heroSig): text (left, centre, right, or over the picture), align (the h1 lines), media (none; right, left, below or above the words; behind them), bleed (the picture edge to edge: a band, or a full-bleed photograph behind), h1 (quiet, large, display), height (short, screen, tall). sigForms: the same for each of its forms (the place forms, an across or side-by-side headline, a second alignment). The gate's hero-match FAILs a built hero whose text, media, dealt scale or dealt alignment differs."
+ },
+ "heroes": [
+  {
+   "id": "place",
+   "name": "Place in one of five dealt forms",
+   "from": "Local place recipe",
+   "demo": "hero-place.html",
+   "job": "The place hero (ST-53, ST-55, PH-47, PH-81) in the form deal.mjs deals (data-form: band, bleed, split, name, foot; layout.css 0b): the client's own photograph of the place leads the first screen, the h1, the kind of place, where and today's hours, and one filled button end on the fold, never over an empty band.",
+   "types": {
+    "place": 1
+   },
+   "needs": [
+    "photo"
+   ],
+   "h1": {
+    "token": "--ly-h1",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.104,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 48
+   },
+   "scales": [
+    "quiet",
+    "large"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "photo": "band: full bleed under the header, filling the height left by the text, with room to crop the subject in the middle; the text is on the ground below",
+    "h1": "columns 1-8 on the 1280px wrap, --hgap 40 under the photograph",
+    "aside": "columns 9-12: the sub-line, two lines at most, then one filled 48px button 24 under it",
+    "below": "the band stacks the photograph above the h1, lead and button below 1024; a phone with data-phone-fill can use the height left by the words"
+   },
+   "at1440": {
+    "hero": "900px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 1 line. Box 1280 × 57px at x 80, y 621.",
+    "lead": "18px. Box 462 × 54px at x 80, y 694."
+   },
+   "at390": {
+    "hero": "844px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 2 lines. Box 342 × 75px at x 24, y 601.",
+    "lead": "16px. Box 342 × 48px at x 24, y 700."
+   },
+   "moment": "the dealt entrance only (start.mjs plan deals it from the deck: eligible entrances in assets/motion/meta.json), then the hero rests; the page's moments and scene are dealt apart, by fit",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "paper",
+     "only": "tech"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "A busy patch behind the foot form’s text. Choose bleed when the lower-left crop cannot carry it.",
+    "a photo-led form with no suitable photograph; the dealer uses the statement hero when none is available",
+    "an empty band under the words: the band and name forms end the words on the fold",
+    "the visit block or the address inside the first screen",
+    "a stock photograph standing in for the client's own place",
+    "a picture corner that differs from the plan",
+    "two buttons, or a pill button"
+   ],
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "above",
+    "bleed": true,
+    "h1": "quiet",
+    "height": "screen"
+   },
+   "sigForms": {
+    "band": {
+     "text": "left",
+     "align": "left",
+     "media": "above",
+     "bleed": true,
+     "h1": "quiet",
+     "height": "screen"
+    },
+    "bleed": {
+     "text": "over",
+     "align": "left",
+     "media": "behind",
+     "bleed": true,
+     "h1": "quiet",
+     "height": "screen"
+    },
+    "split": {
+     "text": "left",
+     "align": "left",
+     "media": "right",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "screen"
+    },
+    "name": {
+     "text": "left",
+     "align": "left",
+     "media": "above",
+     "bleed": true,
+     "h1": "quiet",
+     "height": "screen"
+    },
+    "foot": {
+     "text": "over",
+     "align": "left",
+     "media": "behind",
+     "bleed": true,
+     "h1": "quiet",
+     "height": "screen"
+    }
+   }
+  },
+  {
+   "id": "split",
+   "name": "Split, the picture on the right",
+   "often": "one of the four forms on nearly every page (a small left headline beside a boxed picture): dealt at a fifth of a share, and kept out while another often hero is recent",
+   "from": "Stripe, Linear customer pages, Aesop, Cowboy, most hotel and clinic sites",
+   "demo": "hero-split.html",
+   "job": "Show the subject in one clear view beside a single copy stack. Check the crop of the specific item at phone width.",
+   "types": {
+    "service": 3,
+    "software": 2,
+    "gaming": 1,
+    "product": 2
+   },
+   "needs": [
+    "photo|ui|object|art|ground"
+   ],
+   "h1": {
+    "token": "--ly-h1",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.02,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 45
+   },
+   "scales": [
+    "quiet",
+    "large"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "text": "Seven columns for the headline, lead and action.",
+    "visual": "Five columns for the subject, or full width below an across headline."
+   },
+   "at1440": {
+    "hero": "900px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 2 lines. Box 737 × 119px at x 80, y 194.",
+    "lead": "18px. Box 485 × 54px at x 80, y 337.",
+    "stage": "519 × 642px at x 841, y 194."
+   },
+   "at390": {
+    "hero": "844px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 2 lines. Box 342 × 68px at x 24, y 130.",
+    "lead": "16px. Box 342 × 48px at x 24, y 222.",
+    "stage": "342 × 334px at x 24, y 486."
+   },
+   "moment": "none on a photograph; keep any essential playback control inside the working view",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "paper",
+     "only": "tech"
+    },
+    {
+     "id": "topglow",
+     "only": "tech"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "the picture out to the viewport edge (one-sided bleed)",
+    "a photograph cropped through faces",
+    "the picture above the text on a phone",
+    "a side-by-side picture narrower than five columns",
+    "the float card covering the subject",
+    "a second float card"
+   ],
+   "window": true,
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "right",
+    "bleed": false,
+    "h1": "quiet",
+    "height": "screen"
+   },
+   "sigForms": {
+    "across": {
+     "text": "left",
+     "align": "left",
+     "media": "below",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "screen"
+    },
+    "beside": {
+     "text": "left",
+     "align": "left",
+     "media": "right",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "screen"
+    }
+   }
+  },
+  {
+   "id": "photo",
+   "name": "Full-bleed photograph, the words on its calm side",
+   "loud": "a loud page only (clean-11a item 1; r27 Kalkhof's dark offer card on the photograph, \"floating\", \"gimmicky\"): its words stand in a solid box on the photograph (layout.css 2); a quiet or lively page sets its words straight on a photograph's calm side (bleed-left-stack, bleed-foot-left, the place hero's bleed form) or beside it. A lively or loud game's world variant (the world drawn edge to edge, no photograph) keeps it",
+   "often": "one of the four forms on nearly every page (a full-bleed photograph with the words on a card or its calm side): dealt at a fifth of a share, and kept out while another often hero is recent",
+   "from": "Aman, Ace Hotel, Le Labo, Cowboy, x.ai's film section",
+   "demo": "hero-photo.html",
+   "job": "One wide picture of the subject, with the words on its calm side. A game shows its world in the client's art style or builds the picture with subskills/illustrate/SKILL.md.",
+   "types": {
+    "product": 2,
+    "service": 2,
+    "gaming": 3
+   },
+   "needs": [
+    "photo|art|setting"
+   ],
+   "h1": {
+    "token": "--ly-h1-xl",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.02,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 32,
+    "maxCharsAt": {
+     "large": 22
+    }
+   },
+   "scales": [
+    "quiet",
+    "large"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "text": "Place the reading panel on the calm part of the photograph. Allow a headline box at least 54% of the wrap on a quiet desktop."
+   },
+   "at1440": {
+    "hero": "900px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 1 line. Box 774 × 65px at x 128, y 378.",
+    "lead": "18px. Box 454 × 108px at x 128, y 468."
+   },
+   "at390": {
+    "hero": "844px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 2 lines. Box 342 × 73px at x 24, y 484.",
+    "lead": "16px. Box 342 × 96px at x 24, y 582."
+   },
+   "moment": "none: the photograph is the hero",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "photo"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "words over a busy part of the picture",
+    "a box behind the words",
+    "a photograph that does not show the place or the product",
+    "a blown-up photograph under 1920px",
+    "a carousel",
+    "a scrim, gradient or veil over the photograph",
+    "words straight on a busy or pale part of the photograph",
+    "this hero on a place (a place has hero-place)"
+   ],
+   "sig": {
+    "text": "over",
+    "align": "left",
+    "media": "behind",
+    "bleed": true,
+    "h1": "large",
+    "height": "screen"
+   }
+  },
+  {
+   "id": "product",
+   "name": "Product stage with one object",
+   "often": "one of the four forms on nearly every page (a left head row above a full-width stage): dealt at a fifth of a share, and kept out while another often hero is recent",
+   "from": "Figma's hero row, Apple product pages, Cowboy, Teenage Engineering",
+   "demo": "hero-product.html",
+   "job": "The product itself under one head row. The headline stands on the left, the lead and buttons on the right. A cut-out or drawing spans the wrap, or the client's product photograph fills the stage. A game shows its own world or key art.",
+   "types": {
+    "product": 3,
+    "software": 1,
+    "gaming": 1
+   },
+   "needs": [
+    "photo|art|object"
+   ],
+   "h1": {
+    "token": "--ly-h1",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.02,
+    "lines": [
+     2,
+     2
+    ],
+    "maxChars": 45
+   },
+   "scales": [
+    "quiet",
+    "large"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "head": "Set the proposition and its action above the product across the content width.",
+    "stage": "a render or cut-out: span-12 (1280), 32 under the head, down to 24 above the fold, no box; its frame reaches 7% past the stage's top and bottom so the product fills the stage's height. A photograph: the full screen width, down to the fold, square corners"
+   },
+   "at1440": {
+    "hero": "900px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 1 line. Box 819 × 65px at x 80, y 194.",
+    "lead": "18px. Box 503 × 81px at x 80, y 275."
+   },
+   "at390": {
+    "hero": "844px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 2 lines. Box 342 × 73px at x 24, y 130.",
+    "lead": "16px. Box 342 × 72px at x 24, y 219."
+   },
+   "moment": "none: the product is the hero (hotspots only when the brief asks for them); a render is a still once make-posters.mjs has made it (live only with data-product-mode=\"live\", with its pause button)",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "paper",
+     "only": "tech"
+    },
+    {
+     "id": "topglow",
+     "only": "tech"
+    },
+    {
+     "id": "field",
+     "only": "tech"
+    }
+   ],
+   "effects": [
+    {
+     "id": "edge-glow",
+     "only": "tech"
+    },
+    {
+     "id": "spotlight-cone",
+     "only": "tech"
+    }
+   ],
+   "mistakes": [
+    "the object small in an empty stage",
+    "the object in a rounded box or on a gradient panel",
+    "the three-quarter view of a long product in the hero (the widest view fills the stage)",
+    "the object cut by the stage",
+    "words on the stage",
+    "UI cards over the product",
+    "a second object",
+    "a game's stage holding an abstract effect, a pattern or a toy object instead of its world",
+    "a game hero that never names the game"
+   ],
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "below",
+    "bleed": true,
+    "h1": "large",
+    "height": "screen"
+   }
+  },
+  {
+   "id": "editorial",
+   "name": "Editorial type with pictures in the line",
+   "from": "award-site studios and agencies (pictures set inside the headline), Pentagram, Linear's manifesto pages, architecture practices",
+   "demo": "hero-editorial.html",
+   "job": "RETIRED, never dealt: it set photographs inside the headline as pills, which breaks the house rule \"no picture inside a headline\" (CONTEXT.md). The headline is the picture: three lines of big left-aligned type across the whole container with one or two photographs set in the line as pills, whole on the first frame. The lead and the buttons dock to the foot under a hairline. For studios, practices, agencies, makers and shops with two or three strong details (never a place: it has hero-place).",
+   "types": {
+    "service": 0,
+    "product": 0,
+    "software": 0
+   },
+   "needs": [
+    "photo"
+   ],
+   "h1": {
+    "token": "--ly-h1-mega",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 0.98,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 34
+   },
+   "scales": [
+    "quiet"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "h1": "Use the full wrap. Put one or two pictures of the actual work inside the line; their size follows the headline and viewport."
+   },
+   "at1440": {
+    "hero": "671px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 1 line. Box 1280 × 63px at x 80, y 194.",
+    "lead": "18px. Box 575 × 27px at x 80, y 281."
+   },
+   "at390": {
+    "hero": "730px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 3 lines. Box 342 × 154px at x 24, y 130.",
+    "lead": "16px. Box 342 × 48px at x 24, y 308."
+   },
+   "moment": "the pills are whole on the first frame (no opening, no settle: the h1 never reflows after load) and still under the pointer; only on a loud page do letters thicken near a fine pointer, widening on a face with a width axis.",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "paper",
+     "only": "tech"
+    },
+    {
+     "id": "topglow",
+     "only": "tech"
+    },
+    {
+     "id": "grain",
+     "only": "tech"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "a picture that is mood, not the work",
+    "the headline centred",
+    "a slogan instead of what the company does",
+    "a frame under the type (then it is another hero)"
+   ],
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "below",
+    "bleed": false,
+    "h1": "display",
+    "height": "screen"
+   }
+  },
+  {
+   "id": "collage",
+   "name": "UI collage cut by its frame",
+   "from": "Linear, Attio, Ramp, Granola, Mercury (research: corner-window-bleed, 19 sites)",
+   "demo": "hero-collage.html",
+   "job": "Software: the text on the left, the product's main window on a lit ground on the right six columns, the window cut by the frame's right and bottom edges, the result shown inside the window as a toast at its lower edge (part of the screen, never a card stuck on its corner or on a phone).",
+   "types": {
+    "software": 3
+   },
+   "needs": [
+    "ui"
+   ],
+   "h1": {
+    "token": "--ly-h1-col",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.02,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 48
+   },
+   "scales": [
+    "quiet",
+    "large",
+    "display"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "text": "Seven columns for the headline, lead and action.",
+    "visual": "Five columns for the subject, or full width below an across headline."
+   },
+   "at1440": {
+    "hero": "900px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 1 line. Box 1280 × 52px at x 80, y 194.",
+    "lead": "18px. Box 416 × 54px at x 80, y 262.",
+    "stage": "1280 × 390px at x 80, y 446."
+   },
+   "at390": {
+    "hero": "844px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 3 lines. Box 342 × 103px at x 24, y 130.",
+    "lead": "16px. Box 342 × 48px at x 24, y 257.",
+    "stage": "342 × 313px at x 24, y 507."
+   },
+   "moment": "a loop inside the small card: it shows finished first, holds 1.8 s, then its three steps arrive 0.7 s apart and it holds again; restarts when the pointer enters; pause disc bottom-right; a phone holds the finished card",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "topglow",
+     "only": "tech"
+    },
+    {
+     "id": "dots",
+     "only": "tech"
+    },
+    {
+     "id": "ruled",
+     "only": "tech"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "the frame out to the viewport edge (one-sided bleed)",
+    "a window cut on all four sides",
+    "the status column cut off",
+    "more than one small card",
+    "a frosted wrapper round the window",
+    "UI text under 12px",
+    "a status chip cut by the frame's edge"
+   ],
+   "window": true,
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "below",
+    "bleed": false,
+    "h1": "quiet",
+    "height": "screen"
+   },
+   "sigForms": {
+    "across": {
+     "text": "left",
+     "align": "left",
+     "media": "below",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "screen"
+    },
+    "beside": {
+     "text": "left",
+     "align": "left",
+     "media": "right",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "screen"
+    }
+   }
+  },
+  {
+   "id": "word",
+   "name": "Display headline",
+   "from": "x.ai ('for everything you build / imagine / search'), Vercel, Stripe Sessions",
+   "demo": "hero-word.html",
+   "job": "One stable heading. Put the lead and action underneath.",
+   "types": {
+    "service": 2,
+    "software": 2,
+    "gaming": 0
+   },
+   "needs": [
+    "ground"
+   ],
+   "h1": {
+    "token": "--ly-h1-word",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 0.92,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 28,
+    "maxCharsAt": {
+     "large": 28,
+     "display": 20
+    }
+   },
+   "scales": [
+    "quiet",
+    "large",
+    "display"
+   ],
+   "aligns": [
+    "left",
+    "centre"
+   ],
+   "grid": {},
+   "at1440": {
+    "hero": "648px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 1 line. Box 1280 × 59px at x 80, y 242.",
+    "lead": "18px. Box 433 × 54px at x 80, y 325."
+   },
+   "at390": {
+    "hero": "645px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 2 lines. Box 342 × 66px at x 24, y 130.",
+    "lead": "16px. Box 342 × 48px at x 24, y 220."
+   },
+   "moment": "none",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "halo",
+     "only": "tech"
+    },
+    {
+     "id": "mist",
+     "only": "tech"
+    },
+    {
+     "id": "paper",
+     "only": "tech"
+    },
+    {
+     "id": "grain",
+     "only": "tech"
+    },
+    {
+     "id": "dots",
+     "only": "tech"
+    },
+    {
+     "id": "ruled",
+     "only": "tech"
+    },
+    {
+     "id": "liquid",
+     "only": "tech"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "a heading that moves on its own",
+    "a lead detached from its button"
+   ],
+   "avoid": [
+    "photo",
+    "film",
+    "ui",
+    "object"
+   ],
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "none",
+    "bleed": false,
+    "h1": "display",
+    "height": "short"
+   },
+   "sigForms": {
+    "align-centre": {
+     "text": "centre",
+     "align": "centre",
+     "media": "none",
+     "bleed": false,
+     "h1": "display",
+     "height": "screen"
+    }
+   }
+  },
+  {
+   "id": "film",
+   "name": "Cinema frame: the film's poster with the words on it",
+   "from": "x.ai ('Play, We recently hired a new teammate'), Apple, Cowboy, Netlify, tour operators",
+   "demo": "hero-film.html",
+   "job": "One rounded frame on the container's lines holds the film's poster, with the headline, buttons and play control on its calm foot.",
+   "types": {
+    "product": 2,
+    "service": 2,
+    "software": 1,
+    "gaming": 3
+   },
+   "needs": [
+    "film"
+   ],
+   "h1": {
+    "token": "--ly-h1",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.02,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 45
+   },
+   "scales": [
+    "quiet",
+    "large"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "frame": "span-12 (1280) from 16 under the nav to 16 above the fold",
+    "words": "Give the title at least 54% of the wrap within the reading panel. Keep the play action clear of the words.",
+    "play": "the frame's right foot, 64 in"
+   },
+   "at1440": {
+    "hero": "900px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 2 lines. Box 772 × 131px at x 160, y 444.",
+    "lead": "18px. Box 462 × 81px at x 160, y 599.",
+    "stage": "1280 × 642px at x 80, y 194."
+   },
+   "at390": {
+    "hero": "844px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 3 lines. Box 270 × 110px at x 60, y 422.",
+    "lead": "16px. Box 270 × 96px at x 60, y 556.",
+    "stage": "342 × 690px at x 24, y 130."
+   },
+   "moment": "the play control: the film plays in the frame with controls (data-film) or the control goes to the film's page; the poster never autoplays sound",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "deep",
+     "only": "tech",
+     "dark": true
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "a play button with no film behind it",
+    "words over the poster's busy part",
+    "an autoplaying film with sound",
+    "a poster that is a stock picture",
+    "the frame narrower than the container",
+    "a scrim or gradient over the film to carry white words"
+   ],
+   "sig": {
+    "text": "over",
+    "align": "left",
+    "media": "behind",
+    "bleed": false,
+    "h1": "quiet",
+    "height": "screen"
+   }
+  },
+  {
+   "id": "statement",
+   "name": "Quiet statement over a ground",
+   "from": "Anthropic, Stripe Press, Mercury, private banks and advisers",
+   "demo": "hero-statement.html",
+   "job": "One clear sentence, its lead, the action and one supplied term. A short opening may finish at 72svh.",
+   "types": {
+    "service": 3,
+    "software": 2,
+    "gaming": 0,
+    "place": 1
+   },
+   "needs": [
+    "ground"
+   ],
+   "h1": {
+    "token": "--ly-h1-quiet",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.1,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 54,
+    "maxCharsAt": {
+     "display": 24
+    }
+   },
+   "scales": [
+    "quiet",
+    "large",
+    "display"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "text": "Set the headline across the wrap from its left edge, with a shorter measure for the lead."
+   },
+   "at1440": {
+    "hero": "648px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 2 lines. Box 1280 × 141px at x 80, y 258.",
+    "lead": "18px. Box 423 × 81px at x 80, y 423."
+   },
+   "at390": {
+    "hero": "608px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 3 lines. Box 342 × 119px at x 24, y 206.",
+    "lead": "16px. Box 342 × 96px at x 24, y 349."
+   },
+   "moment": "none: the ground is a still mesh, horizon, field, halo, dusk or grain",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "horizon",
+     "only": "tech",
+     "dark": true
+    },
+    {
+     "id": "deep",
+     "only": "tech",
+     "dark": true
+    },
+    {
+     "id": "field",
+     "only": "tech"
+    },
+    {
+     "id": "halo",
+     "only": "tech"
+    },
+    {
+     "id": "dusk",
+     "only": "tech"
+    },
+    {
+     "id": "grain",
+     "only": "tech"
+    },
+    {
+     "id": "mist",
+     "only": "tech"
+    },
+    {
+     "id": "liquid",
+     "only": "tech"
+    }
+   ],
+   "effects": [
+    {
+     "id": "aurora-curtains",
+     "only": "tech"
+    },
+    {
+     "id": "grain-gradient",
+     "only": "tech"
+    },
+    {
+     "id": "soft-light-bars",
+     "only": "tech"
+    }
+   ],
+   "mistakes": [
+    "a pale wash that reads as an empty page",
+    "a ground that fights the words",
+    "the statement centred",
+    "a second visual on the hero",
+    "a lead longer than three lines",
+    "liquid-type (tech only) on a headline of more than six words: it is for a short, large one"
+   ],
+   "avoid": [
+    "photo",
+    "film",
+    "ui",
+    "object"
+   ],
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "none",
+    "bleed": false,
+    "h1": "quiet",
+    "height": "short"
+   }
+  },
+  {
+   "id": "triptych",
+   "name": "Three subjects beside the offer",
+   "from": "figma.com ('The full-stack creative canvas')",
+   "demo": "hero-triptych.html",
+   "job": "Three independent subjects share an exhibit. Place the button immediately under the lead. Use one wide working view for a single workflow.",
+   "types": {
+    "software": 2
+   },
+   "needs": [
+    "ui|photo"
+   ],
+   "h1": {
+    "token": "--ly-h1-side",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.04,
+    "lines": [
+     2,
+     2
+    ],
+    "maxChars": 34,
+    "maxCharsAt": {
+     "large": 22
+    }
+   },
+   "scales": [
+    "quiet",
+    "large"
+   ],
+   "aligns": [
+    "left"
+   ],
+   "grid": {
+    "text": "Seven columns for the headline, lead and action.",
+    "visual": "Five columns for the subject, or full width below an across headline."
+   },
+   "at1440": {
+    "hero": "900px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 2 lines. Box 737 × 133px at x 80, y 194.",
+    "lead": "18px. Box 410 × 81px at x 80, y 351."
+   },
+   "at390": {
+    "hero": "844px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 2 lines. Box 342 × 75px at x 24, y 130.",
+    "lead": "16px. Box 342 × 72px at x 24, y 229."
+   },
+   "moment": "the sets crossfade (0.7 s) every 2.8 s through ui.loop with its pause disc; nothing moves inside a set; a phone holds set one",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "paper",
+     "only": "tech"
+    },
+    {
+     "id": "topglow",
+     "only": "tech"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "pieces that slide, scale or tilt",
+    "a piece cut by the collage's edge",
+    "more than five pieces in a set",
+    "a set that resizes",
+    "the button a different style from the page's primary",
+    "a piece over another piece's text",
+    "the pause disc on empty ground or over text"
+   ],
+   "sig": {
+    "text": "left",
+    "align": "left",
+    "media": "right",
+    "bleed": false,
+    "h1": "quiet",
+    "height": "screen"
+   },
+   "sigForms": {
+    "across": {
+     "text": "left",
+     "align": "left",
+     "media": "below",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "screen"
+    },
+    "beside": {
+     "text": "left",
+     "align": "left",
+     "media": "right",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "screen"
+    }
+   }
+  },
+  {
+   "id": "centred",
+   "name": "Centred headline over one window (x.ai's hero)",
+   "often": "one of the four forms on nearly every page (a headline above a full-width product window): dealt at a fifth of a share, and kept out while another often hero is recent",
+   "from": "x.ai ('Meet Grok Bot'), Cursor, Raycast, Vercel",
+   "demo": "hero-centred.html",
+   "job": "A centred headline, lead and actions above one complete product window. Keep the example and its result in reading order on both widths.",
+   "types": {
+    "software": 3
+   },
+   "needs": [
+    "ui"
+   ],
+   "h1": {
+    "token": "--ly-h1",
+    "size": [
+     64,
+     36
+    ],
+    "leading": 1.02,
+    "lines": [
+     2,
+     3
+    ],
+    "maxChars": 45,
+    "maxCharsAt": {
+     "large": 20
+    }
+   },
+   "scales": [
+    "quiet",
+    "large"
+   ],
+   "aligns": [
+    "centre",
+    "left"
+   ],
+   "grid": {
+    "text": "Centre the copy in 80% of the content width.",
+    "frame": "Span the wrap, with the product window in normal flow."
+   },
+   "at1440": {
+    "hero": "987px tall. Content edges at x 80 and 1360.",
+    "h1": "64px on 1 line. Box 1024 × 65px at x 208, y 200.",
+    "lead": "18px. Box 791 × 54px at x 324, y 277.",
+    "stage": "1280 × 484px at x 80, y 407."
+   },
+   "at390": {
+    "hero": "1063px tall. Content edges at x 24 and 366.",
+    "h1": "36px on 2 lines. Box 342 × 73px at x 24, y 186.",
+    "lead": "16px. Box 342 × 96px at x 24, y 271.",
+    "stage": "342 × 492px at x 24, y 499."
+   },
+   "moment": "a loop inside the window: the question stays, the tool line, the answer and the actions arrive about 0.9 s apart, hold 2.4 s, play again",
+   "moments": [],
+   "grounds": [
+    {
+     "id": "deep",
+     "only": "tech"
+    },
+    {
+     "id": "topglow",
+     "only": "tech"
+    }
+   ],
+   "effects": [],
+   "mistakes": [
+    "a third button",
+    "a frame wider than the container",
+    "a fade over the example",
+    "hiding the result on a phone"
+   ],
+   "window": true,
+   "sig": {
+    "text": "centre",
+    "align": "centre",
+    "media": "below",
+    "bleed": false,
+    "h1": "quiet",
+    "height": "tall"
+   },
+   "sigForms": {
+    "align-left": {
+     "text": "left",
+     "align": "left",
+     "media": "below",
+     "bleed": false,
+     "h1": "quiet",
+     "height": "tall"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,57 @@
+{
+  "tempers": ["loud"],
+  "kinds": ["place", "service", "product", "tech", "software", "gaming"],
+  "id": "word-highlight",
+  "name": "Statement lights up",
+  "kind": "scroll",
+  "fits": [
+    "statement"
+  ],
+  "trigger": "scroll",
+  "cost": "low",
+  "webgl": 0,
+  "tones": [
+    "warm",
+    "editorial",
+    "product",
+    "tech",
+    "playful"
+  ],
+  "intensity": "quiet",
+  "look": "A complete statement paragraph stands in readable muted ink. Words take full ink in reading order as it crosses the middle of the screen.",
+  "reduced": "The statement in ink.",
+  "phone": "The full paragraph stays in flow with the same change of ink. Reduced motion holds the final colour.",
+  "maxPerPage": 1,
+  "weight": 1.6,
+  "needs": {
+    "words": "One existing statement of 12 to 40 words in a lead or statement paragraph (.mo-wh__text on a <p>), never on an h2: an h2 holds 8 words at most.",
+    "carry": [
+      "words"
+    ]
+  },
+  "text": {
+    "words": [
+      12,
+      40
+    ],
+    "sel": ".mo-wh__text, p"
+  },
+  "avoidWith": [
+    "giant-type-pass"
+  ],
+  "states": {
+    "start": {
+      "view": 0.22,
+      "wait": 350
+    },
+    "middle": {
+      "view": 0.5,
+      "wait": 350
+    },
+    "end": {
+      "view": 0.72,
+      "wait": 350
+    }
+  },
+  "phoneRuns": true
+}

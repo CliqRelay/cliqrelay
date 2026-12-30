@@ -1,0 +1,581 @@
+{
+ "note": "Credits for the photographs in this folder. Print them on the page (a credits line or an Image credits dialog), and write \"adapted\" after any photograph shown through an effect or a colour grade.",
+ "photos": [
+  {
+   "file": "photo-465.jpg",
+   "id": "465",
+   "alt": "Dark rocky peak emerging from thick white cloud",
+   "by": "Paula Vermeulen",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/_f2m3mEkaaU",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-1081.jpg",
+   "id": "1081",
+   "alt": "Stepped white modern building corner rising into a pale blue sky",
+   "by": "Julien Moreau",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/688Fna1pwOQ",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-c8.jpg",
+   "id": "c8",
+   "alt": "Milk poured into a cream cup of latte art held in one hand, warm bokeh behind",
+   "by": "Kim Sanso",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Latte_art_3.jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-855.jpg",
+   "id": "855",
+   "alt": "Small figure walking past a huge bright yellow wall",
+   "by": "Rodion Kutsaev",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/IJ25m7fXqtk",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-1068.jpg",
+   "id": "1068",
+   "alt": "Small plant in a vase on a white table against a blue wall",
+   "by": "Padurariu Alexandru",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/iNmouRApXYM",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-c823.jpg",
+   "id": "c823",
+   "alt": "Overlapping sheets of pale grey-green card scattered at angles, seen from above, with soft shadows along their edges",
+   "by": "Brandi Redd",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Scattered_white_paper_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-c7.jpg",
+   "id": "c7",
+   "alt": "Close-up of rosetta latte art in a white cup and saucer on a grey slate table",
+   "by": "Drew Coffman",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Latte_art_on_cappuccino_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-c166.jpg",
+   "id": "c166",
+   "alt": "Cappuccino dusted with cinnamon in a white cup on a square saucer, croissant and water glass behind, window light",
+   "by": "Katerina Pavlickova",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Breakfast_on_a_table_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-c96.jpg",
+   "id": "c96",
+   "alt": "Hot water poured from a copper gooseneck kettle into a pour-over dripper, jars and cups on a pale table, seen from above",
+   "by": "Kim Sanso",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Manual_drip_(pour-over)_coffee.jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61660576.jpg",
+   "id": "m61660576",
+   "alt": "Copper wire basket of courgettes, yellow squash and tomatoes on a dark wooden counter",
+   "by": "Brooke Cagle",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Healthy_Harvest_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61757972.jpg",
+   "id": "m61757972",
+   "alt": "Woven basket of groceries on a dark floor: asparagus, avocados, yellow peppers and tomatoes",
+   "by": "Leonie Wise",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Healthy_Grocery_Shopping_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-559.jpg",
+   "id": "559",
+   "alt": "Snow-covered lane lined with bare frosted trees",
+   "by": "Ali Inay",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/yNaGxHqjOuw",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-beans-hand.jpg",
+   "id": "commons-beans-hand",
+   "alt": "A hand reaching for a heap of roasted coffee beans on a white table",
+   "by": "www.Pixel.la Free Stock Photos",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Beans-coffee-hand-morning_(24326707285).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-949.jpg",
+   "files": [
+    "photo-949.jpg"
+   ],
+   "id": "949",
+   "alt": "White spiral atrium with a glass dome skylight, seen from below",
+   "by": "Drew Patrick Miller",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/VLT62-JzddA",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-954.jpg",
+   "files": [
+    "photo-954.jpg"
+   ],
+   "id": "954",
+   "alt": "Narrow opening in a white wall revealing a white staircase",
+   "by": "Todd Quackenbush",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/JJB_K8aCPU4",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-887.jpg",
+   "files": [
+    "photo-887.jpg"
+   ],
+   "id": "887",
+   "alt": "White apartment block facade with repeating balconies and windows",
+   "by": "Roman Kraft",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/7sMHTVJ0OTA",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-c325.jpg",
+   "id": "c325",
+   "alt": "Shadow of a window frame and potted plants falling on a sheer cream curtain in soft daylight",
+   "by": "Steinar Engeland",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Window_frame_shadow_on_a_curtain_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61880133.jpg",
+   "id": "m61880133",
+   "alt": "Cushions on a window seat under a white blind, a small lamp on the sill",
+   "by": "Irene van der Poel",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Cozy_bed_by_a_windowsill_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61713028.jpg",
+   "id": "m61713028",
+   "alt": "Espresso running from a bottomless portafilter at a chrome machine",
+   "by": "Blake Richard Verdoorn",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Latte_in_a_coffee_machine_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m62054123.jpg",
+   "id": "m62054123",
+   "alt": "A hand sorting green coffee beans in a wide basket",
+   "by": "Joshua Newton",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Joshua_Newton_2016-10-01_(Unsplash_XpyD7z6AP4g).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61712989.jpg",
+   "id": "m61712989",
+   "alt": "Roasted beans turning in a roaster's cooling tray under the stirring arm",
+   "by": "Alex Jones",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Alex_Jones_2014_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-c140.jpg",
+   "id": "c140",
+   "alt": "A hand locking a portafilter as espresso streams into a white cup at a chrome machine, dark moody light",
+   "by": "Chevanon Photography",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Close-up_of_Hand_Holding_Coffee_Machine_-_Credit_to_http_homedust.com_(42368420594).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-923.jpg",
+   "id": "923",
+   "alt": "Misty autumn forest path covered in red fallen leaves",
+   "by": "Sebastian Unrau",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/CoD2Q92UaEg",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-650.jpg",
+   "id": "650",
+   "alt": "Road curving past dark pine forest into fog",
+   "by": "Lou Levit",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/_6xC5v5fLpU",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-509.jpg",
+   "id": "509",
+   "alt": "Tall waterfall pouring over a green mossy cliff into mist",
+   "by": "Jeff Sheldon",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/SdSc4sWVMRU",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-m61713103.jpg",
+   "id": "m61713103",
+   "alt": "Filter coffee dripping into a glass server on a scale, kettles behind, warm low light",
+   "by": "Thomas Martinsen",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Drip_brewing_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61663184-1800.webp",
+   "files": [
+    "photo-m61663184-1200.webp",
+    "photo-m61663184-1800.webp",
+    "photo-m61663184-780x975.webp"
+   ],
+   "id": "m61663184",
+   "alt": "Rows of pains au chocolat on bakery trays",
+   "by": "Mink Mingle",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Mink_Mingle_2017_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61660046-1200.webp",
+   "files": [
+    "photo-m61660046-300.webp",
+    "photo-m61660046-600.webp",
+    "photo-m61660046-1200.webp"
+   ],
+   "id": "m61660046",
+   "alt": "Croissants on a baking tray just out of the oven",
+   "by": "Olia Gozha",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Rivne,_Ukraine_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61681452-1200.webp",
+   "files": [
+    "photo-m61681452-300.webp",
+    "photo-m61681452-600.webp",
+    "photo-m61681452-1200.webp"
+   ],
+   "id": "m61681452",
+   "alt": "Hand plane resting on a board among curled wood shavings",
+   "by": "fireskystudios.com",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Shaving_wood_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61879398-1800.webp",
+   "files": [
+    "photo-m61879398-1200.webp",
+    "photo-m61879398-1800.webp"
+   ],
+   "id": "m61879398",
+   "alt": "White pillows on a bed against a dark blue wall with a brass bedside lamp",
+   "by": "Rhema Kallianpur",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Bedside_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61638395-1800.webp",
+   "files": [
+    "photo-m61638395-1200.webp",
+    "photo-m61638395-1800.webp"
+   ],
+   "id": "m61638395",
+   "alt": "Lodge dining room with tall windows facing snowy mountains",
+   "by": "Raphael Schaller",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Adventure_in_an_empty_hotel_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61809166-300.webp",
+   "files": [
+    "photo-m61809166-300.webp"
+   ],
+   "id": "m61809166",
+   "alt": "White tulips laid on brown paper on a wooden bench",
+   "by": "Roman Kraft",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Roman_Kraft_2016-10-12_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61805384-300.webp",
+   "files": [
+    "photo-m61805384-300.webp"
+   ],
+   "id": "m61805384",
+   "alt": "Pink and white peonies in a vase on a green checked cloth",
+   "by": "Alisa Anton",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Alisa_Anton_2016-06-20_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61808808-300.webp",
+   "files": [
+    "photo-m61808808-300.webp"
+   ],
+   "id": "m61808808",
+   "alt": "Buckets of red and white carnations at a flower stall",
+   "by": "Alisa Anton",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Roses_at_the_florists_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61362458-300.webp",
+   "files": [
+    "photo-m61362458-300.webp"
+   ],
+   "id": "m61362458",
+   "alt": "Pink roses in a white tub on a wooden floor",
+   "by": "Roman Kraft",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Roman_Kraft_2016_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61805416-300.webp",
+   "files": [
+    "photo-m61805416-300.webp"
+   ],
+   "id": "m61805416",
+   "alt": "Pink hydrangea in a glass vase on a wooden table with a checked cloth",
+   "by": "Alisa Anton",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Alisa_Anton_2016-09-22_(Unsplash_pVfvdZZ2pnc).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61806629-300.webp",
+   "files": [
+    "photo-m61806629-300.webp"
+   ],
+   "id": "m61806629",
+   "alt": "Purple stocks in a white enamel jug against a grey wall",
+   "by": "Annie Spratt",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Annie_Spratt_2016-07-14_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61810283-300.webp",
+   "files": [
+    "photo-m61810283-300.webp"
+   ],
+   "id": "m61810283",
+   "alt": "White and pink tulips in a white jug on a white table",
+   "by": "Brooke Lark",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:A_Kiss_of_Pink_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61808496-300.webp",
+   "files": [
+    "photo-m61808496-300.webp"
+   ],
+   "id": "m61808496",
+   "alt": "Daisies in a glass by a bright window",
+   "by": "Rodion Kutsaev",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Fresh-cut_chamomile_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m58812107-300.webp",
+   "files": [
+    "photo-m58812107-300.webp"
+   ],
+   "id": "m58812107",
+   "alt": "Heart-shaped leaf in a small glass vase on white",
+   "by": "Sarah Dorweiler",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Still_1_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61805714-300.webp",
+   "files": [
+    "photo-m61805714-300.webp"
+   ],
+   "id": "m61805714",
+   "alt": "Bunch of eucalyptus in a paper wrap on white",
+   "by": "Helena Hertz",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Floral_Delivery_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61777844-300.webp",
+   "files": [
+    "photo-m61777844-300.webp"
+   ],
+   "id": "m61777844",
+   "alt": "Wrapped bouquet of peach roses on a white cloth",
+   "by": "Lizzie",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Pink_carnation_bouquets_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61807491-300.webp",
+   "files": [
+    "photo-m61807491-300.webp"
+   ],
+   "id": "m61807491",
+   "alt": "Hands holding a bunch of pink and white tulips",
+   "by": "rawpixel.com",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Woman_holding_a_bouquet_of_tulips_(Rawpixel.com_2017-04-27_Unsplash_pgi0LPOM_FI).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61806738-300.webp",
+   "files": [
+    "photo-m61806738-300.webp"
+   ],
+   "id": "m61806738",
+   "alt": "Single monstera leaf in a clear glass vase on white",
+   "by": "Sarah Dorweiler",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Sarah_Dorweiler_2016-08-13_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61710013-300.webp",
+   "files": [
+    "photo-m61710013-300.webp"
+   ],
+   "id": "m61710013",
+   "alt": "Bright bouquet in a tall glass vase against a white shutter",
+   "by": "Math",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Flower_Vase_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m62050585-600.webp",
+   "files": [
+    "photo-m62050585-600.webp"
+   ],
+   "id": "m62050585",
+   "alt": "White kitchen with black pendant lamps and two stools at the counter",
+   "by": "Naomi Hébert",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Kitchen_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m61853899-600.webp",
+   "files": [
+    "photo-m61853899-600.webp"
+   ],
+   "id": "m61853899",
+   "alt": "Loft living room with a grey sofa against an old brick wall",
+   "by": "Justin Schüler",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Budapest_Apartment_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m62125506-600.webp",
+   "files": [
+    "photo-m62125506-600.webp"
+   ],
+   "id": "m62125506",
+   "alt": "Bright living room with a blue sofa, a herringbone floor and tall windows",
+   "by": "Jarosław Ceborski",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Living_room_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-m62119968-600.webp",
+   "files": [
+    "photo-m62119968-600.webp"
+   ],
+   "id": "m62119968",
+   "alt": "Open kitchen drawer with wooden dividers holding cutlery",
+   "by": "Jarosław Ceborski",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Kitchen_drawer_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+.cx-logos { position: relative; display: grid; justify-items: center; gap: var(--s-6); text-align: center; padding-inline: 44px; }
+.cx-logos__title { margin: 0; font-size: var(--t-small); color: var(--muted); }
+.cx-logos__row {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: clamp(28px, 4.5vw, 64px); row-gap: var(--s-5);
+  margin: 0; padding: 4px 8px; list-style: none;
+}
+.cx-logos__row li {
+  display: inline-flex; align-items: center; gap: 10px; color: color-mix(in oklab, var(--ink) 62%, var(--bg));
+  font: 600 20px/1 var(--font-display); letter-spacing: -0.02em;
+}
+.cx-logos__row .cx-mark { width: 24px; height: 24px; flex: none; fill: currentColor; }
+@media (max-width: 639px) {
+  .cx-logos { padding-inline: 0; padding-bottom: 48px; }
+  .cx-logos__row { display: grid; grid-template-columns: repeat(2, auto); justify-content: center; column-gap: 40px; }
+  .cx-logos__row li { font-size: 18px; }
+}

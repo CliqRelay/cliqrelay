@@ -1,0 +1,52 @@
+{
+  "tempers": ["quiet", "lively", "loud"],
+  "kinds": ["place", "service", "product", "tech", "software", "gaming"],
+  "id": "pinned-chapters",
+  "name": "Pinned chapters",
+  "kind": "scroll",
+  "fits": [
+    "section"
+  ],
+  "trigger": "scroll",
+  "cost": "low",
+  "webgl": 0,
+  "tones": [
+    "product",
+    "editorial",
+    "tech",
+    "warm"
+  ],
+  "intensity": "lively",
+  "look": "Each step depends on the last and shows a distinct result. For independent details use a compact list or captioned views side by side.",
+  "reduced": "Each step stays with its text and complete visual. Desktop uses two columns and phones stack them.",
+  "phone": "Each complete step and its picture follow in order.",
+  "phoneRuns": true,
+  "maxPerPage": 1,
+  "weight": 1,
+  "needs": {
+    "words": "2 to 4 steps, a title and two lines each",
+    "pictures": "one picture or screen per step",
+    "carry": [
+      "steps"
+    ]
+  },
+  "avoidWith": [
+    "closing-lift",
+    "line-carries-colour",
+    "photo-chapters"
+  ],
+  "states": {
+    "start": {
+      "p": 0.08,
+      "wait": 900
+    },
+    "middle": {
+      "p": 0.5,
+      "wait": 900
+    },
+    "end": {
+      "p": 0.92,
+      "wait": 900
+    }
+  }
+}

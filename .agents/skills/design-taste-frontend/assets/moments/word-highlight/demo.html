@@ -1,0 +1,61 @@
+<!doctype html>
+<html data-temper="lively" data-type="software" lang="en" data-radius="soft" data-ground="sage">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statement lights up · moment demo</title>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="../moments.js"><link rel="modulepreload" href="../lib.js"><link rel="modulepreload" href="moment.js">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500&family=Hanken+Grotesk:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../system.css">
+<link rel="stylesheet" href="../_demo/demo.css">
+<link rel="stylesheet" href="../../layout/layout.css">
+<link rel="stylesheet" href="moment.css">
+<style>
+  :root { --p-bg: #0f1411; --p-surface: #182019; --p-ink: #ece9df; --p-muted: #9fa798; --p-accent: #d7e26b; --p-accent-ink: #0f1411; --p-action: #ece9df; --p-action-ink: #0f1411;
+          --p-inv-bg: #ece9df; --p-inv-surface: #ffffff; --p-inv-ink: #0f1411; --p-inv-muted: #555c52; --p-inv-accent: #4f6238; --p-inv-accent-ink: #ffffff; --p-inv-action: #0f1411; --p-inv-action-ink: #ffffff;
+          --font-display: "Schibsted Grotesk", system-ui, sans-serif; --font-text: "Hanken Grotesk", system-ui, sans-serif; --display-weight: 400; }
+  #record .frame { margin-top: var(--head-gap); }
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap nav__bar">
+  <a class="nav__logo" href="#top">Relay</a>
+  <nav class="nav__links" aria-label="Main"><a class="nav__link" href="#top">Jobs</a><a class="nav__link" href="#record">Activity</a></nav>
+  <div class="nav__actions"><a class="btn btn--primary btn--sm" href="mailto:hello@relay.example">Contact Relay</a></div>
+</div></header>
+<main id="top">
+  <section class="hero hero--split"><div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-6"><h1>Give an agent a job, not a prompt</h1><p class="hero__lead">Relay runs the inbox, tickets and weekly report. Follow 14 support tickets and sign off the replies.</p><div class="btn-row"><a class="btn btn--primary" href="mailto:hello@relay.example">Contact Relay</a><a class="btn btn--secondary" href="#record">View activity</a></div></div>
+      <div data-ui class="hero__media demo-lit demo-window span-6 start-7"><div class="dw ui">
+          <div class="dw__bar"><i></i><i></i><i></i><span>Relay · Jobs</span></div>
+          <div class="dw__body">
+            <div class="dw__side"><span class="on">Running</span><span>Done</span><span>Review</span><span>Settings</span></div>
+            <div class="dw__main"><h4>Running now</h4>
+              <div class="dw__row"><div><b>Support queue · Zendesk</b><span>14 tickets answered since 9:00</span></div><span class="dw__tag">Working</span></div>
+              <div class="dw__row"><div><b>Weekly report · Finance</b><span>Reading the ledger export</span></div><span class="dw__tag">Working</span></div>
+              <div class="dw__row"><div><b>Onboarding emails · Sales</b><span>3 drafts waiting for you</span></div><span class="dw__tag">Review</span></div>
+            </div>
+          </div>
+        </div></div>
+    </div></div></section>
+  <section id="record" class="section"><div class="wrap">
+    <h2>A record of every job</h2>
+    <p class="mo-wh__text" data-moment="word-highlight">Relay keeps a complete record of the work that happens between your tools, so nothing it does is out of sight.</p>
+    <p>Each job keeps a log of what Relay read, wrote and sent, so a manager can check the day's work.</p>
+    <div class="frame" id="audit-log"><div class="dw ui"><div class="dw__bar"><span>Relay activity</span></div><div class="dw__main"><h3>Tuesday</h3><div class="dw__row"><b>Support queue read</b><span>09:02</span></div><div class="dw__row"><b>Replies prepared</b><span>09:12</span></div><div class="dw__row"><b>Manager approved replies</b><span>09:40</span></div></div></div></div>
+  </div>
+  </section>
+<section class="section closing" data-family="closing-action"><div class="wrap">
+    <div class="closing__cta"><div class="section-head--split"><div><h2>Discuss your team’s workflow</h2></div><a class="btn btn--primary" href="mailto:hello@relay.example">Contact Relay</a></div></div>
+  </div>
+</section>
+</main>
+<footer class="footer" aria-label="Footer"><div class="wrap">
+    <div class="closing__links"><div class="footer__legal"><a href="#top">Relay</a><a href="#record">Activity log</a></div></div>
+  </div></footer>
+<script type="module" src="../../system.js"></script>
+<script type="module" src="../moments.js"></script>
+</body>
+</html>

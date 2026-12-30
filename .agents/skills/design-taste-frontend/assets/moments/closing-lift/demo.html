@@ -1,0 +1,65 @@
+<!doctype html>
+<html data-temper="lively" data-type="service" lang="en" data-radius="soft" data-ground="sky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closing lift · moment demo</title>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="../moments.js"><link rel="modulepreload" href="../lib.js"><link rel="modulepreload" href="moment.js">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500&family=Hanken+Grotesk:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../system.css">
+<link rel="stylesheet" href="../_demo/demo.css">
+<link rel="stylesheet" href="../../layout/layout.css">
+<link rel="stylesheet" href="moment.css">
+<style>
+  :root { --p-bg: #ffffff; --p-surface: #f2f4f6; --p-ink: #14181c; --p-muted: #4a5058; --p-accent: #1f6f8b; --p-accent-ink: #ffffff; --p-action: #14181c; --p-action-ink: #ffffff;
+          --font-display: "Schibsted Grotesk", system-ui, sans-serif; --font-text: "Hanken Grotesk", system-ui, sans-serif; --display-weight: 400; }
+  .faq { max-width: 760px; }
+  .demo-footer--dark { background: #14181c; color: #9aa3ad; border: 0; }
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap nav__bar">
+  <a class="nav__logo" href="#top">Northbound</a>
+  <nav class="nav__links" aria-label="Main"><a class="nav__link" href="#top">Rides</a><a class="nav__link" href="#questions">Questions</a><a class="nav__link" href="#dates">Dates</a></nav>
+  <div class="nav__actions"><a class="btn btn--primary btn--sm" href="mailto:rides@northbound.example">Ask about a date</a></div>
+</div></header>
+<main id="top">
+  <section class="hero hero--split"><div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-6"><h1>Rides on the north coast road</h1><p class="hero__lead">Guided rides: three days, two guesthouses, a van for your bags. Groups of eight, May to September.</p><div class="btn-row"><a class="btn btn--primary" href="#dates">See the dates</a><a class="btn btn--secondary" href="#questions">Bike hire</a></div></div>
+      <div class="hero__media span-6 start-7"><img src="../_demo/photo-702-tall.jpg" alt="The pass road above the tree line" width="1000" height="1400"></div>
+    </div></div></section>
+  <div data-moment="closing-lift" data-moment-opts='{"settle": 1.18, "focus": "50% 60%"}'>
+    <section id="questions" class="section mo-cl__sheet">
+      <div class="wrap container">
+        <div class="section-head"><h2>Questions before you book</h2></div>
+        <div class="faq">
+          <div class="faq__item"><h3>How fit do I need to be?</h3><p>You ride 30 to 62 km a day at a conversational pace, with one climb on day one. Anyone who rides a few hours a week will be fine.</p></div>
+          <div class="faq__item"><h3>Can I bring my own bike?</h3><p>Yes. The van carries bags only, so the bike rides every day. We also hire road and gravel bikes for €45 a day.</p></div>
+          <div class="faq__item"><h3>What if the weather turns?</h3><p>We ride in rain. In a storm the day's stage goes by van and the guesthouse keeps the room.</p></div>
+          <div class="faq__item"><h3>How do I get to the start?</h3><p>The ride starts at the station in Bergen at 10:00 on the first day and ends at a station on the same line.</p></div>
+        </div>
+      </div>
+    </section>
+    <section class="mo-cl__under" id="dates">
+      <img class="layer mo-cl__img" src="../_demo/photo-640.jpg" alt="The beach at the end of the coast road" width="1800" height="1200">
+      <div class="wrap"><div class="mo-cl__band">
+        <h2>Ride the north coast this summer</h2>
+        <p>Eight dates from May to September. Groups of eight, from €640 a person.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="mailto:rides@northbound.example">Ask about a date</a></div>
+      </div></div>
+    </section>
+  </div>
+<section class="section closing" data-family="closing-action"><div class="wrap">
+    <div class="closing__cta"><div class="section-head--split"><div><h2>Talk to the ride team</h2></div><a class="btn btn--primary btn--xl" href="mailto:rides@northbound.example">Ask about a date</a></div></div>
+  </div>
+</section>
+</main>
+<footer class="footer" aria-label="Footer"><div class="wrap">
+    <div class="closing__links"><div class="footer__legal"><a href="#top">Northbound</a><span>Photographs by Dominik Schröder and Sarah Bürvenich on Unsplash.</span></div></div>
+  </div></footer>
+<script type="module" src="../../system.js"></script>
+<script type="module" src="../moments.js"></script>
+</body>
+</html>
