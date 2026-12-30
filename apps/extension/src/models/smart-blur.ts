@@ -43,11 +43,13 @@ export const defaultSmartBlurSettings: SmartBlurSettings = {
   },
 };
 
-export const isSmartBlurActive = (settings: SmartBlurSettings): boolean =>
+export const isAutomaticSmartBlurActive = (settings: SmartBlurSettings): boolean =>
   settings.enabled && smartBlurPresetKeys.some((key) => settings.presets[key]);
 
 export const enabledSmartBlurPresetKeys = (settings: SmartBlurSettings): SmartBlurPresetKey[] =>
-  isSmartBlurActive(settings) ? smartBlurPresetKeys.filter((key) => settings.presets[key]) : [];
+  isAutomaticSmartBlurActive(settings)
+    ? smartBlurPresetKeys.filter((key) => settings.presets[key])
+    : [];
 
 export const smartBlurPickModeSchema = z.boolean();
 

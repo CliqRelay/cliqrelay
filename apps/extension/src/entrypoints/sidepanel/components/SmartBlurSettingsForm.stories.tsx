@@ -118,7 +118,11 @@ export const EnabledWithNoPresetsShowsWarning: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByText("Active")).toBeNull();
-    await expect(canvas.getByText(/Enabled with no presets/)).toBeVisible();
+    await expect(
+      canvas.getByText(
+        "Enabled with no presets — automatic blur is off, but manual picking still works.",
+      ),
+    ).toBeVisible();
   },
 };
 

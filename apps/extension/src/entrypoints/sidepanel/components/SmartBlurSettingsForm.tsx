@@ -11,10 +11,13 @@ import { cn } from "@/lib/utils";
 import type { SmartBlurSettings } from "@/models";
 import {
   defaultSmartBlurSettings,
-  isSmartBlurActive,
+  isAutomaticSmartBlurActive,
   smartBlurPresets,
   smartBlurSettingsSchema,
 } from "@/models";
+
+const NO_PRESETS_WARNING =
+  "Enabled with no presets — automatic blur is off, but manual picking still works.";
 
 export type SmartBlurSettingsFormProps = {
   settings: SmartBlurSettings | undefined;
@@ -69,7 +72,7 @@ export function SmartBlurSettingsForm({
   }, [settings, isSubmitting, form]);
 
   const isSettingsVariant = variant === "settings";
-  const active = isSmartBlurActive(values);
+  const active = isAutomaticSmartBlurActive(values);
   const hasAnyPreset = smartBlurPresets.some(({ key }) => values.presets[key]);
   const enabledPresetCount = smartBlurPresets.filter(({ key }) => values.presets[key]).length;
   const showWarning = values.enabled && !hasAnyPreset;
@@ -234,14 +237,10 @@ export function SmartBlurSettingsForm({
         (isSettingsVariant ? (
           <div className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2.5 ring-1 ring-amber-500/25 ring-inset">
             <AlertTriangle className="mt-px size-3.5 shrink-0 text-amber-600" />
-            <p className="text-[11px] leading-relaxed text-amber-700">
-              Enabled with no presets — automatic blur is off, but manual picking still works.
-            </p>
+            <p className="text-[11px] leading-relaxed text-amber-700">{NO_PRESETS_WARNING}</p>
           </div>
         ) : (
-          <p className="text-[11px] leading-relaxed text-amber-600">
-            Enabled with no presets — automatic blur is off, but manual picking still works.
-          </p>
+          <p className="text-[11px] leading-relaxed text-amber-600">{NO_PRESETS_WARNING}</p>
         ))}
 
       {updateError && (

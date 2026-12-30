@@ -1,5 +1,5 @@
 import type { SmartBlurSettings } from "@/models";
-import { defaultSmartBlurSettings, isSmartBlurActive } from "@/models";
+import { defaultSmartBlurSettings, isAutomaticSmartBlurActive } from "@/models";
 import type { GetSettings, WatchSettings } from "@/services/settings/settings.service";
 
 export type SmartBlurState = {
@@ -52,7 +52,7 @@ export const createSmartBlurState = ({
 
   return {
     getSnapshot: () => snapshot,
-    isActive: () => isSmartBlurActive(snapshot),
+    isActive: () => isAutomaticSmartBlurActive(snapshot),
     watch: (listener) => {
       listeners.add(listener);
       return () => {
