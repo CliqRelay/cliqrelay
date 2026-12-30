@@ -40,6 +40,26 @@ function BlurSaveHarness({ onUpdate }: { onUpdate?: (description: string | null)
   );
 }
 
+function FailingBlurSaveHarness() {
+  const [description, setDescription] = useState<string | null>("Existing description");
+  const [isEditing, setIsEditing] = useState(false);
+  return (
+    <GuideEditableDescription
+      description={description}
+      isEditMode
+      onUpdate={(value) => {
+        setDescription(value);
+        return new Promise<boolean>((_resolve, reject) =>
+          setTimeout(() => reject(new Error("Failed to save")), 500),
+        );
+      }}
+      isEditing={isEditing}
+      onStartEditing={() => setIsEditing(true)}
+      onStopEditing={() => setIsEditing(false)}
+    />
+  );
+}
+
 function UnmountSaveHarness({ onUpdate }: { onUpdate?: (description: string | null) => void }) {
   const [description, setDescription] = useState<string | null>("Existing description");
   const [isEditing, setIsEditing] = useState(false);
@@ -99,6 +119,25 @@ export const SavesOnBlurNotWhileTyping: Story = {
     await expect(args.onUpdate).toHaveBeenCalledTimes(1);
     await expect(args.onUpdate).toHaveBeenCalledWith("New description");
     await expect(canvas.getByText("New description")).toBeInTheDocument();
+  },
+};
+
+export const RollsBackOnBlurWhenSaveFails: Story = {
+  render: () => <FailingBlurSaveHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText("Existing description"));
+    const input = canvas.getByRole("textbox");
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Unsaved description");
+    await userEvent.tab();
+
+    await expect(canvas.getByText("Unsaved description")).toBeInTheDocument();
+
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    await expect(canvas.getByText("Existing description")).toBeInTheDocument();
   },
 };
 

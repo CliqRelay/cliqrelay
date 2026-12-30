@@ -67,6 +67,24 @@ function BlurSaveHarness({ onUpdate }: { onUpdate?: (title: string) => void }) {
   );
 }
 
+function FailingBlurSaveHarness() {
+  const [title, setTitle] = useState("My guide");
+  const [isEditing, setIsEditing] = useState(false);
+  return (
+    <GuideEditableTitle
+      title={title}
+      isEditMode
+      onUpdate={(value) => {
+        setTitle(value);
+        return new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 500));
+      }}
+      isEditing={isEditing}
+      onStartEditing={() => setIsEditing(true)}
+      onStopEditing={() => setIsEditing(false)}
+    />
+  );
+}
+
 function UnmountSaveHarness({ onUpdate }: { onUpdate?: (title: string) => void }) {
   const [title, setTitle] = useState("My guide");
   const [isEditing, setIsEditing] = useState(false);
@@ -125,6 +143,25 @@ export const SavesOnBlurNotWhileTyping: Story = {
     await expect(args.onUpdate).toHaveBeenCalledTimes(1);
     await expect(args.onUpdate).toHaveBeenCalledWith("Brand new title");
     await expect(canvas.getByRole("heading")).toHaveTextContent("Brand new title");
+  },
+};
+
+export const RollsBackOnBlurWhenSaveFails: Story = {
+  render: () => <FailingBlurSaveHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("heading"));
+    const input = canvas.getByRole("textbox");
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Unsaved title");
+    await userEvent.tab();
+
+    await expect(canvas.getByRole("heading")).toHaveTextContent("Unsaved title");
+
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    await expect(canvas.getByRole("heading")).toHaveTextContent("My guide");
   },
 };
 

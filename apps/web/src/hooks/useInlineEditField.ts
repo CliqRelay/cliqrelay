@@ -1,10 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 
+import { toast } from "@/lib/toast";
+
+export type InlineEditSaveResult = boolean | void | Promise<boolean | void>;
+
+export type InlineEditField = {
+  localValue: string;
+  startEditing: () => void;
+  handleChange: (value: string) => void;
+  save: () => void;
+  cancelEditing: () => void;
+};
+
+function isPromiseLike(value: unknown): value is PromiseLike<boolean | void> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "then" in value &&
+    typeof value.then === "function"
+  );
+}
+
 export function useInlineEditField(
   externalValue: string,
   isEditing: boolean,
-  onSave: (value: string) => boolean,
-) {
+  onSave: (value: string) => InlineEditSaveResult,
+): InlineEditField {
   const [localValue, setLocalValue] = useState(externalValue);
   const beforeEditRef = useRef(externalValue);
   const lastSavedRef = useRef(externalValue);
@@ -40,12 +61,45 @@ export function useInlineEditField(
       setValue(trimmed);
       return;
     }
-    if (!onSave(trimmed)) {
-      setValue(lastSavedRef.current);
-      return;
-    }
+    const previousValue = lastSavedRef.current;
     lastSavedRef.current = trimmed;
     setValue(trimmed);
+
+    const rollback = () => {
+      if (cancelledRef.current) return;
+      if (lastSavedRef.current === trimmed) {
+        lastSavedRef.current = previousValue;
+      }
+      if (localValueRef.current === trimmed) {
+        setValue(previousValue);
+      }
+    };
+
+    let result: InlineEditSaveResult;
+    try {
+      result = onSave(trimmed);
+    } catch (error) {
+      rollback();
+      toast.error("Error", {
+        description: error instanceof Error ? error.message : "Failed to save",
+      });
+      return;
+    }
+    if (isPromiseLike(result)) {
+      Promise.resolve(result).then(
+        (saved) => {
+          if (saved === false) rollback();
+        },
+        (error: unknown) => {
+          rollback();
+          toast.error("Error", {
+            description: error instanceof Error ? error.message : "Failed to save",
+          });
+        },
+      );
+    } else if (result === false) {
+      rollback();
+    }
   };
 
   const cancelEditing = () => {

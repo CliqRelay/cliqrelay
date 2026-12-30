@@ -1,11 +1,11 @@
 import { Textarea } from "@/components/ui/textarea";
-import { useInlineEditField } from "@/hooks/useInlineEditField";
+import { useInlineEditField, type InlineEditSaveResult } from "@/hooks/useInlineEditField";
 import { cn } from "@/lib/utils";
 
 type Props = {
   description: string | null;
   isEditMode: boolean;
-  onUpdate?: (description: string | null) => void;
+  onUpdate?: (description: string | null) => InlineEditSaveResult;
   isEditing: boolean;
   onStartEditing: () => void;
   onStopEditing: () => void;
@@ -20,8 +20,7 @@ export function GuideEditableDescription({
   onStopEditing,
 }: Props) {
   const field = useInlineEditField(description ?? "", isEditing, (value) => {
-    onUpdate?.(value || null);
-    return true;
+    return onUpdate?.(value || null) ?? true;
   });
 
   const beginEditing = () => {
