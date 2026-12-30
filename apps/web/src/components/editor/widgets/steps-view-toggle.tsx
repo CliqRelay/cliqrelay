@@ -41,16 +41,19 @@ export function StepsViewToggle({ value, onValueChange, orientation = "horizonta
             aria-label={label}
             aria-pressed={isActive}
             onClick={() => onValueChange(optionValue)}
-            className="pointer-events-auto relative rounded-sm"
+            className={cn(
+              "group pointer-events-auto relative rounded-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground",
+              isActive && "text-foreground",
+            )}
           >
             {isActive &&
               (prefersReducedMotion ? (
-                <span className="absolute inset-0 rounded-sm bg-secondary" />
+                <span className="absolute inset-0 rounded-sm bg-secondary transition-colors group-hover:bg-accent" />
               ) : (
                 <motion.span
                   layoutId="steps-view-toggle-active"
                   transition={SPRING_LAYOUT}
-                  className="absolute inset-0 rounded-sm bg-secondary"
+                  className="absolute inset-0 rounded-sm bg-secondary transition-colors group-hover:bg-accent"
                 />
               ))}
             <Icon className="relative h-4 w-4" />

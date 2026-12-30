@@ -29,7 +29,7 @@ export function WidgetRail({
   return (
     <div
       data-editor-widget-surface
-      className="pointer-events-none flex max-h-[calc(100dvh-7rem)] w-11 flex-col gap-0.5 rounded border bg-background/95 p-1 shadow-lg backdrop-blur-sm"
+      className="pointer-events-none flex max-h-[calc(100dvh-7rem)] w-11 flex-col items-center gap-0.5 rounded-xl border bg-background/95 p-1 shadow-md backdrop-blur-sm"
     >
       <StepsViewToggle
         value={stepsViewMode}
