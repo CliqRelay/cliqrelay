@@ -42,6 +42,14 @@ const inactiveSettings: ExtensionSettings = {
   },
 };
 
+const noPresetsSettings: ExtensionSettings = {
+  ...defaultExtensionSettings,
+  smartBlur: {
+    enabled: true,
+    presets: { emailAddresses: false, phoneNumbers: false, apiKeys: false },
+  },
+};
+
 describe("useSmartBlurPickMode", () => {
   let watchListener: ((enabled: boolean) => void) | undefined;
   const unwatch = vi.fn();
@@ -167,6 +175,15 @@ describe("useSmartBlurPickMode", () => {
     expect(result.current.statusMessage).toBe(
       "Pick mode is armed and resumes when recording resumes.",
     );
+  });
+
+  test("allows toggling when Smart Blur is enabled with no presets selected", async () => {
+    const { result } = renderHook(() =>
+      useSmartBlurPickMode({ status: "recording", settings: noPresetsSettings }),
+    );
+
+    await waitFor(() => expect(result.current.canToggle).toBe(true));
+    expect(result.current.hint).toBeNull();
   });
 
   test("disables toggling with a hint when Smart Blur is inactive", async () => {

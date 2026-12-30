@@ -235,12 +235,12 @@ export function SmartBlurSettingsForm({
           <div className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2.5 ring-1 ring-amber-500/25 ring-inset">
             <AlertTriangle className="mt-px size-3.5 shrink-0 text-amber-600" />
             <p className="text-[11px] leading-relaxed text-amber-700">
-              Enabled with no presets — Smart Blur won&apos;t be active.
+              Enabled with no presets — automatic blur is off, but manual picking still works.
             </p>
           </div>
         ) : (
           <p className="text-[11px] leading-relaxed text-amber-600">
-            Enabled with no presets — Smart Blur won&apos;t be active.
+            Enabled with no presets — automatic blur is off, but manual picking still works.
           </p>
         ))}
 

@@ -15,7 +15,7 @@ import type {
   SidePanelCommand,
   SmartBlurPickModeStore,
 } from "@/models";
-import { isCapturableUrl, isSmartBlurActive } from "@/models";
+import { isCapturableUrl } from "@/models";
 import type { ActiveTab } from "@/services/background/tab-activity.service";
 import type { OutboxAuth } from "@/services/outbox/outbox-auth.service";
 import type { OutboxBadge } from "@/services/outbox/outbox-badge.service";
@@ -498,7 +498,7 @@ export const createSessionManager = ({
           await updateSettings(message.payload);
         }
         const saved = await getSettings();
-        if (!isSmartBlurActive(saved.smartBlur)) {
+        if (!saved.smartBlur.enabled) {
           await clearPickMode();
         }
         return saved;
