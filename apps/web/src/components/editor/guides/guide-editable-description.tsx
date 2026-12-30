@@ -21,7 +21,15 @@ export function GuideEditableDescription({
 }: Props) {
   const field = useInlineEditField(description ?? "", isEditing, (value) => {
     onUpdate?.(value || null);
+    return true;
   });
+
+  const beginEditing = () => {
+    if (isEditMode) {
+      field.startEditing();
+      onStartEditing();
+    }
+  };
 
   if (isEditMode && isEditing) {
     return (
@@ -54,10 +62,12 @@ export function GuideEditableDescription({
         isEditMode && "-mx-1 cursor-pointer rounded-md px-1 transition-colors hover:bg-muted/50",
         !field.localValue && "text-muted-foreground/50 italic",
       )}
-      onClick={() => {
-        if (isEditMode) {
-          field.startEditing();
-          onStartEditing();
+      tabIndex={isEditMode ? 0 : undefined}
+      onClick={beginEditing}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          beginEditing();
         }
       }}
     >

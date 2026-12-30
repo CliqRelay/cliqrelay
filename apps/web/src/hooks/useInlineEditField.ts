@@ -3,45 +3,70 @@ import { useEffect, useRef, useState } from "react";
 export function useInlineEditField(
   externalValue: string,
   isEditing: boolean,
-  onSave: (value: string) => void,
+  onSave: (value: string) => boolean,
 ) {
   const [localValue, setLocalValue] = useState(externalValue);
   const beforeEditRef = useRef(externalValue);
   const lastSavedRef = useRef(externalValue);
+  const localValueRef = useRef(externalValue);
+  const cancelledRef = useRef(false);
+
+  const setValue = (value: string) => {
+    localValueRef.current = value;
+    setLocalValue(value);
+  };
 
   useEffect(() => {
     if (isEditing) return;
     if (externalValue !== lastSavedRef.current) {
-      setLocalValue(externalValue);
+      setValue(externalValue);
       lastSavedRef.current = externalValue;
     }
   }, [externalValue, isEditing]);
 
   const startEditing = () => {
-    beforeEditRef.current = localValue;
+    beforeEditRef.current = localValueRef.current;
+    cancelledRef.current = false;
   };
 
   const handleChange = (value: string) => {
-    setLocalValue(value);
+    setValue(value);
   };
 
   const save = () => {
-    const trimmed = localValue.trim();
-    setLocalValue(trimmed);
-    if (trimmed !== lastSavedRef.current) {
-      onSave(trimmed);
-      lastSavedRef.current = trimmed;
+    if (cancelledRef.current) return;
+    const trimmed = localValueRef.current.trim();
+    if (trimmed === lastSavedRef.current) {
+      setValue(trimmed);
+      return;
     }
+    if (!onSave(trimmed)) {
+      setValue(lastSavedRef.current);
+      return;
+    }
+    lastSavedRef.current = trimmed;
+    setValue(trimmed);
   };
 
   const cancelEditing = () => {
-    setLocalValue(beforeEditRef.current);
+    cancelledRef.current = true;
+    setValue(beforeEditRef.current);
   };
+
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+
+  useEffect(
+    () => () => {
+      saveRef.current();
+    },
+    [],
+  );
 
   return {
     localValue,
-    setLocalValue,
-    beforeEditRef,
     startEditing,
     handleChange,
     save,

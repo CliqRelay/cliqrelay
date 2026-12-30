@@ -20,8 +20,17 @@ export function GuideEditableTitle({
   onStopEditing,
 }: Props) {
   const field = useInlineEditField(title, isEditing, (value) => {
-    if (value) onUpdate?.(value);
+    if (!value) return false;
+    onUpdate?.(value);
+    return true;
   });
+
+  const beginEditing = () => {
+    if (isEditMode) {
+      field.startEditing();
+      onStartEditing();
+    }
+  };
 
   if (isEditMode && isEditing) {
     return (
@@ -51,10 +60,12 @@ export function GuideEditableTitle({
         "text-4xl font-bold tracking-tight text-foreground",
         isEditMode && "-mx-1 cursor-pointer rounded-md px-1 transition-colors hover:bg-muted/50",
       )}
-      onClick={() => {
-        if (isEditMode) {
-          field.startEditing();
-          onStartEditing();
+      tabIndex={isEditMode ? 0 : undefined}
+      onClick={beginEditing}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          beginEditing();
         }
       }}
     >

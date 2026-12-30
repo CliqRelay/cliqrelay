@@ -40,6 +40,39 @@ function BlurSaveHarness({ onUpdate }: { onUpdate?: (description: string | null)
   );
 }
 
+function UnmountSaveHarness({ onUpdate }: { onUpdate?: (description: string | null) => void }) {
+  const [description, setDescription] = useState<string | null>("Existing description");
+  const [isEditing, setIsEditing] = useState(false);
+  const [showEditor, setShowEditor] = useState(true);
+  return (
+    <>
+      {showEditor && (
+        <GuideEditableDescription
+          description={description}
+          isEditMode
+          onUpdate={(value) => {
+            setDescription(value);
+            onUpdate?.(value);
+          }}
+          isEditing={isEditing}
+          onStartEditing={() => setIsEditing(true)}
+          onStopEditing={() => setIsEditing(false)}
+        />
+      )}
+      {/* mousedown is prevented so the textarea never blurs, mirroring navigation away mid-edit */}
+      <button
+        type="button"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          setShowEditor(false);
+        }}
+      >
+        Unmount editor
+      </button>
+    </>
+  );
+}
+
 export const ViewMode: Story = {
   args: { isEditMode: false },
   play: async ({ canvasElement }) => {
@@ -78,6 +111,56 @@ export const DoesNotSaveOnBlurWhenUnchanged: Story = {
     await userEvent.tab();
 
     await expect(args.onUpdate).not.toHaveBeenCalled();
+  },
+};
+
+export const EscapeCancelsWithoutSaving: Story = {
+  render: (args) => <BlurSaveHarness onUpdate={args.onUpdate} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText("Existing description"));
+    const input = canvas.getByRole("textbox");
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Discard me");
+    await userEvent.keyboard("{Escape}");
+
+    await expect(args.onUpdate).not.toHaveBeenCalled();
+    await expect(canvas.getByText("Existing description")).toBeInTheDocument();
+  },
+};
+
+export const TrimsWhitespaceOnBlur: Story = {
+  render: (args) => <BlurSaveHarness onUpdate={args.onUpdate} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText("Existing description"));
+    const input = canvas.getByRole("textbox");
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "  Padded description  ");
+    await userEvent.tab();
+
+    await expect(args.onUpdate).toHaveBeenCalledTimes(1);
+    await expect(args.onUpdate).toHaveBeenCalledWith("Padded description");
+    await expect(canvas.getByText("Padded description")).toBeInTheDocument();
+  },
+};
+
+export const SavesOnUnmountWithoutBlur: Story = {
+  render: (args) => <UnmountSaveHarness onUpdate={args.onUpdate} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText("Existing description"));
+    const input = canvas.getByRole("textbox");
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Saved on unmount");
+
+    await userEvent.click(canvas.getByRole("button", { name: "Unmount editor" }));
+
+    await expect(args.onUpdate).toHaveBeenCalledTimes(1);
+    await expect(args.onUpdate).toHaveBeenCalledWith("Saved on unmount");
   },
 };
 
