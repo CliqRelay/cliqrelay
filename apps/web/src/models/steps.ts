@@ -14,6 +14,8 @@ export type CanvasFormValues = z.infer<typeof canvasFormSchema>;
 
 export type StepTypeOption = "step" | StepCanvasType;
 
+export type StepsViewMode = "list" | "grid";
+
 export type StepTypeConfig = {
   type: "interaction" | "canvas";
   canvasType?: StepCanvasType;

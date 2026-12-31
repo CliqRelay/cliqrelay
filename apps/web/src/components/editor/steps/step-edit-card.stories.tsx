@@ -67,6 +67,19 @@ export const InteractionStepSelected: Story = {
   },
 };
 
+export const EmbeddedCardHasNoGripOrAnchor: Story = {
+  args: { embedded: true, selectedStepId: "step-1" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getByPlaceholderText("e.g., Submit button, Email field")).toBeVisible();
+    await expect(document.getElementById("step-step-1")).not.toBeInTheDocument();
+    await expect(
+      canvasElement.querySelector("[aria-roledescription='sortable']"),
+    ).not.toBeInTheDocument();
+  },
+};
+
 export const InteractionStepMenu: Story = {
   play: async ({ canvasElement, args }) => {
     const menu = await openActionsMenu(canvasElement);

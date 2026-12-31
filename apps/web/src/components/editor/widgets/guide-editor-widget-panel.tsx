@@ -79,7 +79,6 @@ export function GuideEditorWidgetPanel({
       widgets={widgets}
       activeWidgetId={activeWidgetId}
       onToggleWidget={toggleWidget}
-      onCloseWidget={closeWidget}
       widgetProps={widgetProps}
     />
   );
@@ -93,10 +92,10 @@ export function GuideEditorWidgetPanel({
           tabIndex={-1}
           aria-label={title}
           className={cn(
-            "pointer-events-auto flex flex-col overflow-hidden border bg-background shadow-xl outline-none",
+            "pointer-events-auto flex flex-col overflow-hidden border bg-background shadow-lg outline-none",
             isMobile
-              ? "max-h-[75dvh] w-full rounded-t-md border-b-0"
-              : "max-h-[calc(100dvh-10rem)] w-80 rounded-md",
+              ? "max-h-[75dvh] w-full rounded-t-xl border-b-0"
+              : "max-h-[calc(100dvh-10rem)] w-80 rounded-xl",
           )}
           initial={offset}
           animate={{ opacity: 1, x: 0, y: 0 }}

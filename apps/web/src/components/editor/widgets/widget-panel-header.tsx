@@ -21,7 +21,7 @@ export function WidgetPanelHeader({
   showSwitcher = false,
 }: Props) {
   return (
-    <header className="flex items-center gap-2 border-b px-3 py-2">
+    <header className="flex items-center gap-2 border-b border-border/60 px-3.5 py-2.5">
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
         {showSwitcher && widgets.length > 1 ? (
           widgets.map((widget) => (
@@ -47,6 +47,7 @@ export function WidgetPanelHeader({
         size="icon-sm"
         aria-label="Close widget panel"
         onClick={onClose}
+        className="rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
       >
         <XIcon className="h-4 w-4" />
       </Button>
