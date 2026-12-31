@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { cancelStepDebouncedSave, flushStepDebouncedSave } from "@/hooks/useDebouncedSave";
 import { getStepTitle } from "@/models";
 
 type Props = {
@@ -35,11 +36,30 @@ export function StepEditDialog({
 }: Props) {
   const title = step ? getStepTitle(step, stepNumber) : "Edit step";
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && step) {
+      flushStepDebouncedSave(step.id);
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleDeleteStep = () => {
+    if (!step) return;
+
+    cancelStepDebouncedSave(step.id);
+    onDeleteStep?.(step.id);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl"
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus();
+          }
+        }}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -51,12 +71,11 @@ export function StepEditDialog({
             step={step}
             stepNumber={stepNumber}
             selectedStepId={step.id}
-            sortable={false}
-            anchor={false}
+            embedded
             isReplacing={isReplacing}
             actions={{
               onUpdate: onUpdateStep,
-              onDelete: onDeleteStep ? () => onDeleteStep(step.id) : undefined,
+              onDelete: onDeleteStep ? handleDeleteStep : undefined,
               onDuplicate: onDuplicateStep ? () => onDuplicateStep(step.id) : undefined,
               onReplaceMedia,
             }}

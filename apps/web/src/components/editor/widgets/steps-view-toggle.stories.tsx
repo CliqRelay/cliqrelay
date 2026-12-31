@@ -57,7 +57,6 @@ export const SwitchesBetweenListAndGrid: Story = {
 };
 
 export const HoverShowsLabelTooltip: Story = {
-  render: (args) => <StepsViewToggle {...args} orientation="vertical" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
@@ -68,7 +67,6 @@ export const HoverShowsLabelTooltip: Story = {
 };
 
 export const VerticalOrientationStacksButtons: Story = {
-  render: (args) => <StepsViewToggle {...args} orientation="vertical" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const listButton = canvas.getByRole("button", { name: "List view" });

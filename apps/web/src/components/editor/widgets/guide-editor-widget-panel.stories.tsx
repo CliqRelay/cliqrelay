@@ -252,6 +252,53 @@ export const ViewToggleIsStandaloneAboveReorderButton: Story = {
   },
 };
 
+export const EscapeClosesPanelWhileToggleTooltipOpen: Story = {
+  args: { widgets: CORE_WIDGET_MANIFESTS },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Reorder steps" }));
+    await expect(await canvas.findByRole("region", { name: "Reorder steps" })).toBeInTheDocument();
+
+    await userEvent.hover(canvas.getByRole("button", { name: "Grid view" }));
+    await expect(await screen.findByRole("tooltip")).toHaveTextContent("Grid view");
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(canvas.queryByRole("region", { name: "Reorder steps" })).not.toBeInTheDocument(),
+    );
+  },
+};
+
+export const EscapeClosesNestedDialogBeforePanel: Story = {
+  args: { widgets: CORE_WIDGET_MANIFESTS },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const railButton = canvas.getByRole("button", { name: "Reorder steps" });
+
+    await userEvent.click(railButton);
+    const region = await canvas.findByRole("region", { name: "Reorder steps" });
+
+    await userEvent.click(within(region).getByRole("button", { name: "Open reorder dialog" }));
+    await screen.findByRole("dialog", { name: "Reorder steps" });
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Reorder steps" })).not.toBeInTheDocument(),
+    );
+    await expect(canvas.getByRole("region", { name: "Reorder steps" })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(canvas.queryByRole("region", { name: "Reorder steps" })).not.toBeInTheDocument(),
+    );
+    await expect(railButton).toHaveFocus();
+  },
+};
+
 export const EmptyShellRendersNothing: Story = {
   args: { widgets: [] },
   play: async ({ canvasElement }) => {

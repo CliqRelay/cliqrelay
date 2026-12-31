@@ -47,6 +47,17 @@ export const OpenDoesNotAutofocusFirstField: Story = {
 
     await waitFor(() => expect(input).toBeVisible(), { timeout: 3000 });
     await expect(input).not.toHaveFocus();
+    await expect(dialog).toHaveFocus();
+  },
+};
+
+export const EscapeClosesDialog: Story = {
+  play: async ({ args }) => {
+    await screen.findByRole("dialog", { name: "Click the Save button" });
+
+    await userEvent.keyboard("{Escape}");
+
+    await expect(args.onOpenChange).toHaveBeenCalledWith(false);
   },
 };
 

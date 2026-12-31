@@ -51,6 +51,9 @@ export const WithScreenshot: Story = {
 
     const image = canvas.getByRole("img", { name: "Save button screenshot" });
     await expect(image).toHaveAttribute("src", TEST_IMAGE_URL);
+    await expect(canvasElement.querySelector("img[aria-hidden]")?.getAttribute("src")).toContain(
+      "dGh1bWI=",
+    );
     await expect(
       image.compareDocumentPosition(
         canvas.getByRole("heading", { name: "Click the Save button" }),

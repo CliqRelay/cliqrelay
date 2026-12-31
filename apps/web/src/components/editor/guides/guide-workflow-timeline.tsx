@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { closestCorners, DndContext, DragOverlay } from "@dnd-kit/core";
 import {
@@ -22,7 +22,8 @@ import { EDITOR_POINTER_IGNORE_SELECTOR } from "@/constants/editor";
 import { useStepReorder } from "@/hooks/useStepReorder";
 import { SPRING_LAYOUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";
-import type { StepTypeOption, StepsViewMode } from "@/models";
+import { getStepTitle, type StepTypeOption, type StepsViewMode } from "@/models";
+import { useEditorStore } from "@/stores";
 
 type Props = {
   steps: Step[];
@@ -70,8 +71,8 @@ export function GuideWorkflowTimeline({
   );
 
   const timelineRef = useRef<HTMLDivElement>(null);
-  const deletedStepIdRef = useRef<string | null>(null);
-  const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const editingStepId = useEditorStore((state) => state.editingStepId);
+  const setEditingStepId = useEditorStore((state) => state.setEditingStepId);
   const prefersReducedMotion = useReducedMotion();
 
   const isGrid = viewMode === "grid";
@@ -123,16 +124,7 @@ export function GuideWorkflowTimeline({
     onSelectStep?.(null);
   };
 
-  const handleUpdateEditingStep = (stepId: string, updates: Record<string, unknown>) => {
-    if (deletedStepIdRef.current === stepId) {
-      return;
-    }
-
-    onUpdateStep?.(stepId, updates);
-  };
-
   const handleDeleteEditingStep = (stepId: string) => {
-    deletedStepIdRef.current = stepId;
     setEditingStepId(null);
     onDeleteStep?.(stepId);
   };
@@ -162,17 +154,34 @@ export function GuideWorkflowTimeline({
               {sortedSteps.map((step, index) => (
                 <motion.div
                   key={step.id}
-                  layout={!prefersReducedMotion}
+                  layout={!prefersReducedMotion && activeId === null}
                   transition={SPRING_LAYOUT}
-                  className={isGrid ? "h-full min-w-0" : "flex flex-col gap-6"}
+                  className={isGrid ? "group relative h-full min-w-0" : "flex flex-col gap-6"}
                 >
                   {isGrid ? (
-                    <StepGridCard
-                      step={step}
-                      stepNumber={stepsMap.get(step.id) ?? index + 1}
-                      selectedStepId={selectedStepId}
-                      onOpen={handleOpenStep}
-                    />
+                    <>
+                      <StepGridCard
+                        step={step}
+                        stepNumber={stepsMap.get(step.id) ?? index + 1}
+                        selectedStepId={selectedStepId}
+                        onOpen={handleOpenStep}
+                      />
+                      {onAddStepBeforeWithType && (
+                        <div className="absolute top-2 right-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                          <StepTypeDock onSelect={(type) => onAddStepBeforeWithType(step.id, type)}>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-xs"
+                              aria-label={`Add step before ${getStepTitle(step, stepsMap.get(step.id) ?? index + 1)}`}
+                              className="rounded-full bg-background shadow-sm"
+                            >
+                              <PlusIcon className="h-3.5 w-3.5" />
+                            </Button>
+                          </StepTypeDock>
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <StepEditCard
                       step={step}
@@ -228,7 +237,13 @@ export function GuideWorkflowTimeline({
                 const activeStep = sortedSteps.find((s) => s.id === activeId);
                 const activeIndex = sortedSteps.findIndex((s) => s.id === activeId);
                 if (!activeStep) return null;
-                return <StepDragOverlay step={activeStep} index={activeIndex} layout={viewMode} />;
+                return (
+                  <StepDragOverlay
+                    step={activeStep}
+                    stepNumber={stepsMap.get(activeStep.id) ?? activeIndex + 1}
+                    viewMode={viewMode}
+                  />
+                );
               })()
             : null}
         </DragOverlay>
@@ -239,7 +254,7 @@ export function GuideWorkflowTimeline({
         stepNumber={editingStepNumber}
         open={editingStepId !== null && isGrid && editingStep !== null}
         onOpenChange={handleEditDialogOpenChange}
-        onUpdateStep={handleUpdateEditingStep}
+        onUpdateStep={onUpdateStep}
         onDeleteStep={handleDeleteEditingStep}
         onDuplicateStep={onDuplicateStep}
         onReplaceMedia={onReplaceStepMedia}

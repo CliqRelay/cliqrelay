@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { useDndContext } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -8,6 +10,7 @@ import type { Step } from "@repo/api-client";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getStepAnchorId, getStepTitle } from "@/models";
+import { resolveThumbnailSource } from "@/utils/image.utils";
 
 type Props = {
   step: Step;
@@ -24,9 +27,11 @@ type BodyProps = {
 };
 
 export function StepGridCardBody({ step, stepNumber, isSelected, isDragging }: BodyProps) {
+  const [isLoaded, setIsLoaded] = useState(false);
   const title = getStepTitle(step, stepNumber);
   const media = step.mediaAssets?.[0];
   const screenshotSrc = media?.url;
+  const thumbnailSrc = resolveThumbnailSource(media?.thumbnail);
   const isImage =
     media?.mimeType?.startsWith("image/") === true && screenshotSrc != null && screenshotSrc !== "";
 
@@ -40,12 +45,25 @@ export function StepGridCardBody({ step, stepNumber, isSelected, isDragging }: B
     >
       <div className={cn("flex flex-1 flex-col gap-2 p-3", !isImage && "justify-center")}>
         {isImage && (
-          <div className="aspect-video w-full overflow-hidden rounded-sm border bg-muted/20">
+          <div className="relative aspect-video w-full overflow-hidden rounded-sm border bg-muted/20">
+            {thumbnailSrc && (
+              <img
+                src={thumbnailSrc}
+                alt=""
+                aria-hidden
+                className="absolute inset-0 h-full w-full object-cover opacity-100 blur-md transition-opacity duration-300"
+              />
+            )}
             <img
+              key={screenshotSrc}
               src={screenshotSrc}
               alt={media.altText ?? title}
               loading="lazy"
-              className="h-full w-full object-contain"
+              onLoad={() => setIsLoaded(true)}
+              className={cn(
+                "absolute inset-0 h-full w-full object-contain transition-opacity duration-300",
+                !isLoaded && "opacity-0",
+              )}
             />
           </div>
         )}

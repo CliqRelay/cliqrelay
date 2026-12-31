@@ -12,17 +12,10 @@ type Props = {
   widgets: readonly EditorWidgetManifest[];
   activeWidgetId: string | null;
   onToggleWidget: (widgetId: string, trigger?: HTMLElement | null) => void;
-  onCloseWidget: () => void;
   widgetProps: EditorWidgetProps;
 };
 
-export function WidgetRail({
-  widgets,
-  activeWidgetId,
-  onToggleWidget,
-  onCloseWidget,
-  widgetProps,
-}: Props) {
+export function WidgetRail({ widgets, activeWidgetId, onToggleWidget, widgetProps }: Props) {
   const stepsViewMode = useEditorStore((state) => state.stepsViewMode);
   const setStepsViewMode = useEditorStore((state) => state.setStepsViewMode);
 
@@ -31,35 +24,10 @@ export function WidgetRail({
       data-editor-widget-surface
       className="pointer-events-none flex max-h-[calc(100dvh-7rem)] flex-col items-center gap-0.5 rounded border bg-background/95 p-1 shadow-md backdrop-blur-sm"
     >
-      <StepsViewToggle
-        value={stepsViewMode}
-        onValueChange={setStepsViewMode}
-        orientation="vertical"
-      />
+      <StepsViewToggle value={stepsViewMode} onValueChange={setStepsViewMode} />
 
       {widgets.map((widget) => {
-        const WidgetButton = widget.button;
         const isActive = activeWidgetId === widget.id;
-
-        if (WidgetButton) {
-          return (
-            <WidgetButton
-              key={widget.id}
-              label={widget.label}
-              icon={widget.icon}
-              isActive={isActive}
-              widgetProps={widgetProps}
-              onActiveChange={(active, trigger) => {
-                if (active) {
-                  onToggleWidget(widget.id, trigger);
-                  return;
-                }
-
-                onCloseWidget();
-              }}
-            />
-          );
-        }
 
         return (
           <WidgetRailButton

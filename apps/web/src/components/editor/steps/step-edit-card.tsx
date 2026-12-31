@@ -37,8 +37,7 @@ type Props = {
   selectedStepId?: string | null;
   actions?: EditableStepItemActions;
   isReplacing?: boolean;
-  sortable?: boolean;
-  anchor?: boolean;
+  embedded?: boolean;
 };
 
 export function StepEditCard({
@@ -47,8 +46,7 @@ export function StepEditCard({
   selectedStepId,
   actions,
   isReplacing,
-  sortable = true,
-  anchor = true,
+  embedded = false,
 }: Props) {
   const { onSelect, onUpdate, onDelete, onDuplicate, onReplaceMedia, onAddStepBeforeWithType } =
     actions ?? {};
@@ -249,12 +247,12 @@ export function StepEditCard({
 
       <div
         ref={setNodeRef}
-        id={anchor ? getStepAnchorId(step.id) : undefined}
-        tabIndex={anchor ? -1 : undefined}
+        id={embedded ? undefined : getStepAnchorId(step.id)}
+        tabIndex={embedded ? undefined : -1}
         style={style}
         className="group flex items-start gap-2"
       >
-        {sortable && (
+        {!embedded && (
           <div
             className="mt-3 cursor-grab touch-none opacity-0 transition-all duration-300 group-hover:opacity-100"
             {...attributes}

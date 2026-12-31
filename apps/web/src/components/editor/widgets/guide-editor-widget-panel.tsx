@@ -79,7 +79,6 @@ export function GuideEditorWidgetPanel({
       widgets={widgets}
       activeWidgetId={activeWidgetId}
       onToggleWidget={toggleWidget}
-      onCloseWidget={closeWidget}
       widgetProps={widgetProps}
     />
   );

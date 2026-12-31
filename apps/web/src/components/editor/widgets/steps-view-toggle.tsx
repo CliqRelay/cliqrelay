@@ -10,7 +10,6 @@ import type { StepsViewMode } from "@/models";
 type Props = {
   value: StepsViewMode;
   onValueChange: (value: StepsViewMode) => void;
-  orientation?: "horizontal" | "vertical";
 };
 
 const VIEW_OPTIONS: { value: StepsViewMode; label: string; icon: typeof ListIcon }[] = [
@@ -18,17 +17,14 @@ const VIEW_OPTIONS: { value: StepsViewMode; label: string; icon: typeof ListIcon
   { value: "grid", label: "Grid view", icon: LayoutGridIcon },
 ];
 
-export function StepsViewToggle({ value, onValueChange, orientation = "horizontal" }: Props) {
+export function StepsViewToggle({ value, onValueChange }: Props) {
   const prefersReducedMotion = useReducedMotion();
 
   return (
     <div
       role="group"
       aria-label="Steps view"
-      className={cn(
-        "flex w-fit items-center gap-0.5 rounded-md border p-0.5",
-        orientation === "vertical" ? "flex-col" : "flex-row",
-      )}
+      className="flex w-fit flex-col items-center gap-0.5 rounded-md border p-0.5"
     >
       {VIEW_OPTIONS.map(({ value: optionValue, label, icon: Icon }) => {
         const isActive = value === optionValue;
@@ -61,7 +57,7 @@ export function StepsViewToggle({ value, onValueChange, orientation = "horizonta
                 <Icon className="relative h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side={orientation === "vertical" ? "left" : "top"} className="text-xs">
+            <TooltipContent side="left" className="text-xs">
               {label}
             </TooltipContent>
           </Tooltip>

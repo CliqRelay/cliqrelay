@@ -6,8 +6,10 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { Step } from "@repo/api-client";
 
+import { StepsViewToggle } from "../widgets/steps-view-toggle";
 import { GuideWorkflowTimeline } from "./guide-workflow-timeline";
 import type { StepTypeOption, StepsViewMode } from "@/models";
+import { useEditorStore } from "@/stores";
 import { makeCanvasStep, makeInteractionStep } from "@/test/fixtures/steps";
 
 const initialSteps: Step[] = [
@@ -85,6 +87,13 @@ const meta = {
     onAddStepWithType: fn(),
     onAddStepBeforeWithType: fn(),
     onDeleteStep: fn(),
+  },
+  beforeEach: () => {
+    useEditorStore.getState().reset();
+
+    return () => {
+      useEditorStore.getState().reset();
+    };
   },
 } satisfies Meta<typeof TimelineHarness>;
 
@@ -256,5 +265,64 @@ export const GridDialogDeleteClosesAndReturnsToGrid: Story = {
     await expect(args.onDeleteStep).toHaveBeenCalledWith("step-1");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await expect(canvasElement.querySelector("[data-steps-view='grid']")).toBeInTheDocument();
+  },
+};
+
+export const GridInsertAffordanceAddsStepBeforeCard: Story = {
+  args: { viewMode: "grid" },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getAllByRole("button", { name: /Add step before/ })).toHaveLength(3);
+
+    await userEvent.click(canvas.getByRole("button", { name: /Add step before First tip/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /browser interaction/ }));
+
+    await expect(args.onAddStepBeforeWithType).toHaveBeenCalledWith("step-1", "step");
+  },
+};
+
+export const GridDialogStateClearsWhenSwitchingToListAndBack: Story = {
+  args: {
+    steps: [makeInteractionStep({ id: "step-1", actionText: "Third step" })],
+  },
+  render: function Render(args) {
+    const viewMode = useEditorStore((state) => state.stepsViewMode);
+    const setStepsViewMode = useEditorStore((state) => state.setStepsViewMode);
+    const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+
+    return (
+      <>
+        <StepsViewToggle value={viewMode} onValueChange={setStepsViewMode} />
+        <GuideWorkflowTimeline
+          steps={args.steps ?? []}
+          viewMode={viewMode}
+          selectedStepId={selectedStepId}
+          onSelectStep={setSelectedStepId}
+        />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Grid view" }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[data-steps-view='grid']")).toBeInTheDocument(),
+    );
+
+    await userEvent.click(canvas.getByRole("button", { name: "Third step" }));
+    await expect(await screen.findByRole("dialog", { name: "Third step" })).toBeInTheDocument();
+
+    // Behind the modal the toggle is aria-hidden, so query it directly.
+    canvasElement.querySelector('button[aria-label="List view"]')?.click();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(canvasElement.querySelector("[data-steps-view='list']")).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Grid view" }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[data-steps-view='grid']")).toBeInTheDocument(),
+    );
+    await expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   },
 };

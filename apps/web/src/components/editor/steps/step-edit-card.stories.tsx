@@ -67,8 +67,8 @@ export const InteractionStepSelected: Story = {
   },
 };
 
-export const NonSortableCardHasNoGripOrAnchor: Story = {
-  args: { sortable: false, anchor: false, selectedStepId: "step-1" },
+export const EmbeddedCardHasNoGripOrAnchor: Story = {
+  args: { embedded: true, selectedStepId: "step-1" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 

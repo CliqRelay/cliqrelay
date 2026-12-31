@@ -18,7 +18,7 @@ const meta = {
       actionText: "Click the Save button",
       mediaAssets: [makeMediaAsset({ altText: "Save button screenshot" })],
     }),
-    index: 0,
+    stepNumber: 1,
   },
 } satisfies Meta<typeof StepDragOverlay>;
 
@@ -26,10 +26,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const ListLayoutShowsBadgeAndTitle: Story = {
+  args: { stepNumber: 3 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(canvas.getByText("1")).toBeInTheDocument();
+    await expect(canvas.getByText("3")).toBeInTheDocument();
     await expect(
       canvas.getByRole("heading", { name: "Click the Save button" }),
     ).toBeInTheDocument();
@@ -38,7 +39,7 @@ export const ListLayoutShowsBadgeAndTitle: Story = {
 };
 
 export const GridLayoutShowsMiniCardWithScreenshot: Story = {
-  args: { layout: "grid" },
+  args: { viewMode: "grid" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
@@ -54,9 +55,9 @@ export const GridLayoutShowsMiniCardWithScreenshot: Story = {
 
 export const GridLayoutCanvasShowsTitleOnly: Story = {
   args: {
-    layout: "grid",
+    viewMode: "grid",
     step: makeCanvasStep({ headingText: "Keep this in mind" }),
-    index: 1,
+    stepNumber: 2,
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
