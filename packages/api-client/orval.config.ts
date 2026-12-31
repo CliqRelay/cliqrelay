@@ -22,7 +22,7 @@ export default defineConfig({
       client: "react-query",
       clean: true,
       headers: false,
-      mock: true,
+      mock: false,
       urlEncodeParameters: false,
       formatter: "oxfmt",
       tsconfig: "./tsconfig.json",
