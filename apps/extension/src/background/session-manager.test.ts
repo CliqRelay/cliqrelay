@@ -27,6 +27,12 @@ const updatedSettings = {
     presets: { emailAddresses: true, phoneNumbers: false, apiKeys: true },
   },
 };
+const noPresetsSettings = {
+  smartBlur: {
+    enabled: true,
+    presets: { emailAddresses: false, phoneNumbers: false, apiKeys: false },
+  },
+};
 
 const { apiMock, authulaMock } = vi.hoisted(() => ({
   apiMock: {
@@ -1283,6 +1289,23 @@ describe("session manager commands", () => {
       );
 
       expect(readPickMode()).toBe(false);
+    });
+
+    test("keeps armed state when Smart Blur is enabled with no presets on update", async () => {
+      const { manager, getSettings, readPickMode } = setup({
+        lifecycle: { status: "recording", sessionId: "session-1", isSignedOut: false },
+        pickMode: true,
+      });
+      getSettings.mockResolvedValue(noPresetsSettings);
+
+      await manager.handleSidePanelCommand(
+        command({
+          command: "update_settings",
+          payload: { smartBlur: noPresetsSettings.smartBlur },
+        }),
+      );
+
+      expect(readPickMode()).toBe(true);
     });
 
     test("keeps armed state when Smart Blur remains active on update", async () => {

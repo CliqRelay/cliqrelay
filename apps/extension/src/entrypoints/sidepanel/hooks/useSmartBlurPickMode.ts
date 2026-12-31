@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 
 import { sidePanelCommands } from "./useSidePanelCommands";
 import type { ExtensionSettings, RecordingStatus } from "@/models";
-import { isSmartBlurActive } from "@/models";
 import { smartBlurPickModeStore } from "@/services/smart-blur";
 
 export type UseSmartBlurPickModeOptions = {
@@ -41,11 +40,11 @@ export const useSmartBlurPickMode = ({ status, settings }: UseSmartBlurPickModeO
     };
   }, []);
 
-  const smartBlurActive = settings ? isSmartBlurActive(settings.smartBlur) : false;
-  const canToggle = smartBlurActive && (status === "recording" || status === "paused");
+  const smartBlurEnabled = settings?.smartBlur.enabled ?? false;
+  const canToggle = smartBlurEnabled && (status === "recording" || status === "paused");
 
   const hint = (() => {
-    if (settings && !smartBlurActive) {
+    if (settings && !smartBlurEnabled) {
       return "Enable Smart Blur in settings first.";
     }
     if (status === "paused") {

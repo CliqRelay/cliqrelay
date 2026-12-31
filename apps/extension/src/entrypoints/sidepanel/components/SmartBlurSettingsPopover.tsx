@@ -11,13 +11,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { isSmartBlurActive } from "@/models";
+import { isAutomaticSmartBlurActive } from "@/models";
 
 export type SmartBlurSettingsPopoverProps = SmartBlurSettingsFormProps;
 
 export function SmartBlurSettingsPopover(props: SmartBlurSettingsPopoverProps) {
   const { settings } = props;
-  const active = settings ? isSmartBlurActive(settings) : false;
+  const active = settings ? isAutomaticSmartBlurActive(settings) : false;
 
   return (
     <Popover>

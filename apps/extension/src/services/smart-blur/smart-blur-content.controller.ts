@@ -9,7 +9,11 @@ import type {
   SmartBlurContentController,
   SmartBlurSettings,
 } from "@/models";
-import { enabledSmartBlurPresetKeys, isSmartBlurActive, smartBlurPresetKeys } from "@/models";
+import {
+  enabledSmartBlurPresetKeys,
+  isAutomaticSmartBlurActive,
+  smartBlurPresetKeys,
+} from "@/models";
 
 export type SmartBlurContentControllerDependencies = {
   smartBlurState: SmartBlurState;
@@ -51,7 +55,7 @@ export const createSmartBlurContentController = (
     !disposed &&
     recordingStatus === "recording" &&
     isDocumentVisible &&
-    isSmartBlurActive(smartBlurState.getSnapshot());
+    isAutomaticSmartBlurActive(smartBlurState.getSnapshot());
 
   const syncPicker = () => {
     if (pickModeEnabled && recordingStatus === "recording" && isDocumentVisible && !disposed) {
@@ -93,8 +97,8 @@ export const createSmartBlurContentController = (
     }
 
     const becameActive =
-      isSmartBlurActive(settings) &&
-      (!isSmartBlurActive(previous) ||
+      isAutomaticSmartBlurActive(settings) &&
+      (!isAutomaticSmartBlurActive(previous) ||
         smartBlurPresetKeys.some((key) => !previous.presets[key] && settings.presets[key]));
     const presetTurnedOff = smartBlurPresetKeys.some(
       (key) => previous.presets[key] && !settings.presets[key],
