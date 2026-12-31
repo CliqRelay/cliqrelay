@@ -112,9 +112,8 @@ function OrganizationSettingsGeneralForm({ orgId, orgName }: { orgId: string; or
               form.handleSubmit();
             }}
           >
-            <form.Field
-              name="name"
-              children={(field) => (
+            <form.Field name="name">
+              {(field) => (
                 <div className="space-y-2">
                   <Label htmlFor="org-name">Name</Label>
                   <Input
@@ -129,10 +128,9 @@ function OrganizationSettingsGeneralForm({ orgId, orgName }: { orgId: string; or
                   <FieldInfo field={field} />
                 </div>
               )}
-            />
-            <form.Field
-              name="slug"
-              children={(field) => (
+            </form.Field>
+            <form.Field name="slug">
+              {(field) => (
                 <div className="space-y-2">
                   <Label htmlFor="org-slug">Slug</Label>
                   <Input
@@ -147,13 +145,14 @@ function OrganizationSettingsGeneralForm({ orgId, orgName }: { orgId: string; or
                   <FieldInfo field={field} />
                 </div>
               )}
-            />
+            </form.Field>
             <form.Subscribe
               selector={(state) => ({
                 values: state.values,
                 isSubmitting: state.isSubmitting,
               })}
-              children={({ values, isSubmitting }) => {
+            >
+              {({ values, isSubmitting }) => {
                 const hasChanges =
                   values.name !== form.options.defaultValues?.name ||
                   values.slug !== form.options.defaultValues?.slug;
@@ -163,7 +162,7 @@ function OrganizationSettingsGeneralForm({ orgId, orgName }: { orgId: string; or
                   </Button>
                 );
               }}
-            />
+            </form.Subscribe>
           </form>
         </CardContent>
       </Card>

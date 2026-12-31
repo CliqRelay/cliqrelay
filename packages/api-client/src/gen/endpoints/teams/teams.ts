@@ -57,7 +57,8 @@ export const getTeams = async (
 };
 
 export const getGetTeamsQueryKey = () => {
-  return [`${import.meta.env.VITE_API_URL}/api/v1/teams`] as const;
+  const queryKey = [`${import.meta.env.VITE_API_URL}/api/v1/teams`] as const;
+  return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getTeams>>, unknown>;
 };
 
 export const getGetTeamsQueryOptions = <
@@ -78,7 +79,7 @@ export const getGetTeamsQueryOptions = <
     Awaited<ReturnType<typeof getTeams>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeams>>, TError> };
 };
 
 export type GetTeamsQueryResult = NonNullable<Awaited<ReturnType<typeof getTeams>>>;
@@ -102,7 +103,9 @@ export function useGetTeams<TData = Awaited<ReturnType<typeof getTeams>>, TError
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeams>>, TError>;
+};
 /**
  * Returns all teams the user belongs to.
  * @summary Get all teams for a user.
@@ -121,7 +124,9 @@ export function useGetTeams<TData = Awaited<ReturnType<typeof getTeams>>, TError
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeams>>, TError>;
+};
 /**
  * Returns all teams the user belongs to.
  * @summary Get all teams for a user.
@@ -132,7 +137,9 @@ export function useGetTeams<TData = Awaited<ReturnType<typeof getTeams>>, TError
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeams>>, TError>;
+};
 /**
  * Returns all teams the user belongs to.
  * @summary Get all teams for a user.
@@ -143,11 +150,13 @@ export function useGetTeams<TData = Awaited<ReturnType<typeof getTeams>>, TError
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeams>>, TError>;
+} {
   const queryOptions = getGetTeamsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeams>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

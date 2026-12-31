@@ -58,7 +58,14 @@ export const getMyOrgMembership = async (
 };
 
 export const getGetMyOrgMembershipQueryKey = (orgId: string) => {
-  return [`${import.meta.env.VITE_API_URL}/api/v1/organizations/${orgId}/members/me`] as const;
+  const queryKey = [
+    `${import.meta.env.VITE_API_URL}/api/v1/organizations/${orgId}/members/me`,
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getMyOrgMembership>>,
+    unknown
+  >;
 };
 
 export const getGetMyOrgMembershipQueryOptions = <
@@ -84,7 +91,7 @@ export const getGetMyOrgMembershipQueryOptions = <
     enabled: orgId !== null && orgId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getMyOrgMembership>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMyOrgMembership>>, TError>;
   };
 };
 
@@ -115,7 +122,9 @@ export function useGetMyOrgMembership<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMyOrgMembership>>, TError>;
+};
 /**
  * Returns the caller's own membership row, including their role. Responds with 404 when the caller is not a member or the organization does not exist.
  * @summary Get the signed-in user's organization membership.
@@ -140,7 +149,9 @@ export function useGetMyOrgMembership<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMyOrgMembership>>, TError>;
+};
 /**
  * Returns the caller's own membership row, including their role. Responds with 404 when the caller is not a member or the organization does not exist.
  * @summary Get the signed-in user's organization membership.
@@ -155,7 +166,9 @@ export function useGetMyOrgMembership<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMyOrgMembership>>, TError>;
+};
 /**
  * Returns the caller's own membership row, including their role. Responds with 404 when the caller is not a member or the organization does not exist.
  * @summary Get the signed-in user's organization membership.
@@ -170,11 +183,13 @@ export function useGetMyOrgMembership<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMyOrgMembership>>, TError>;
+} {
   const queryOptions = getGetMyOrgMembershipQueryOptions(orgId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMyOrgMembership>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

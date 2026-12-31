@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -29,9 +29,10 @@ export default function GuideActivityChart({ guides }: GuideActivityChartProps) 
     }));
   }, [guides]);
 
+  const [now] = useState(() => new Date());
   const totalCreated = guides.length;
-  const thisMonth = monthlyData[new Date().getMonth()]?.guides ?? 0;
-  const lastMonth = monthlyData[new Date().getMonth() - 1]?.guides ?? 0;
+  const thisMonth = monthlyData[now.getMonth()]?.guides ?? 0;
+  const lastMonth = monthlyData[now.getMonth() - 1]?.guides ?? 0;
   const growth =
     lastMonth > 0 ? `+${Math.round(((thisMonth - lastMonth) / lastMonth) * 100)}%` : "+0%";
 

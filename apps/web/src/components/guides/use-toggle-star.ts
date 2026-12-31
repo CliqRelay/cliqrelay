@@ -16,8 +16,8 @@ export function useToggleStar() {
       } else {
         await starGuide({ data: { guideId: guide.id } });
       }
-      queryClient.setQueryData(api.guides.getGetGuideByIdQueryKey(guide.id), (old: unknown) => {
-        const prev = (old as { guide?: Guide } | undefined)?.guide;
+      queryClient.setQueryData(api.guides.getGetGuideByIdQueryKey(guide.id), (old) => {
+        const prev = old?.guide;
         if (!prev) {
           return old;
         }

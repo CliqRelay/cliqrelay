@@ -315,7 +315,7 @@ export const GridDialogStateClearsWhenSwitchingToListAndBack: Story = {
     await expect(await screen.findByRole("dialog", { name: "Third step" })).toBeInTheDocument();
 
     // Behind the modal the toggle is aria-hidden, so query it directly.
-    canvasElement.querySelector('button[aria-label="List view"]')?.click();
+    canvasElement.querySelector<HTMLButtonElement>('button[aria-label="List view"]')?.click();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await expect(canvasElement.querySelector("[data-steps-view='list']")).toBeInTheDocument();
 

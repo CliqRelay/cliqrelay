@@ -67,7 +67,7 @@ function ChangePasswordPage() {
 			try {
 				await authulaClient.emailPassword.changePassword({
 					token: token!,
-					password: value.password,
+					newPassword: value.password,
 				});
 
 				toast("Success", {

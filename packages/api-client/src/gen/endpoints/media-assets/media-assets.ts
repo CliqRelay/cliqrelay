@@ -41,7 +41,10 @@ import { customFetch } from "../../../mutators/custom-fetch";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 const getHeaders = (
-  ...sources: (RequestInit["headers"] | Record<string, string | undefined>)[]
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
 ) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
@@ -55,10 +58,13 @@ const getHeaders = (
               source as Iterable<Iterable<string>>,
               (entry) => Array.from(entry) as [string, string],
             )
-          : Object.entries<string | readonly string[] | undefined>(source);
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -115,10 +121,15 @@ export const getAllMediaAssetsByStepId = async (
 };
 
 export const getGetAllMediaAssetsByStepIdQueryKey = (params?: GetAllMediaAssetsByStepIdParams) => {
-  return [
+  const queryKey = [
     `${import.meta.env.VITE_API_URL}/api/v1/media-assets`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>,
+    unknown
+  >;
 };
 
 export const getGetAllMediaAssetsByStepIdQueryOptions = <
@@ -145,7 +156,9 @@ export const getGetAllMediaAssetsByStepIdQueryOptions = <
     Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>, TError>;
+  };
 };
 
 export type GetAllMediaAssetsByStepIdQueryResult = NonNullable<
@@ -177,7 +190,9 @@ export function useGetAllMediaAssetsByStepId<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>, TError>;
+};
 /**
  * Retrieves all media assets for a given step
  * @summary Get all media assets by step ID
@@ -202,7 +217,9 @@ export function useGetAllMediaAssetsByStepId<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>, TError>;
+};
 /**
  * Retrieves all media assets for a given step
  * @summary Get all media assets by step ID
@@ -219,7 +236,9 @@ export function useGetAllMediaAssetsByStepId<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>, TError>;
+};
 /**
  * Retrieves all media assets for a given step
  * @summary Get all media assets by step ID
@@ -236,11 +255,13 @@ export function useGetAllMediaAssetsByStepId<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>, TError>;
+} {
   const queryOptions = getGetAllMediaAssetsByStepIdQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllMediaAssetsByStepId>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -438,7 +459,12 @@ export const getMediaAssetById = async (
 };
 
 export const getGetMediaAssetByIdQueryKey = (id: string) => {
-  return [`${import.meta.env.VITE_API_URL}/api/v1/media-assets/${id}`] as const;
+  const queryKey = [`${import.meta.env.VITE_API_URL}/api/v1/media-assets/${id}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getMediaAssetById>>,
+    unknown
+  >;
 };
 
 export const getGetMediaAssetByIdQueryOptions = <
@@ -464,7 +490,7 @@ export const getGetMediaAssetByIdQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getMediaAssetById>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMediaAssetById>>, TError>;
   };
 };
 
@@ -495,7 +521,9 @@ export function useGetMediaAssetById<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMediaAssetById>>, TError>;
+};
 /**
  * Retrieves a single media asset by its ID
  * @summary Get media asset by ID
@@ -518,7 +546,9 @@ export function useGetMediaAssetById<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMediaAssetById>>, TError>;
+};
 /**
  * Retrieves a single media asset by its ID
  * @summary Get media asset by ID
@@ -533,7 +563,9 @@ export function useGetMediaAssetById<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMediaAssetById>>, TError>;
+};
 /**
  * Retrieves a single media asset by its ID
  * @summary Get media asset by ID
@@ -548,11 +580,13 @@ export function useGetMediaAssetById<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMediaAssetById>>, TError>;
+} {
   const queryOptions = getGetMediaAssetByIdQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMediaAssetById>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

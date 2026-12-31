@@ -57,7 +57,8 @@ export const getHealth = async (
 };
 
 export const getGetHealthQueryKey = () => {
-  return [`${import.meta.env.VITE_API_URL}/api/v1/health`] as const;
+  const queryKey = [`${import.meta.env.VITE_API_URL}/api/v1/health`] as const;
+  return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getHealth>>, unknown>;
 };
 
 export const getGetHealthQueryOptions = <
@@ -78,7 +79,7 @@ export const getGetHealthQueryOptions = <
     Awaited<ReturnType<typeof getHealth>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> };
 };
 
 export type GetHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getHealth>>>;
@@ -102,7 +103,9 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError>;
+};
 /**
  * Returns the health status of the API
  * @summary Health check
@@ -121,7 +124,9 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError>;
+};
 /**
  * Returns the health status of the API
  * @summary Health check
@@ -132,7 +137,9 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError>;
+};
 /**
  * Returns the health status of the API
  * @summary Health check
@@ -143,11 +150,13 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError>;
+} {
   const queryOptions = getGetHealthQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

@@ -3,7 +3,7 @@ module github.com/CliqRelay/cliqrelay
 go 1.27.4
 
 require (
-	github.com/Authula/authula v1.52.0
+	github.com/Authula/authula v1.53.0
 	github.com/alicebob/miniredis/v2 v2.40.0
 	github.com/aws/aws-sdk-go-v2 v1.47.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.4

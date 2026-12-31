@@ -56,7 +56,10 @@ import { customFetch } from "../../../mutators/custom-fetch";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 const getHeaders = (
-  ...sources: (RequestInit["headers"] | Record<string, string | undefined>)[]
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
 ) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
@@ -70,10 +73,13 @@ const getHeaders = (
               source as Iterable<Iterable<string>>,
               (entry) => Array.from(entry) as [string, string],
             )
-          : Object.entries<string | readonly string[] | undefined>(source);
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -118,7 +124,8 @@ export const getExportStatus = async (
 };
 
 export const getGetExportStatusQueryKey = (exportID: string) => {
-  return [`${import.meta.env.VITE_API_URL}/api/v1/guide-exports/${exportID}`] as const;
+  const queryKey = [`${import.meta.env.VITE_API_URL}/api/v1/guide-exports/${exportID}`] as const;
+  return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getExportStatus>>, unknown>;
 };
 
 export const getGetExportStatusQueryOptions = <
@@ -144,7 +151,7 @@ export const getGetExportStatusQueryOptions = <
     enabled: exportID !== null && exportID !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getExportStatus>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExportStatus>>, TError>;
   };
 };
 
@@ -173,7 +180,9 @@ export function useGetExportStatus<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExportStatus>>, TError>;
+};
 /**
  * Polls the status of a guide export
  * @summary Get export status
@@ -196,7 +205,9 @@ export function useGetExportStatus<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExportStatus>>, TError>;
+};
 /**
  * Polls the status of a guide export
  * @summary Get export status
@@ -211,7 +222,9 @@ export function useGetExportStatus<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExportStatus>>, TError>;
+};
 /**
  * Polls the status of a guide export
  * @summary Get export status
@@ -226,11 +239,13 @@ export function useGetExportStatus<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExportStatus>>, TError>;
+} {
   const queryOptions = getGetExportStatusQueryOptions(exportID, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExportStatus>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -267,7 +282,11 @@ export const getAllGuides = async (
 };
 
 export const getGetAllGuidesQueryKey = (params?: GetAllGuidesParams) => {
-  return [`${import.meta.env.VITE_API_URL}/api/v1/guides`, ...(params ? [params] : [])] as const;
+  const queryKey = [
+    `${import.meta.env.VITE_API_URL}/api/v1/guides`,
+    ...(params ? [params] : []),
+  ] as const;
+  return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAllGuides>>, unknown>;
 };
 
 export const getGetAllGuidesQueryOptions = <
@@ -291,7 +310,7 @@ export const getGetAllGuidesQueryOptions = <
     Awaited<ReturnType<typeof getAllGuides>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllGuides>>, TError> };
 };
 
 export type GetAllGuidesQueryResult = NonNullable<Awaited<ReturnType<typeof getAllGuides>>>;
@@ -316,7 +335,9 @@ export function useGetAllGuides<TData = Awaited<ReturnType<typeof getAllGuides>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllGuides>>, TError>;
+};
 /**
  * Get all guides for a user
  * @summary Get all guides
@@ -336,7 +357,9 @@ export function useGetAllGuides<TData = Awaited<ReturnType<typeof getAllGuides>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllGuides>>, TError>;
+};
 /**
  * Get all guides for a user
  * @summary Get all guides
@@ -348,7 +371,9 @@ export function useGetAllGuides<TData = Awaited<ReturnType<typeof getAllGuides>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllGuides>>, TError>;
+};
 /**
  * Get all guides for a user
  * @summary Get all guides
@@ -360,11 +385,13 @@ export function useGetAllGuides<TData = Awaited<ReturnType<typeof getAllGuides>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllGuides>>, TError>;
+} {
   const queryOptions = getGetAllGuidesQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAllGuides>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -585,10 +612,11 @@ export const getGuidesCount = async (
 };
 
 export const getGetGuidesCountQueryKey = (params?: GetGuidesCountParams) => {
-  return [
+  const queryKey = [
     `${import.meta.env.VITE_API_URL}/api/v1/guides/count`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getGuidesCount>>, unknown>;
 };
 
 export const getGetGuidesCountQueryOptions = <
@@ -612,7 +640,7 @@ export const getGetGuidesCountQueryOptions = <
     Awaited<ReturnType<typeof getGuidesCount>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuidesCount>>, TError> };
 };
 
 export type GetGuidesCountQueryResult = NonNullable<Awaited<ReturnType<typeof getGuidesCount>>>;
@@ -640,7 +668,9 @@ export function useGetGuidesCount<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuidesCount>>, TError>;
+};
 /**
  * Returns the total count of non-deleted guides for the authenticated user, scoped to a team or an organization
  * @summary Get guides count
@@ -663,7 +693,9 @@ export function useGetGuidesCount<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuidesCount>>, TError>;
+};
 /**
  * Returns the total count of non-deleted guides for the authenticated user, scoped to a team or an organization
  * @summary Get guides count
@@ -678,7 +710,9 @@ export function useGetGuidesCount<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuidesCount>>, TError>;
+};
 /**
  * Returns the total count of non-deleted guides for the authenticated user, scoped to a team or an organization
  * @summary Get guides count
@@ -693,11 +727,13 @@ export function useGetGuidesCount<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuidesCount>>, TError>;
+} {
   const queryOptions = getGetGuidesCountQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuidesCount>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -734,10 +770,15 @@ export const getStarredGuides = async (
 };
 
 export const getGetStarredGuidesQueryKey = (params?: GetStarredGuidesParams) => {
-  return [
+  const queryKey = [
     `${import.meta.env.VITE_API_URL}/api/v1/guides/starred`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getStarredGuides>>,
+    unknown
+  >;
 };
 
 export const getGetStarredGuidesQueryOptions = <
@@ -761,7 +802,7 @@ export const getGetStarredGuidesQueryOptions = <
     Awaited<ReturnType<typeof getStarredGuides>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStarredGuides>>, TError> };
 };
 
 export type GetStarredGuidesQueryResult = NonNullable<Awaited<ReturnType<typeof getStarredGuides>>>;
@@ -789,7 +830,9 @@ export function useGetStarredGuides<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStarredGuides>>, TError>;
+};
 /**
  * Get all guides starred by the current user
  * @summary Get starred guides
@@ -812,7 +855,9 @@ export function useGetStarredGuides<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStarredGuides>>, TError>;
+};
 /**
  * Get all guides starred by the current user
  * @summary Get starred guides
@@ -827,7 +872,9 @@ export function useGetStarredGuides<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStarredGuides>>, TError>;
+};
 /**
  * Get all guides starred by the current user
  * @summary Get starred guides
@@ -842,11 +889,13 @@ export function useGetStarredGuides<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStarredGuides>>, TError>;
+} {
   const queryOptions = getGetStarredGuidesQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStarredGuides>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -871,7 +920,8 @@ export const getGuideById = async (
 };
 
 export const getGetGuideByIdQueryKey = (id: string) => {
-  return [`${import.meta.env.VITE_API_URL}/api/v1/guides/${id}`] as const;
+  const queryKey = [`${import.meta.env.VITE_API_URL}/api/v1/guides/${id}`] as const;
+  return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getGuideById>>, unknown>;
 };
 
 export const getGetGuideByIdQueryOptions = <
@@ -897,7 +947,7 @@ export const getGetGuideByIdQueryOptions = <
     enabled: id !== null && id !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getGuideById>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuideById>>, TError>;
   };
 };
 
@@ -923,7 +973,9 @@ export function useGetGuideById<TData = Awaited<ReturnType<typeof getGuideById>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuideById>>, TError>;
+};
 /**
  * Retrieves a single guide by its ID
  * @summary Get guide by ID
@@ -943,7 +995,9 @@ export function useGetGuideById<TData = Awaited<ReturnType<typeof getGuideById>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuideById>>, TError>;
+};
 /**
  * Retrieves a single guide by its ID
  * @summary Get guide by ID
@@ -955,7 +1009,9 @@ export function useGetGuideById<TData = Awaited<ReturnType<typeof getGuideById>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuideById>>, TError>;
+};
 /**
  * Retrieves a single guide by its ID
  * @summary Get guide by ID
@@ -967,11 +1023,13 @@ export function useGetGuideById<TData = Awaited<ReturnType<typeof getGuideById>>
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuideById>>, TError>;
+} {
   const queryOptions = getGetGuideByIdQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getGuideById>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

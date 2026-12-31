@@ -7,8 +7,8 @@ export function updateCachedGuide(
   guideId: string,
   updater: (prev: Guide) => Guide,
 ) {
-  queryClient.setQueryData(api.guides.getGetGuideByIdQueryKey(guideId), (old: unknown) => {
-    const prev = (old as { guide?: Guide | null } | undefined)?.guide;
+  queryClient.setQueryData(api.guides.getGetGuideByIdQueryKey(guideId), (old) => {
+    const prev = old?.guide;
     if (!prev) {
       return old;
     }

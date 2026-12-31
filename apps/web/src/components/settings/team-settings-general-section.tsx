@@ -92,9 +92,8 @@ export function TeamSettingsGeneralSection({ team, orgId }: Props) {
             }}
           >
             <div className="space-y-4">
-              <form.Field
-                name="name"
-                children={(field) => (
+              <form.Field name="name">
+                {(field) => (
                   <div className="space-y-2">
                     <Label htmlFor="team-name">Name</Label>
                     <Input
@@ -108,10 +107,9 @@ export function TeamSettingsGeneralSection({ team, orgId }: Props) {
                     <FieldInfo field={field} />
                   </div>
                 )}
-              />
-              <form.Field
-                name="slug"
-                children={(field) => (
+              </form.Field>
+              <form.Field name="slug">
+                {(field) => (
                   <div className="space-y-2">
                     <Label htmlFor="team-slug">Slug</Label>
                     <Input
@@ -125,13 +123,14 @@ export function TeamSettingsGeneralSection({ team, orgId }: Props) {
                     <FieldInfo field={field} />
                   </div>
                 )}
-              />
+              </form.Field>
               <form.Subscribe
                 selector={(state) => ({
                   values: state.values,
                   isSubmitting: state.isSubmitting,
                 })}
-                children={({ values, isSubmitting }) => {
+              >
+                {({ values, isSubmitting }) => {
                   const hasChanges =
                     values.name !== form.options.defaultValues?.name ||
                     values.slug !== form.options.defaultValues?.slug;
@@ -141,7 +140,7 @@ export function TeamSettingsGeneralSection({ team, orgId }: Props) {
                     </Button>
                   );
                 }}
-              />
+              </form.Subscribe>
             </div>
           </form>
         </CardContent>
