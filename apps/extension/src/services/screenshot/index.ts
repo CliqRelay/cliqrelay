@@ -3,6 +3,7 @@ import { browser } from "wxt/browser";
 import { captureScreenshotFactory, createFrameSource } from "./screenshot.service";
 import type { StreamFrameSource } from "./stream-frame-source";
 import { RUNTIME_MESSAGE_TYPES } from "@/constants/runtime-message-types";
+import { isSamePageUrl } from "@/models";
 import type {
   CaptureVisibleTab,
   FrameSource,
@@ -79,6 +80,7 @@ type ScreenshotFrameSourceDeps = {
   pendingFrame: Pick<PendingFrameService, "consume">;
   fallbackFrameSource?: ReturnType<typeof createFrameSource>;
   setHighlightSuppressed?: SetHighlightSuppressed;
+  getTab?: GetTab;
 };
 
 export const createScreenshotFrameSource = ({
@@ -86,8 +88,30 @@ export const createScreenshotFrameSource = ({
   pendingFrame,
   fallbackFrameSource = createFrameSource({ captureScreenshot }),
   setHighlightSuppressed: suppressHighlights = setHighlightSuppressed,
+  getTab: resolveTab = getTab,
 }: ScreenshotFrameSourceDeps): FrameSource => {
-  const captureNavigation = fallbackFrameSource.captureNavigation;
+  const captureNavigation = async (tabId: number, url: string) => {
+    if (!streamFrameSource.isStreamTab(tabId)) {
+      return fallbackFrameSource.captureNavigation(tabId, url);
+    }
+
+    await suppressHighlights(tabId, true);
+    try {
+      const streamFrame = await streamFrameSource
+        .captureInteraction(tabId, new Date().toISOString())
+        .catch(() => null);
+      if (streamFrame) {
+        const tab = await resolveTab(tabId).catch(() => undefined);
+        if (tab && isSamePageUrl(tab.url ?? "", url)) {
+          return streamFrame;
+        }
+      }
+
+      return await fallbackFrameSource.captureNavigation(tabId, url);
+    } finally {
+      await suppressHighlights(tabId, false);
+    }
+  };
 
   return {
     isStreamActive: streamFrameSource.isStreamActive,

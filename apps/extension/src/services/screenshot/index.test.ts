@@ -49,13 +49,27 @@ const setup = ({ streamActive = false, streamOwnsTab = false }: SetupOptions = {
     captureNavigation: vi.fn().mockResolvedValue(fallbackFrame),
   };
   const setHighlightSuppressed = vi.fn().mockResolvedValue(undefined);
+  const getTab = vi.fn().mockResolvedValue({
+    tabId: 5,
+    windowId: 1,
+    url: "https://angular.dev/next",
+    active: true,
+  });
   const source: FrameSource = createScreenshotFrameSource({
     streamFrameSource,
     pendingFrame: { consume } as Pick<PendingFrameService, "consume">,
     fallbackFrameSource,
     setHighlightSuppressed,
+    getTab,
   });
-  return { source, streamFrameSource, consume, fallbackFrameSource, setHighlightSuppressed };
+  return {
+    source,
+    streamFrameSource,
+    consume,
+    fallbackFrameSource,
+    setHighlightSuppressed,
+    getTab,
+  };
 };
 
 describe("screenshot frame source", () => {
@@ -131,15 +145,105 @@ describe("screenshot frame source", () => {
     expect(fallbackFrameSource.captureInteraction).not.toHaveBeenCalled();
   });
 
-  test("delegates navigation captures to the fallback source", async () => {
-    const { source, fallbackFrameSource } = setup({
+  test("prefers the stream frame for navigation captures when the stream owns the tab", async () => {
+    const { source, streamFrameSource, fallbackFrameSource, setHighlightSuppressed } = setup({
       streamActive: true,
       streamOwnsTab: true,
     });
 
     await expect(source.captureNavigation(5, "https://angular.dev/next")).resolves.toEqual(
+      streamFrame,
+    );
+    expect(streamFrameSource.captureInteraction).toHaveBeenCalledWith(5, expect.any(String));
+    expect(fallbackFrameSource.captureNavigation).not.toHaveBeenCalled();
+    expect(setHighlightSuppressed).toHaveBeenCalledWith(5, true);
+    expect(setHighlightSuppressed).toHaveBeenCalledWith(5, false);
+  });
+
+  test("falls back to a visible-tab capture when no stream frame is available", async () => {
+    const { source, streamFrameSource, fallbackFrameSource } = setup({
+      streamActive: true,
+      streamOwnsTab: true,
+    });
+    streamFrameSource.captureInteraction.mockResolvedValue(null);
+
+    await expect(source.captureNavigation(5, "https://angular.dev/next")).resolves.toEqual(
       fallbackFrame,
     );
+    expect(fallbackFrameSource.captureNavigation).toHaveBeenCalledWith(
+      5,
+      "https://angular.dev/next",
+    );
+  });
+
+  test("discards the stream frame when the tab is no longer on the navigation URL", async () => {
+    const { source, getTab, fallbackFrameSource } = setup({
+      streamActive: true,
+      streamOwnsTab: true,
+    });
+    getTab.mockResolvedValue({
+      tabId: 5,
+      windowId: 1,
+      url: "https://angular.dev/somewhere-else",
+      active: true,
+    });
+
+    await expect(source.captureNavigation(5, "https://angular.dev/next")).resolves.toEqual(
+      fallbackFrame,
+    );
+    expect(getTab).toHaveBeenCalledWith(5);
+    expect(fallbackFrameSource.captureNavigation).toHaveBeenCalledWith(
+      5,
+      "https://angular.dev/next",
+    );
+  });
+
+  test("keeps highlights suppressed across the stream attempt and the fallback capture", async () => {
+    const { source, streamFrameSource, fallbackFrameSource, setHighlightSuppressed } = setup({
+      streamActive: true,
+      streamOwnsTab: true,
+    });
+    streamFrameSource.captureInteraction.mockResolvedValue(null);
+
+    await expect(source.captureNavigation(5, "https://angular.dev/next")).resolves.toEqual(
+      fallbackFrame,
+    );
+
+    expect(setHighlightSuppressed).toHaveBeenCalledTimes(2);
+    expect(setHighlightSuppressed).toHaveBeenLastCalledWith(5, false);
+    const restoreOrder =
+      setHighlightSuppressed.mock.invocationCallOrder[setHighlightSuppressed.mock.calls.length - 1];
+    expect(restoreOrder).toBeGreaterThan(
+      fallbackFrameSource.captureNavigation.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  test("falls back when the stream capture throws", async () => {
+    const { source, streamFrameSource, fallbackFrameSource } = setup({
+      streamActive: true,
+      streamOwnsTab: true,
+    });
+    streamFrameSource.captureInteraction.mockRejectedValue(new Error("stream exploded"));
+
+    await expect(source.captureNavigation(5, "https://angular.dev/next")).resolves.toEqual(
+      fallbackFrame,
+    );
+    expect(fallbackFrameSource.captureNavigation).toHaveBeenCalledWith(
+      5,
+      "https://angular.dev/next",
+    );
+  });
+
+  test("delegates navigation captures to the fallback source for a tab the stream does not own", async () => {
+    const { source, streamFrameSource, fallbackFrameSource } = setup({
+      streamActive: true,
+      streamOwnsTab: false,
+    });
+
+    await expect(source.captureNavigation(5, "https://angular.dev/next")).resolves.toEqual(
+      fallbackFrame,
+    );
+    expect(streamFrameSource.captureInteraction).not.toHaveBeenCalled();
     expect(fallbackFrameSource.captureNavigation).toHaveBeenCalledWith(
       5,
       "https://angular.dev/next",

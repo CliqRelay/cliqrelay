@@ -146,7 +146,7 @@ describe("outbox writer", () => {
         actionText: 'Navigate to "https://angular.dev"',
         url: "https://angular.dev",
         capturedAt: NOW,
-        screenshotState: "none",
+        screenshotState: "pending",
       });
       expect(vi.mocked(repository.appendStep).mock.calls[1]?.[0]).toEqual(
         expect.objectContaining({
@@ -165,7 +165,42 @@ describe("outbox writer", () => {
       enrichment.resolve(blobs);
 
       await expect(write).resolves.toMatchObject({ id: "click-1" });
-      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["click-1"], {
+      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["nav-1", "click-1"], {
+        screenshot: blobs.screenshotBlob,
+        thumbnail: blobs.thumbnailBlob,
+      });
+    });
+
+    test("shares the first interaction frame with the initial navigation only once", async () => {
+      const { writer, repository, frameSource, processScreenshot } = setup();
+      vi.mocked(repository.appendStep)
+        .mockResolvedValueOnce(
+          createStep({ id: "nav-1", kind: "navigation", action: "navigation" }),
+        )
+        .mockResolvedValueOnce(createStep({ id: "click-1" }));
+
+      await writer.writeCapture(createMessage({}), { tabId: TAB_ID });
+
+      expect(frameSource.captureInteraction).toHaveBeenCalledTimes(1);
+      expect(frameSource.captureNavigation).not.toHaveBeenCalled();
+      expect(processScreenshot).toHaveBeenCalledTimes(1);
+      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["nav-1", "click-1"], {
+        screenshot: blobs.screenshotBlob,
+        thumbnail: blobs.thumbnailBlob,
+      });
+    });
+
+    test("does not attach a screenshot to an existing navigation step", async () => {
+      const { writer, repository } = setup();
+      vi.mocked(repository.getLastStep).mockResolvedValue(
+        createStep({ id: "nav-1", kind: "navigation", action: "navigation" }),
+      );
+      vi.mocked(repository.appendStep).mockResolvedValue(createStep({ id: "click-2" }));
+
+      await writer.writeCapture(createMessage({}), { tabId: TAB_ID });
+
+      expect(repository.appendStep).toHaveBeenCalledTimes(1);
+      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["click-2"], {
         screenshot: blobs.screenshotBlob,
         thumbnail: blobs.thumbnailBlob,
       });
@@ -206,7 +241,7 @@ describe("outbox writer", () => {
       expect(frameSource.captureInteraction).not.toHaveBeenCalled();
     });
 
-    test("marks only the interaction row unavailable when no frame is available", async () => {
+    test("marks the initial navigation and interaction rows unavailable when no frame is available", async () => {
       const { writer, repository, frameSource } = setup();
       frameSource.captureInteraction.mockResolvedValue(null);
       vi.mocked(repository.appendStep)
@@ -220,11 +255,11 @@ describe("outbox writer", () => {
       });
 
       expect(frameSource.captureInteraction).toHaveBeenCalledWith(TAB_ID, NOW, undefined);
-      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["click-1"]);
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1", "click-1"]);
       expect(repository.attachStepBlobs).not.toHaveBeenCalled();
     });
 
-    test("does not mark the initial navigation when the interaction row fails", async () => {
+    test("marks the initial navigation unavailable when the interaction row fails", async () => {
       const { writer, repository, frameSource } = setup();
       vi.mocked(repository.appendStep)
         .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
@@ -237,8 +272,62 @@ describe("outbox writer", () => {
         }),
       ).rejects.toThrow("dexie down");
 
-      expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
       expect(frameSource.captureInteraction).not.toHaveBeenCalled();
+    });
+
+    test("rethrows the row failure when marking the initial navigation unavailable also fails", async () => {
+      const { writer, repository } = setup();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.mocked(repository.appendStep)
+        .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
+        .mockRejectedValueOnce(new Error("dexie down"));
+      vi.mocked(repository.markScreenshotUnavailable).mockRejectedValue(new Error("cleanup down"));
+
+      await expect(
+        writer.writeCapture(createMessage({}), {
+          tabId: TAB_ID,
+          frame: Promise.resolve(pendingFrame),
+        }),
+      ).rejects.toThrow("dexie down");
+
+      expect(warn).toHaveBeenCalledWith(
+        "[background] Failed to mark the initial navigation screenshot unavailable:",
+        expect.any(Error),
+      );
+      warn.mockRestore();
+    });
+
+    test("marks both rows unavailable when the interaction capture rejects", async () => {
+      const { writer, repository, frameSource } = setup();
+      frameSource.captureInteraction.mockRejectedValue(new Error("stream exploded"));
+      vi.mocked(repository.appendStep)
+        .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
+        .mockResolvedValueOnce(createStep({ id: "click-1" }));
+
+      await expect(
+        writer.writeCapture(createMessage({}), { tabId: TAB_ID }),
+      ).resolves.toMatchObject({ id: "click-1" });
+
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1", "click-1"]);
+      expect(repository.attachStepBlobs).not.toHaveBeenCalled();
+    });
+
+    test("marks both rows unavailable when the prefetched frame rejects", async () => {
+      const { writer, repository } = setup();
+      vi.mocked(repository.appendStep)
+        .mockResolvedValueOnce(createStep({ id: "nav-1", kind: "navigation" }))
+        .mockResolvedValueOnce(createStep({ id: "click-1" }));
+
+      await expect(
+        writer.writeCapture(createMessage({}), {
+          tabId: TAB_ID,
+          frame: Promise.reject(new Error("prime exploded")),
+        }),
+      ).resolves.toMatchObject({ id: "click-1" });
+
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1", "click-1"]);
+      expect(repository.attachStepBlobs).not.toHaveBeenCalled();
     });
 
     test("does not write when recording is not active", async () => {
@@ -276,10 +365,86 @@ describe("outbox writer", () => {
         screenshotState: "none",
       });
       expect(frameSource.captureInteraction).not.toHaveBeenCalled();
+      expect(frameSource.captureNavigation).not.toHaveBeenCalled();
     });
 
-    test("creates the initial navigation row without capturing a screenshot for first typing", async () => {
+    test("creates the initial navigation row with a screenshot for first typing", async () => {
       const { writer, repository, frameSource, processScreenshot } = setup();
+      vi.mocked(repository.appendStep).mockResolvedValue(
+        createStep({ id: "nav-1", kind: "navigation" }),
+      );
+      const message = createMessage({
+        action: "input",
+        typedText: "helo",
+        typingSessionId: "typing-1",
+      });
+
+      await writer.writeTyping(message, TAB_ID);
+
+      expect(repository.appendStep).toHaveBeenCalledWith({
+        sessionId: session.id,
+        guideId: session.guideId,
+        kind: "navigation",
+        action: "navigation",
+        actionText: 'Navigate to "https://angular.dev"',
+        url: "https://angular.dev",
+        capturedAt: NOW,
+        screenshotState: "pending",
+      });
+      expect(frameSource.captureInteraction).not.toHaveBeenCalled();
+      expect(frameSource.captureNavigation).toHaveBeenCalledWith(TAB_ID, "https://angular.dev");
+      expect(processScreenshot).toHaveBeenCalledTimes(1);
+      expect(repository.attachStepBlobs).toHaveBeenCalledWith(["nav-1"], {
+        screenshot: blobs.screenshotBlob,
+        thumbnail: blobs.thumbnailBlob,
+      });
+      expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
+    });
+
+    test("marks the initial navigation unavailable when the first typing capture fails", async () => {
+      const { writer, repository, frameSource } = setup();
+      vi.mocked(repository.appendStep).mockResolvedValue(
+        createStep({ id: "nav-1", kind: "navigation" }),
+      );
+      frameSource.captureNavigation.mockResolvedValue(null);
+      const message = createMessage({
+        action: "input",
+        typedText: "helo",
+        typingSessionId: "typing-1",
+      });
+
+      await writer.writeTyping(message, TAB_ID);
+
+      expect(repository.upsertTypingStep).toHaveBeenCalled();
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
+      expect(repository.attachStepBlobs).not.toHaveBeenCalled();
+    });
+
+    test("rethrows the typing row failure when marking the initial navigation unavailable also fails", async () => {
+      const { writer, repository } = setup();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.mocked(repository.appendStep).mockResolvedValue(
+        createStep({ id: "nav-1", kind: "navigation" }),
+      );
+      vi.mocked(repository.upsertTypingStep).mockRejectedValue(new Error("dexie down"));
+      vi.mocked(repository.markScreenshotUnavailable).mockRejectedValue(new Error("cleanup down"));
+      const message = createMessage({
+        action: "input",
+        typedText: "helo",
+        typingSessionId: "typing-1",
+      });
+
+      await expect(writer.writeTyping(message, TAB_ID)).rejects.toThrow("dexie down");
+
+      expect(warn).toHaveBeenCalledWith(
+        "[background] Failed to mark the initial navigation screenshot unavailable:",
+        expect.any(Error),
+      );
+      warn.mockRestore();
+    });
+
+    test("marks the initial navigation unavailable when first typing has no tab", async () => {
+      const { writer, repository, frameSource } = setup();
       vi.mocked(repository.appendStep).mockResolvedValue(
         createStep({ id: "nav-1", kind: "navigation" }),
       );
@@ -291,20 +456,8 @@ describe("outbox writer", () => {
 
       await writer.writeTyping(message);
 
-      expect(repository.appendStep).toHaveBeenCalledWith({
-        sessionId: session.id,
-        guideId: session.guideId,
-        kind: "navigation",
-        action: "navigation",
-        actionText: 'Navigate to "https://angular.dev"',
-        url: "https://angular.dev",
-        capturedAt: NOW,
-        screenshotState: "none",
-      });
-      expect(frameSource.captureInteraction).not.toHaveBeenCalled();
-      expect(processScreenshot).not.toHaveBeenCalled();
-      expect(repository.attachStepBlobs).not.toHaveBeenCalled();
-      expect(repository.markScreenshotUnavailable).not.toHaveBeenCalled();
+      expect(frameSource.captureNavigation).not.toHaveBeenCalled();
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
     });
 
     test("marks a finalized typing update as inactive", async () => {
@@ -412,6 +565,17 @@ describe("outbox writer", () => {
       frameSource.captureNavigation.mockResolvedValue(null);
 
       await writer.enrichNavigationScreenshot("nav-1", TAB_ID, "https://angular.dev/guide");
+
+      expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
+    });
+
+    test("marks the navigation screenshot unavailable when the capture throws", async () => {
+      const { writer, repository, frameSource } = setup();
+      frameSource.captureNavigation.mockRejectedValue(new Error("capture exploded"));
+
+      await expect(
+        writer.enrichNavigationScreenshot("nav-1", TAB_ID, "https://angular.dev/guide"),
+      ).resolves.toBeUndefined();
 
       expect(repository.markScreenshotUnavailable).toHaveBeenCalledWith(["nav-1"]);
     });
