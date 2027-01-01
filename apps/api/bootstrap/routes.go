@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"log/slog"
+
 	authulamodels "github.com/Authula/authula/models"
 
 	"github.com/CliqRelay/cliqrelay/config"
@@ -14,11 +16,16 @@ func buildRoutes(o *options, useCases *interfaces.DomainUseCases, svcs *builtSer
 	if o.envConfig != nil {
 		aiFeatures = o.envConfig.AIFeatures
 	}
+	var logger *slog.Logger
+	if o.infraCfg != nil {
+		logger = o.infraCfg.Logger
+	}
 
 	httpConfig := &config.HTTPConfig{
 		AuthulaInstance: o.authulaInstance,
 		OpenAPIService:  o.openAPIService,
 		BasePath:        o.basePath,
+		Logger:          logger,
 		AIFeatures:      aiFeatures,
 	}
 

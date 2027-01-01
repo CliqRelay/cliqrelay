@@ -87,6 +87,7 @@ func newTestSummarizer(port generationPort) *stepSummarizer {
 func TestImageEligible(t *testing.T) {
 	t.Parallel()
 
+	// GIVEN
 	withImage := testInput()
 	withImage.ImageData = []byte("png-bytes")
 	withImage.ImageMimeType = "image/png"
@@ -340,7 +341,7 @@ func TestSummarizer_Summarize_CancelledContextStopsRetries(t *testing.T) {
 	_, err := summarizer.Summarize(ctx, testInput())
 
 	// THEN
-	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
+	require.ErrorIs(t, err, context.Canceled)
 	assert.LessOrEqual(t, len(port.structuredInputs), 1)
 	assert.Empty(t, port.textInputs)
 }
@@ -354,13 +355,10 @@ func TestSummarizer_Summarize_TotalDeadlineStopsRetries(t *testing.T) {
 	summarizer.timeout = 30 * time.Millisecond
 
 	// WHEN
-	startedAt := time.Now()
 	_, err := summarizer.Summarize(context.Background(), testInput())
-	elapsed := time.Since(startedAt)
 
 	// THEN the total deadline ends the first attempt and no retry runs
-	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
-	assert.Less(t, elapsed, 5*time.Second)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Len(t, port.structuredInputs, 1)
 	assert.Empty(t, port.textInputs)
 }

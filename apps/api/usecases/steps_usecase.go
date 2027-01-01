@@ -153,7 +153,7 @@ func (uc *StepsUseCase) SummarizeStep(ctx context.Context, actor *authulamodels.
 		return nil, constants.ErrInvalidStepID
 	}
 
-	step, err := uc.stepsService.GetByID(ctx, stepID)
+	step, err := uc.stepsService.GetByIDWithoutMedia(ctx, stepID)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func (uc *StepsUseCase) SummarizeStep(ctx context.Context, actor *authulamodels.
 		return nil, constants.ErrGuideDeleted
 	}
 
-	return uc.stepsService.SummarizeStep(ctx, actor, step)
+	return uc.stepsService.SummarizeStep(ctx, step, guide.Title)
 }
 
 func (uc *StepsUseCase) Duplicate(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {

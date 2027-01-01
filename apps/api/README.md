@@ -140,7 +140,7 @@ $ jq "." openapi.json > temp.json && mv temp.json openapi.json
 
 The exported spec is also served live at `GET /api/v1/openapi.json` when the server is running.
 
-AI features are disabled by default. Enable them with `AI_FEATURES`, for example `AI_FEATURES={"step_summarization":true}`. The flag controls both routes and OpenAPI output, so export the spec with AI disabled for the production API client.
+AI features are disabled by default. Enable them with `AI_FEATURES`, for example `AI_FEATURES={"step_summarization":true}`. The flag controls both routes and OpenAPI output. Run `AI_FEATURES= make openapi-export ...` to export the production API client spec with AI endpoints excluded.
 
 Both the exported file and the live endpoint are built by `openapiexport.GenerateService`, which calls `routes.RegisterAllOpenAPIDocs`. The server does **not** read `openapi.json` from disk.
 

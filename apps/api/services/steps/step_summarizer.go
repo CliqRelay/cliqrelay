@@ -41,8 +41,6 @@ func (p *aiGenerationPort) GenerateStructured(ctx context.Context, input types.S
 		return ai.Result[types.StepSummaryOutput]{}, ai.ErrNotConfigured
 	}
 
-	withImage = imageEligible(withImage, p.SupportsVision(), input)
-
 	req := ai.GenerationRequest{
 		Name:   requestName,
 		System: structuredSystemPrompt(withImage),
@@ -145,17 +143,8 @@ func (s *stepSummarizer) tryStructured(ctx context.Context, input types.StepSumm
 		return types.SummarizeStepResult{}, false
 	}
 
-	output, valid := validateOutput(result.Output)
-	if !valid {
-		reason := "empty_output"
-		switch {
-		case strings.TrimSpace(result.Output.Title) == "" && strings.TrimSpace(result.Output.Summary) == "":
-			reason = "empty_title_and_summary"
-		case strings.TrimSpace(result.Output.Title) == "":
-			reason = "empty_title"
-		case strings.TrimSpace(result.Output.Summary) == "":
-			reason = "empty_summary"
-		}
+	output, reason := validateOutput(result.Output)
+	if reason != "" {
 		loggerOrDefault(s.logger).Warn("ai step summarization structured output invalid", "with_image", withImage, "reason", reason)
 		return types.SummarizeStepResult{}, false
 	}
@@ -186,33 +175,43 @@ func (s *stepSummarizer) tryText(ctx context.Context, input types.StepSummaryInp
 	}, nil
 }
 
-func validateOutput(output types.StepSummaryOutput) (types.StepSummaryOutput, bool) {
+func validateOutput(output types.StepSummaryOutput) (types.StepSummaryOutput, string) {
 	title := strings.TrimSpace(output.Title)
 	summary := strings.TrimSpace(output.Summary)
-	if title == "" || summary == "" {
-		return types.StepSummaryOutput{}, false
+	switch {
+	case title == "" && summary == "":
+		return types.StepSummaryOutput{}, "empty_title_and_summary"
+	case title == "":
+		return types.StepSummaryOutput{}, "empty_title"
+	case summary == "":
+		return types.StepSummaryOutput{}, "empty_summary"
 	}
 	return types.StepSummaryOutput{
 		Title:   truncateRunes(title, maxTitleRunes),
 		Summary: truncateRunes(summary, maxSummaryRunes),
-	}, true
+	}, ""
 }
 
 func fallbackTitle(input types.StepSummaryInput) string {
-	if title := strings.TrimSpace(stringValue(input.ActionText)); title != "" {
+	if title := displayText(input.ActionText, input.CanvasContent); title != "" {
 		return title
 	}
-	if input.CanvasContent != nil {
-		if heading := strings.TrimSpace(stringValue(input.CanvasContent.HeadingText)); heading != "" {
-			return heading
-		}
-		if input.CanvasContent.Type == models.StepCanvasTypeCode {
-			if caption := strings.TrimSpace(stringValue(input.CanvasContent.Caption)); caption != "" {
-				return caption
-			}
+	if input.CanvasContent != nil && input.CanvasContent.Type == models.StepCanvasTypeCode {
+		if caption := strings.TrimSpace(stringValue(input.CanvasContent.Caption)); caption != "" {
+			return caption
 		}
 	}
 	return "Untitled step"
+}
+
+func displayText(actionText *string, canvasContent *models.StepCanvasContent) string {
+	if text := strings.TrimSpace(stringValue(actionText)); text != "" {
+		return text
+	}
+	if canvasContent != nil {
+		return strings.TrimSpace(stringValue(canvasContent.HeadingText))
+	}
+	return ""
 }
 
 func cleanText(text string) string {
@@ -230,6 +229,9 @@ func truncateRunes(value string, max int) string {
 func mapSummarizationError(err error) error {
 	if errors.Is(err, ai.ErrNotConfigured) {
 		return constants.ErrAISummarizationNotConfigured
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
 	}
 	return constants.ErrAISummarizationFailed
 }

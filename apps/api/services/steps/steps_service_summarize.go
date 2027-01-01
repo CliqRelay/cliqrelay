@@ -7,9 +7,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
-
-	authulamodels "github.com/Authula/authula/models"
 
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/models"
@@ -33,7 +32,7 @@ var screenshotMimeByExtension = map[string]string{
 	".gif":  "image/gif",
 }
 
-func (s *StepsService) SummarizeStep(ctx context.Context, actor *authulamodels.Actor, step *models.Step) (*types.SummarizeStepResult, error) {
+func (s *StepsService) SummarizeStep(ctx context.Context, step *models.Step, guideTitle string) (*types.SummarizeStepResult, error) {
 	if !s.summarizerEnabled() {
 		return nil, constants.ErrAISummarizationNotConfigured
 	}
@@ -41,28 +40,20 @@ func (s *StepsService) SummarizeStep(ctx context.Context, actor *authulamodels.A
 		return nil, constants.ErrStepNotFound
 	}
 
-	guide, err := s.guidesRepo.GetByID(ctx, step.GuideID.String())
-	if err != nil {
-		return nil, err
-	}
-	if guide == nil {
-		return nil, constants.ErrGuideNotFound
-	}
-
 	previous, next, err := s.stepsRepo.GetNeighbors(ctx, step.GuideID.String(), step.SortOrder)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.summarizeOne(ctx, step, guide, stepDisplayLine(previous), stepDisplayLine(next))
+	return s.summarizeOne(ctx, step, guideTitle, stepDisplayLine(previous), stepDisplayLine(next))
 }
 
 func (s *StepsService) summarizerEnabled() bool {
 	return s.summarizer != nil && s.summarizer.Enabled()
 }
 
-func (s *StepsService) summarizeOne(ctx context.Context, step *models.Step, guide *models.Guide, previousLine string, nextLine string) (*types.SummarizeStepResult, error) {
-	input := buildSummaryInput(step, guide, previousLine, nextLine)
+func (s *StepsService) summarizeOne(ctx context.Context, step *models.Step, guideTitle string, previousLine string, nextLine string) (*types.SummarizeStepResult, error) {
+	input := buildSummaryInput(step, guideTitle, previousLine, nextLine)
 
 	if imageData, mimeType := s.fetchStepImage(ctx, step); len(imageData) > 0 {
 		input.ImageData = imageData
@@ -77,8 +68,8 @@ func (s *StepsService) summarizeOne(ctx context.Context, step *models.Step, guid
 	return &result, nil
 }
 
-func buildSummaryInput(step *models.Step, guide *models.Guide, previousLine string, nextLine string) types.StepSummaryInput {
-	input := types.StepSummaryInput{
+func buildSummaryInput(step *models.Step, guideTitle string, previousLine string, nextLine string) types.StepSummaryInput {
+	return types.StepSummaryInput{
 		Type:          step.Type,
 		Action:        step.Action,
 		ActionText:    step.ActionText,
@@ -86,27 +77,17 @@ func buildSummaryInput(step *models.Step, guide *models.Guide, previousLine stri
 		Notes:         step.Notes,
 		TargetElement: step.TargetElement,
 		CanvasContent: step.CanvasContent,
+		GuideTitle:    guideTitle,
 		PreviousLine:  previousLine,
 		NextLine:      nextLine,
 	}
-	if guide != nil {
-		input.GuideTitle = guide.Title
-	}
-
-	return input
 }
 
 func stepDisplayLine(step *models.Step) string {
 	if step == nil {
 		return ""
 	}
-	if step.ActionText != nil && strings.TrimSpace(*step.ActionText) != "" {
-		return strings.TrimSpace(*step.ActionText)
-	}
-	if step.CanvasContent != nil && step.CanvasContent.HeadingText != nil {
-		return strings.TrimSpace(*step.CanvasContent.HeadingText)
-	}
-	return ""
+	return displayText(step.ActionText, step.CanvasContent)
 }
 
 func (s *StepsService) fetchStepImage(ctx context.Context, step *models.Step) ([]byte, string) {
@@ -137,6 +118,11 @@ func (s *StepsService) fetchStepImage(ctx context.Context, step *models.Step) ([
 	return nil, ""
 }
 
+type imageReadResult struct {
+	data []byte
+	err  error
+}
+
 func (s *StepsService) readStepImage(ctx context.Context, storagePath string) ([]byte, bool) {
 	fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -146,22 +132,43 @@ func (s *StepsService) readStepImage(ctx context.Context, storagePath string) ([
 		s.logger.Warn("step screenshot fetch failed, continuing text-only", slog.String("storage_path", storagePath), slog.String("err", err.Error()))
 		return nil, false
 	}
+
+	var closeOnce sync.Once
+	var closeErr error
+	closeReader := func() {
+		closeOnce.Do(func() { closeErr = reader.Close() })
+	}
 	defer func() {
-		if err := reader.Close(); err != nil {
-			s.logger.Warn("step screenshot close failed", slog.String("storage_path", storagePath), slog.String("err", err.Error()))
+		closeReader()
+		if closeErr != nil {
+			s.logger.Warn("step screenshot close failed", slog.String("storage_path", storagePath), slog.String("err", closeErr.Error()))
 		}
 	}()
 
-	data, err := io.ReadAll(io.LimitReader(reader, maxStepImageBytes+1))
-	if err != nil {
-		s.logger.Warn("step screenshot read failed, continuing text-only", slog.String("storage_path", storagePath), slog.String("err", err.Error()))
+	readDone := make(chan imageReadResult, 1)
+	go func() {
+		data, readErr := io.ReadAll(io.LimitReader(reader, maxStepImageBytes+1))
+		readDone <- imageReadResult{data: data, err: readErr}
+	}()
+
+	var result imageReadResult
+	select {
+	case <-fetchCtx.Done():
+		closeReader()
+		s.logger.Warn("step screenshot read timed out, continuing text-only", slog.String("storage_path", storagePath), slog.String("err", fetchCtx.Err().Error()))
+		return nil, false
+	case result = <-readDone:
+	}
+
+	if result.err != nil {
+		s.logger.Warn("step screenshot read failed, continuing text-only", slog.String("storage_path", storagePath), slog.String("err", result.err.Error()))
 		return nil, false
 	}
-	if len(data) == 0 || len(data) > maxStepImageBytes {
-		s.logger.Warn("step screenshot rejected, continuing text-only", slog.String("storage_path", storagePath), slog.Int("bytes", len(data)))
+	if len(result.data) == 0 || len(result.data) > maxStepImageBytes {
+		s.logger.Warn("step screenshot rejected, continuing text-only", slog.String("storage_path", storagePath), slog.Int("bytes", len(result.data)))
 		return nil, false
 	}
-	return data, true
+	return result.data, true
 }
 
 func screenshotMimeType(asset *models.MediaAsset) string {

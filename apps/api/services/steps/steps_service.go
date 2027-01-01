@@ -275,6 +275,17 @@ func sameStepCreatePayload(step *models.Step, req *types.CreateStepRequest) bool
 }
 
 func (s *StepsService) GetByID(ctx context.Context, stepID string) (*models.Step, error) {
+	step, err := s.GetByIDWithoutMedia(ctx, stepID)
+	if err != nil {
+		return nil, err
+	}
+
+	s.enrichMediaAssets(ctx, step)
+
+	return step, nil
+}
+
+func (s *StepsService) GetByIDWithoutMedia(ctx context.Context, stepID string) (*models.Step, error) {
 	if strings.TrimSpace(stepID) == "" {
 		return nil, constants.ErrInvalidStepID
 	}
@@ -286,8 +297,6 @@ func (s *StepsService) GetByID(ctx context.Context, stepID string) (*models.Step
 	if step == nil {
 		return nil, constants.ErrStepNotFound
 	}
-
-	s.enrichMediaAssets(ctx, step)
 
 	return step, nil
 }

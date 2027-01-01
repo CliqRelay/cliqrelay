@@ -51,8 +51,14 @@ func TestBuildStepSummarizer_AIFeatureFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			summarizer := buildStepSummarizer(tc.envConfig, slog.New(slog.DiscardHandler))
+			// GIVEN
+			envConfig := tc.envConfig
+			logger := slog.New(slog.DiscardHandler)
 
+			// WHEN
+			summarizer := buildStepSummarizer(envConfig, logger)
+
+			// THEN
 			assert.Equal(t, tc.wantEnabled, summarizer.Enabled())
 		})
 	}

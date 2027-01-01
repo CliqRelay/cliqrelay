@@ -1,6 +1,7 @@
 package steps_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -26,7 +27,7 @@ func TestSummarizeStepHandler_MalformedStepID(t *testing.T) {
 	request.Req.SetPathValue("id", "not-a-uuid")
 
 	// WHEN
-	handlerssteps.NewSummarizeStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+	handlerssteps.NewSummarizeStepHandler(fixture.useCase, nil).Handle()(request.W, request.Req)
 
 	// THEN
 	require.Equal(t, http.StatusBadRequest, request.ReqCtx.ResponseStatus)
@@ -50,8 +51,9 @@ func TestSummarizeStepHandler(t *testing.T) {
 		{name: "reports an invalid step id as a bad request", stepErr: constants.ErrInvalidStepID, wantStatus: http.StatusBadRequest, wantMessage: "invalid step ID"},
 		{name: "reports an actor who cannot edit the guide", authzErr: constants.ErrGuideEditDenied, wantStatus: http.StatusForbidden, wantMessage: "you do not have permission to edit this guide"},
 		{name: "reports a deleted guide", deleted: true, wantStatus: http.StatusConflict, wantMessage: "guide has been deleted"},
-		{name: "reports ai not configured", summarizeErr: fmt.Errorf("%w: provider detail", constants.ErrAISummarizationNotConfigured), wantStatus: http.StatusServiceUnavailable, wantMessage: "AI summarization is not configured."},
+		{name: "reports ai not configured", summarizeErr: fmt.Errorf("%w: provider detail", constants.ErrAISummarizationNotConfigured), wantStatus: http.StatusServiceUnavailable, wantMessage: "AI summarization is not configured"},
 		{name: "reports ai failure with a generic message", summarizeErr: fmt.Errorf("%w: provider secret detail", constants.ErrAISummarizationFailed), wantStatus: http.StatusBadGateway, wantMessage: "AI summarization failed"},
+		{name: "reports ai deadline as gateway timeout", summarizeErr: fmt.Errorf("summarize: %w", context.DeadlineExceeded), wantStatus: http.StatusGatewayTimeout, wantMessage: "summarize: context deadline exceeded"},
 		{name: "reports an unknown error as a generic internal server error", summarizeErr: fmt.Errorf("pq: password authentication failed host=db.internal provider secret detail"), wantStatus: http.StatusInternalServerError, wantMessage: "internal server error"},
 	}
 
@@ -68,20 +70,20 @@ func TestSummarizeStepHandler(t *testing.T) {
 			step := newTestStep(guide.ID)
 
 			if tc.stepErr != nil {
-				fixture.steps.On("GetByID", mock.Anything, step.ID.String()).Return(nil, tc.stepErr).Once()
+				fixture.steps.On("GetByIDWithoutMedia", mock.Anything, step.ID.String()).Return(nil, tc.stepErr).Once()
 			} else {
-				fixture.steps.On("GetByID", mock.Anything, step.ID.String()).Return(step, nil).Once()
+				fixture.steps.On("GetByIDWithoutMedia", mock.Anything, step.ID.String()).Return(step, nil).Once()
 				fixture.expectGuideAccess("GetByIDUnfiltered", "CanEditGuide", guide, nil, tc.authzErr)
 			}
 			if tc.stepErr == nil && tc.authzErr == nil && !tc.deleted {
-				fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step).
+				fixture.steps.On("SummarizeStep", mock.Anything, step, guide.Title).
 					Return(&types.SummarizeStepResult{VisionUsed: true, Output: types.StepSummaryOutput{Title: "Click save", Summary: "Saves the form."}}, tc.summarizeErr).Once()
 			}
 			request := tests.NewHandlerRequest(t, http.MethodPost, "/api/v1/steps/"+step.ID.String()+"/summarize", nil)
 			request.Req.SetPathValue("id", step.ID.String())
 
 			// WHEN
-			handlerssteps.NewSummarizeStepHandler(fixture.useCase).Handle()(request.W, request.Req)
+			handlerssteps.NewSummarizeStepHandler(fixture.useCase, nil).Handle()(request.W, request.Req)
 
 			// THEN
 			require.Equal(t, tc.wantStatus, request.ReqCtx.ResponseStatus)

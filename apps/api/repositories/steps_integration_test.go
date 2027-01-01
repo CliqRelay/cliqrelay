@@ -15,7 +15,7 @@ import (
 	"github.com/CliqRelay/cliqrelay/types"
 )
 
-func seedStep(t *testing.T, db bun.IDB, guideID uuid.UUID, stepType models.StepType, sortOrder string, action models.StepAction, canvasContent *models.StepCanvasContent) *models.Step {
+func seedStep(t *testing.T, db bun.IDB, guideID uuid.UUID, stepType models.StepType, sortOrder string, actionText *string, action models.StepAction, canvasContent *models.StepCanvasContent) *models.Step {
 	t.Helper()
 
 	step := &models.Step{
@@ -24,6 +24,7 @@ func seedStep(t *testing.T, db bun.IDB, guideID uuid.UUID, stepType models.StepT
 		Type:          stepType,
 		SortOrder:     sortOrder,
 		Action:        &action,
+		ActionText:    actionText,
 		CanvasContent: canvasContent,
 	}
 
@@ -78,7 +79,7 @@ func TestBunStepsRepository_Create(t *testing.T) {
 			name: "appends step at end",
 			setup: func(db *bun.DB) *types.CreateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return &types.CreateStepDTO{
 					GuideID: guide.ID,
 
@@ -96,7 +97,7 @@ func TestBunStepsRepository_Create(t *testing.T) {
 			name: "inserts before a specific step",
 			setup: func(db *bun.DB) *types.CreateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step2 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionInput, nil)
+				step2 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionInput, nil)
 				sid := step2.ID.String()
 				return &types.CreateStepDTO{
 					GuideID:            guide.ID,
@@ -115,7 +116,7 @@ func TestBunStepsRepository_Create(t *testing.T) {
 			name: "inserts after a specific step",
 			setup: func(db *bun.DB) *types.CreateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step1 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step1 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				sid := step1.ID.String()
 				return &types.CreateStepDTO{
 					GuideID:           guide.ID,
@@ -163,7 +164,7 @@ func TestBunStepsRepository_Create(t *testing.T) {
 			name: "inserts before first step when no previous exists",
 			setup: func(db *bun.DB) *types.CreateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step1 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step1 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				sid := step1.ID.String()
 				return &types.CreateStepDTO{
 					GuideID:            guide.ID,
@@ -180,7 +181,7 @@ func TestBunStepsRepository_Create(t *testing.T) {
 			name: "inserts after last step when no next exists",
 			setup: func(db *bun.DB) *types.CreateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step1 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step1 := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				sid := step1.ID.String()
 				return &types.CreateStepDTO{
 					GuideID:           guide.ID,
@@ -274,7 +275,7 @@ func TestBunStepsRepository_CreateBatch(t *testing.T) {
 			name: "appends after existing steps",
 			setup: func(t *testing.T, db *bun.DB) []*types.CreateStepDTO {
 				guide := seedGuide(t, db, "", "Batch Append Test Guide")
-				seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return []*types.CreateStepDTO{
 					{GuideID: guide.ID, Action: new(models.StepActionInput)},
 					{GuideID: guide.ID, Action: new(models.StepActionNavigation)},
@@ -519,7 +520,7 @@ func TestBunStepsRepository_GetByID(t *testing.T) {
 			name: "returns step",
 			setup: func(db *bun.DB) string {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return step.ID.String()
 			},
 			wantNil: false,
@@ -535,7 +536,7 @@ func TestBunStepsRepository_GetByID(t *testing.T) {
 			name: "returns step with media assets eagerly loaded",
 			setup: func(db *bun.DB) string {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				seedMediaAsset(t, db, step.ID, "/path/to/get-by-id.png")
 				return step.ID.String()
 			},
@@ -586,9 +587,9 @@ func TestBunStepsRepository_GetByGuideID(t *testing.T) {
 			name: "returns steps ordered by sort_order",
 			setup: func(db *bun.DB) string {
 				guide := seedGuide(t, db, "", "Test Guide")
-				seedStep(t, db, guide.ID, models.StepTypeInteraction, "b0", models.StepActionClick, nil)
-				seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
-				seedStep(t, db, guide.ID, models.StepTypeInteraction, "c0", models.StepActionClick, nil)
+				seedStep(t, db, guide.ID, models.StepTypeInteraction, "b0", nil, models.StepActionClick, nil)
+				seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
+				seedStep(t, db, guide.ID, models.StepTypeInteraction, "c0", nil, models.StepActionClick, nil)
 				return guide.ID.String()
 			},
 			wantLen: 3,
@@ -605,9 +606,9 @@ func TestBunStepsRepository_GetByGuideID(t *testing.T) {
 			name: "only returns steps for the given guide",
 			setup: func(db *bun.DB) string {
 				guide1 := seedGuide(t, db, "", "Guide 1")
-				seedStep(t, db, guide1.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				seedStep(t, db, guide1.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				guide2 := seedGuide(t, db, "", "Guide 2")
-				seedStep(t, db, guide2.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				seedStep(t, db, guide2.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return guide1.ID.String()
 			},
 			wantLen: 1,
@@ -616,7 +617,7 @@ func TestBunStepsRepository_GetByGuideID(t *testing.T) {
 			name: "returns steps with media assets eagerly loaded",
 			setup: func(db *bun.DB) string {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				seedMediaAsset(t, db, step.ID, "/path/to/get-by-guide-id.png")
 				return guide.ID.String()
 			},
@@ -659,89 +660,117 @@ func TestBunStepsRepository_GetByGuideID(t *testing.T) {
 func TestBunStepsRepository_GetNeighbors(t *testing.T) {
 	t.Parallel()
 
-	// GIVEN
-	db := stepsDB
-	repo := stepsrepositories.NewBunStepsRepository(db)
-	guide := seedGuide(t, db, "", "Test Guide")
-	otherGuide := seedGuide(t, db, "", "Other Guide")
-	seed := func(guideID uuid.UUID, sortOrder string, actionText string) {
-		t.Helper()
-		step := &models.Step{
-			ID:         uuid.New(),
-			GuideID:    guideID,
-			Type:       models.StepTypeInteraction,
-			SortOrder:  sortOrder,
-			ActionText: new(actionText),
-		}
-		_, err := db.NewInsert().Model(step).Exec(context.Background())
-		require.NoError(t, err)
+	type stepSpec struct {
+		guide      string
+		stepType   models.StepType
+		sortOrder  string
+		actionText *string
+		action     models.StepAction
+		canvas     *models.StepCanvasContent
 	}
-	seed(guide.ID, "a0", "Open settings")
-	seed(otherGuide.ID, "a0x", "Step from another guide")
-	seed(guide.ID, "a1", "Click save")
-	seed(guide.ID, "a2", "Confirm the change")
+	type wantNeighbor struct {
+		exists        bool
+		sortOrder     string
+		actionText    string
+		canvasHeading string
+	}
 
-	// WHEN
-	previous, next, err := repo.GetNeighbors(context.Background(), guide.ID.String(), "a1")
+	testCases := []struct {
+		name            string
+		steps           []stepSpec
+		targetSortOrder string
+		wantPrevious    wantNeighbor
+		wantNext        wantNeighbor
+	}{
+		{
+			name: "returns surrounding steps from the same guide",
+			steps: []stepSpec{
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a0", actionText: new("Open settings"), action: models.StepActionClick},
+				{guide: "other", stepType: models.StepTypeInteraction, sortOrder: "a0x", actionText: new("Step from another guide"), action: models.StepActionClick},
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a1", actionText: new("Click save"), action: models.StepActionClick},
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a2", actionText: new("Confirm the change"), action: models.StepActionClick},
+			},
+			targetSortOrder: "a1",
+			wantPrevious:    wantNeighbor{exists: true, sortOrder: "a0", actionText: "Open settings"},
+			wantNext:        wantNeighbor{exists: true, sortOrder: "a2", actionText: "Confirm the change"},
+		},
+		{
+			name: "returns no previous step for the first step",
+			steps: []stepSpec{
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a0", actionText: new("Open settings"), action: models.StepActionClick},
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a1", actionText: new("Click save"), action: models.StepActionClick},
+			},
+			targetSortOrder: "a0",
+			wantPrevious:    wantNeighbor{exists: false},
+			wantNext:        wantNeighbor{exists: true, sortOrder: "a1", actionText: "Click save"},
+		},
+		{
+			name: "returns no next step for the last step",
+			steps: []stepSpec{
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a0", actionText: new("Open settings"), action: models.StepActionClick},
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a1", actionText: new("Click save"), action: models.StepActionClick},
+			},
+			targetSortOrder: "a1",
+			wantPrevious:    wantNeighbor{exists: true, sortOrder: "a0", actionText: "Open settings"},
+			wantNext:        wantNeighbor{exists: false},
+		},
+		{
+			name: "returns canvas heading for canvas neighbours",
+			steps: []stepSpec{
+				{guide: "main", stepType: models.StepTypeCanvas, sortOrder: "a0", action: "", canvas: &models.StepCanvasContent{Type: models.StepCanvasTypeCallout, HeadingText: new("Section intro")}},
+				{guide: "main", stepType: models.StepTypeInteraction, sortOrder: "a1", action: models.StepActionClick},
+				{guide: "main", stepType: models.StepTypeCanvas, sortOrder: "a2", action: "", canvas: &models.StepCanvasContent{Type: models.StepCanvasTypeHeader, HeadingText: new("Wrap up")}},
+			},
+			targetSortOrder: "a1",
+			wantPrevious:    wantNeighbor{exists: true, sortOrder: "a0", canvasHeading: "Section intro"},
+			wantNext:        wantNeighbor{exists: true, sortOrder: "a2", canvasHeading: "Wrap up"},
+		},
+	}
 
-	// THEN
-	require.NoError(t, err)
-	require.NotNil(t, previous)
-	require.NotNil(t, next)
-	require.NotNil(t, previous.ActionText)
-	assert.Equal(t, "Open settings", *previous.ActionText)
-	assert.Equal(t, "a0", previous.SortOrder)
-	require.NotNil(t, next.ActionText)
-	assert.Equal(t, "Confirm the change", *next.ActionText)
-	assert.Equal(t, "a2", next.SortOrder)
-	assert.Empty(t, previous.MediaAssets)
-	assert.Empty(t, next.MediaAssets)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	// WHEN the step is first in its guide
-	previous, next, err = repo.GetNeighbors(context.Background(), guide.ID.String(), "a0")
+			// GIVEN
+			db := stepsDB
+			repo := stepsrepositories.NewBunStepsRepository(db)
+			guides := map[string]*models.Guide{
+				"main":  seedGuide(t, db, "", "Test Guide"),
+				"other": seedGuide(t, db, "", "Other Guide"),
+			}
+			for _, spec := range tc.steps {
+				guide := guides[spec.guide]
+				seedStep(t, db, guide.ID, spec.stepType, spec.sortOrder, spec.actionText, spec.action, spec.canvas)
+			}
 
-	// THEN
-	require.NoError(t, err)
-	assert.Nil(t, previous)
-	require.NotNil(t, next)
-	require.NotNil(t, next.ActionText)
-	assert.Equal(t, "Click save", *next.ActionText)
+			// WHEN
+			previous, next, err := repo.GetNeighbors(context.Background(), guides["main"].ID.String(), tc.targetSortOrder)
 
-	// WHEN the step is last in its guide
-	previous, next, err = repo.GetNeighbors(context.Background(), guide.ID.String(), "a2")
-
-	// THEN
-	require.NoError(t, err)
-	assert.Nil(t, next)
-	require.NotNil(t, previous)
-	require.NotNil(t, previous.ActionText)
-	assert.Equal(t, "Click save", *previous.ActionText)
-
-	// GIVEN canvas neighbours in their own guide
-	canvasGuide := seedGuide(t, db, "", "Canvas Guide")
-	seedStep(t, db, canvasGuide.ID, models.StepTypeCanvas, "a0", "", &models.StepCanvasContent{
-		Type:        models.StepCanvasTypeCallout,
-		HeadingText: new("Section intro"),
-	})
-	seedStep(t, db, canvasGuide.ID, models.StepTypeInteraction, "a1", models.StepActionClick, nil)
-	seedStep(t, db, canvasGuide.ID, models.StepTypeCanvas, "a2", "", &models.StepCanvasContent{
-		Type:        models.StepCanvasTypeHeader,
-		HeadingText: new("Wrap up"),
-	})
-
-	// WHEN
-	previous, next, err = repo.GetNeighbors(context.Background(), canvasGuide.ID.String(), "a1")
-
-	// THEN canvas content is scanned for both neighbours
-	require.NoError(t, err)
-	require.NotNil(t, previous)
-	require.NotNil(t, previous.CanvasContent)
-	require.NotNil(t, previous.CanvasContent.HeadingText)
-	assert.Equal(t, "Section intro", *previous.CanvasContent.HeadingText)
-	require.NotNil(t, next)
-	require.NotNil(t, next.CanvasContent)
-	require.NotNil(t, next.CanvasContent.HeadingText)
-	assert.Equal(t, "Wrap up", *next.CanvasContent.HeadingText)
+			// THEN
+			require.NoError(t, err)
+			assertNeighbor := func(t *testing.T, got *models.Step, want wantNeighbor) {
+				t.Helper()
+				if !want.exists {
+					assert.Nil(t, got)
+					return
+				}
+				require.NotNil(t, got)
+				assert.Equal(t, want.sortOrder, got.SortOrder)
+				assert.Empty(t, got.MediaAssets)
+				if want.actionText != "" {
+					require.NotNil(t, got.ActionText)
+					assert.Equal(t, want.actionText, *got.ActionText)
+				}
+				if want.canvasHeading != "" {
+					require.NotNil(t, got.CanvasContent)
+					require.NotNil(t, got.CanvasContent.HeadingText)
+					assert.Equal(t, want.canvasHeading, *got.CanvasContent.HeadingText)
+				}
+			}
+			assertNeighbor(t, previous, tc.wantPrevious)
+			assertNeighbor(t, next, tc.wantNext)
+		})
+	}
 }
 
 func TestBunStepsRepository_ListByGuideID(t *testing.T) {
@@ -751,7 +780,7 @@ func TestBunStepsRepository_ListByGuideID(t *testing.T) {
 		guide := seedGuide(t, db, "", "Test Guide")
 		steps := make([]*models.Step, 0, len(sortOrders))
 		for _, sortOrder := range sortOrders {
-			steps = append(steps, seedStep(t, db, guide.ID, models.StepTypeInteraction, sortOrder, models.StepActionClick, nil))
+			steps = append(steps, seedStep(t, db, guide.ID, models.StepTypeInteraction, sortOrder, nil, models.StepActionClick, nil))
 		}
 		return guide, steps
 	}
@@ -825,8 +854,8 @@ func TestBunStepsRepository_ListByGuideID(t *testing.T) {
 			setup: func(db *bun.DB) *types.ListStepsParams {
 				guide, _ := seedOrdered(db, "a0")
 				other := seedGuide(t, db, "", "Other Guide")
-				seedStep(t, db, other.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
-				seedStep(t, db, other.ID, models.StepTypeInteraction, "a1", models.StepActionClick, nil)
+				seedStep(t, db, other.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
+				seedStep(t, db, other.ID, models.StepTypeInteraction, "a1", nil, models.StepActionClick, nil)
 				return &types.ListStepsParams{GuideID: guide.ID.String(), Limit: 20}
 			},
 			wantSortOrders: []string{"a0"},
@@ -897,7 +926,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 			name: "updates action",
 			setup: func(db *bun.DB) *types.UpdateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return &types.UpdateStepDTO{
 					ID:     step.ID,
 					Action: new(models.StepActionNavigation),
@@ -912,7 +941,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 			name: "updates url",
 			setup: func(db *bun.DB) *types.UpdateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return &types.UpdateStepDTO{
 					ID:  step.ID,
 					URL: new("https://example.com"),
@@ -927,7 +956,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 			name: "updates multiple fields",
 			setup: func(db *bun.DB) *types.UpdateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return &types.UpdateStepDTO{
 					ID:     step.ID,
 					Action: new(models.StepActionInput),
@@ -945,7 +974,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 			name: "updates type and canvas content",
 			setup: func(db *bun.DB) *types.UpdateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				canvasType := models.StepCanvasTypeCallout
 				return &types.UpdateStepDTO{
 					ID:   step.ID,
@@ -965,7 +994,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 			name: "preserves interaction fields when updating only notes",
 			setup: func(db *bun.DB) *types.UpdateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				step.ActionText = new("Click me")
 				step.URL = new("https://example.com")
 				step.TargetElement = map[string]any{"selector": "#btn"}
@@ -994,7 +1023,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 			name: "preserves interaction fields when updating only url",
 			setup: func(db *bun.DB) *types.UpdateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				step.ActionText = new("Click me")
 				step.TargetElement = map[string]any{"selector": "#btn"}
 				step.Notes = new("original notes")
@@ -1024,7 +1053,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 				guide := seedGuide(t, db, "", "Test Guide")
 				heading := "Welcome"
 				body := "Hello world"
-				step := seedStep(t, db, guide.ID, models.StepTypeCanvas, "a0", "", &models.StepCanvasContent{
+				step := seedStep(t, db, guide.ID, models.StepTypeCanvas, "a0", nil, "", &models.StepCanvasContent{
 					Type:        models.StepCanvasTypeCallout,
 					HeadingText: &heading,
 					BodyText:    &body,
@@ -1051,7 +1080,7 @@ func TestBunStepsRepository_Update(t *testing.T) {
 			name: "preserves media assets when updating notes",
 			setup: func(db *bun.DB) *types.UpdateStepDTO {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				seedMediaAsset(t, db, step.ID, "/path/to/screenshot.png")
 				notes := "updated notes"
 				return &types.UpdateStepDTO{
@@ -1117,7 +1146,7 @@ func TestBunStepsRepository_Delete(t *testing.T) {
 			name: "hard deletes a step",
 			setup: func(db *bun.DB) string {
 				guide := seedGuide(t, db, "", "Test Guide")
-				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", models.StepActionClick, nil)
+				step := seedStep(t, db, guide.ID, models.StepTypeInteraction, "a0", nil, models.StepActionClick, nil)
 				return step.ID.String()
 			},
 			wantNil: false,

@@ -30,10 +30,13 @@ func TestStepsAIRoutes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
+			// GIVEN
 			cfg := &config.HTTPConfig{BasePath: "/api/v1", AIFeatures: tc.features}
 
+			// WHEN
 			got := routes.StepsAIRoutes(cfg, nil)
 
+			// THEN
 			require.Len(t, got, tc.want)
 			if tc.want == 0 {
 				return
@@ -60,14 +63,16 @@ func TestRegisterAllOpenAPIDocs_AIFeatureFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
+			// GIVEN
 			svc, err := openapi.NewOpenAPIService("Test API", "1.0.0", "", "http://localhost:8080")
 			require.NoError(t, err)
 
+			// WHEN
 			routes.RegisterAllOpenAPIDocs(svc, "/api/v1", tc.features)
-
 			spec, err := svc.SpecJSON()
 			require.NoError(t, err)
 
+			// THEN
 			var document struct {
 				Paths      map[string]any `json:"paths"`
 				Components struct {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -28,7 +29,6 @@ func webpScreenshotBytes() []byte {
 }
 
 func (f *stepsFixture) expectSummarizeLoads(step *models.Step, previous *models.Step, next *models.Step) {
-	f.expectGuide(f.guide, nil)
 	f.steps.On("GetNeighbors", mock.Anything, f.guide.ID.String(), step.SortOrder).Return(previous, next, nil).Once()
 }
 
@@ -144,7 +144,7 @@ func TestStepsService_SummarizeStep(t *testing.T) {
 			}
 
 			// WHEN
-			result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
+			result, err := fixture.service.SummarizeStep(context.Background(), &step, fixture.guide.Title)
 
 			// THEN
 			require.NoError(t, err)
@@ -179,7 +179,7 @@ func TestStepsService_SummarizeStep_DisabledSummarizerFailsBeforeWork(t *testing
 	fixture.summarizer.IsEnabled = false
 
 	// WHEN
-	_, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, fixture.step)
+	_, err := fixture.service.SummarizeStep(context.Background(), fixture.step, fixture.guide.Title)
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrAISummarizationNotConfigured)
@@ -201,7 +201,7 @@ func TestStepsService_SummarizeStep_CanvasStepIsSummarized(t *testing.T) {
 	fixture.expectSummarizeLoads(&step, nil, nil)
 
 	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
+	result, err := fixture.service.SummarizeStep(context.Background(), &step, fixture.guide.Title)
 
 	// THEN
 	require.NoError(t, err)
@@ -232,7 +232,7 @@ func TestStepsService_SummarizeStep_DoesNotPersistOrPublishEvents(t *testing.T) 
 	fixture.expectSummarizeLoads(&step, nil, nil)
 
 	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
+	result, err := fixture.service.SummarizeStep(context.Background(), &step, fixture.guide.Title)
 
 	// THEN
 	require.NoError(t, err)
@@ -252,7 +252,7 @@ func TestStepsService_SummarizeStep_SummarizerFailurePersistsNothing(t *testing.
 	fixture.expectSummarizeLoads(&step, nil, nil)
 
 	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
+	result, err := fixture.service.SummarizeStep(context.Background(), &step, fixture.guide.Title)
 
 	// THEN
 	require.ErrorIs(t, err, constants.ErrAISummarizationFailed)
@@ -265,14 +265,85 @@ func TestStepsService_SummarizeStep_NeighborLookupFailure(t *testing.T) {
 	// GIVEN
 	fixture := newStepsFixture(t)
 	step := *fixture.step
-	fixture.expectGuide(fixture.guide, nil)
 	fixture.steps.On("GetNeighbors", mock.Anything, fixture.guide.ID.String(), step.SortOrder).Return(nil, nil, assert.AnError).Once()
 
 	// WHEN
-	result, err := fixture.service.SummarizeStep(context.Background(), fixture.actor, &step)
+	result, err := fixture.service.SummarizeStep(context.Background(), &step, fixture.guide.Title)
 
 	// THEN
 	require.ErrorIs(t, err, assert.AnError)
 	assert.Nil(t, result)
 	assert.Empty(t, fixture.summarizer.CapturedInputs())
+}
+
+func TestStepsService_SummarizeStep_NilStep(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsFixture(t)
+
+	// WHEN
+	result, err := fixture.service.SummarizeStep(context.Background(), nil, fixture.guide.Title)
+
+	// THEN
+	require.ErrorIs(t, err, constants.ErrStepNotFound)
+	assert.Nil(t, result)
+	assert.Empty(t, fixture.summarizer.CapturedInputs())
+}
+
+type blockingReadCloser struct {
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newBlockingReadCloser() *blockingReadCloser {
+	return &blockingReadCloser{closed: make(chan struct{})}
+}
+
+func (r *blockingReadCloser) Read([]byte) (int, error) {
+	<-r.closed
+	return 0, io.EOF
+}
+
+func (r *blockingReadCloser) Close() error {
+	r.once.Do(func() { close(r.closed) })
+	return nil
+}
+
+func (r *blockingReadCloser) isClosed() bool {
+	select {
+	case <-r.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+func TestStepsService_SummarizeStep_ImageReadStopsWhenContextIsDone(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsFixture(t)
+	fixture.summarizer.Vision = true
+	step := *fixture.step
+	asset := fixture.mediaAsset("screenshot")
+	asset.MimeType = new("image/png")
+	asset.StepID = step.ID
+	step.MediaAssets = []*models.MediaAsset{asset}
+	fixture.expectSummarizeLoads(&step, nil, nil)
+	reader := newBlockingReadCloser()
+	fixture.storage.On("GetObject", mock.Anything, "test-bucket", asset.StoragePath).Return(reader, nil).Once()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// WHEN
+	result, err := fixture.service.SummarizeStep(ctx, &step, fixture.guide.Title)
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, "Click save", result.Output.Title)
+	assert.True(t, reader.isClosed())
+	inputs := fixture.summarizer.CapturedInputs()
+	require.Len(t, inputs, 1)
+	assert.Empty(t, inputs[0].ImageData)
 }

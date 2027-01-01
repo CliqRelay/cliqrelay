@@ -93,7 +93,7 @@ func StepsAIRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase)
 		return nil
 	}
 
-	summarizeHandler := steps.NewSummarizeStepHandler(stepsUseCase)
+	summarizeHandler := steps.NewSummarizeStepHandler(stepsUseCase, cfg.Logger)
 
 	return []authulamodels.Route{
 		{

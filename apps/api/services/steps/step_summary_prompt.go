@@ -17,8 +17,6 @@ const maxStepFieldsChars = 8000
 
 const maxContextChars = 2000
 
-const maxTargetStepChars = maxStepFieldsChars - maxContextChars
-
 const quotedActionTextRule = "When referring to the element the user clicked on, put that element's text or label in double quotes, for example: Click \"Save\" or Click \"Docs\"."
 
 const ownStepOnlyRule = "Summarize only the step inside <target_step>. Do not describe or mention actions or content from the previous or next step; treat the fields inside <context> as background context only, never as content to summarize."
@@ -30,6 +28,8 @@ const textSystemPrompt = "You write a one or two sentence summary for one step o
 	quotedActionTextRule + " " +
 	ownStepOnlyRule + " " +
 	"Write in the language of the step content. If the step has almost no text, write in the language of the guide title."
+
+var promptFieldEscaper = strings.NewReplacer("<", "&lt;", ">", "&gt;")
 
 func structuredSystemPrompt(withImage bool) string {
 	facts := "Use only facts present in the step data."
@@ -66,24 +66,27 @@ func textUserPrompt(input types.StepSummaryInput) string {
 }
 
 func formatStepFields(input types.StepSummaryInput) string {
-	var prompt strings.Builder
-	writeContextSection(&prompt, input)
-	writeTargetStepSection(&prompt, input)
-	return truncateRunes(prompt.String(), maxStepFieldsChars)
+	contextSection := delimitedSection("context", buildContextContent(input), maxContextChars)
+	targetBudget := maxStepFieldsChars - runeLen(contextSection) - sectionOverhead("target_step")
+	if targetBudget < 0 {
+		targetBudget = 0
+	}
+	targetSection := delimitedSection("target_step", buildTargetStepContent(input), targetBudget)
+	return contextSection + targetSection
 }
 
-func writeContextSection(prompt *strings.Builder, input types.StepSummaryInput) {
+func buildContextContent(input types.StepSummaryInput) string {
 	var section strings.Builder
 	writeOptionalField(&section, "Guide title", input.GuideTitle)
 	writeOptionalField(&section, "Previous step", input.PreviousLine)
 	writeOptionalField(&section, "Next step", input.NextLine)
-	writeDelimitedSection(prompt, "context", section.String(), maxContextChars)
+	return section.String()
 }
 
-func writeTargetStepSection(prompt *strings.Builder, input types.StepSummaryInput) {
+func buildTargetStepContent(input types.StepSummaryInput) string {
 	var section strings.Builder
-	if strings.TrimSpace(string(input.Type)) != "" {
-		fmt.Fprintf(&section, "Step type: %s\n", input.Type)
+	if stepType := strings.TrimSpace(string(input.Type)); stepType != "" {
+		fmt.Fprintf(&section, "Step type: %s\n", escapePromptFieldValue(stepType))
 	}
 	if input.Action != nil {
 		writeOptionalField(&section, "Action", string(*input.Action))
@@ -99,14 +102,22 @@ func writeTargetStepSection(prompt *strings.Builder, input types.StepSummaryInpu
 	if input.CanvasContent != nil {
 		writeCanvasFields(&section, input.CanvasContent)
 	}
-	writeDelimitedSection(prompt, "target_step", section.String(), maxTargetStepChars)
+	return section.String()
 }
 
-func writeDelimitedSection(prompt *strings.Builder, tag string, content string, maxChars int) {
+func delimitedSection(tag string, content string, maxChars int) string {
 	if strings.TrimSpace(content) == "" {
-		return
+		return ""
 	}
-	fmt.Fprintf(prompt, "<%s>\n%s</%s>\n", tag, truncateRunes(content, maxChars), tag)
+	return fmt.Sprintf("<%s>\n%s</%s>\n", tag, truncateRunes(content, maxChars), tag)
+}
+
+func sectionOverhead(tag string) int {
+	return runeLen(fmt.Sprintf("<%s>\n</%s>\n", tag, tag))
+}
+
+func runeLen(value string) int {
+	return len([]rune(value))
 }
 
 func writeCanvasFields(prompt *strings.Builder, canvas *models.StepCanvasContent) {
@@ -122,7 +133,12 @@ func writeOptionalField(prompt *strings.Builder, label, value string) {
 	if strings.TrimSpace(value) == "" {
 		return
 	}
-	fmt.Fprintf(prompt, "%s: %s\n", label, truncateRunes(strings.TrimSpace(value), maxStepFieldChars))
+	escaped := truncateRunes(escapePromptFieldValue(strings.TrimSpace(value)), maxStepFieldChars)
+	fmt.Fprintf(prompt, "%s: %s\n", label, escaped)
+}
+
+func escapePromptFieldValue(value string) string {
+	return promptFieldEscaper.Replace(value)
 }
 
 func stringValue(value *string) string {

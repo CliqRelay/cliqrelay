@@ -53,12 +53,15 @@ func TestStepsUseCase_SummarizeStep(t *testing.T) {
 		name         string
 		malformedID  bool
 		stepErr      error
+		guideErr     error
 		authzErr     error
 		guideDeleted bool
 		wantErr      error
 	}{
 		{name: "denies before summarizer call when actor cannot edit guide", authzErr: constants.ErrGuideEditDenied, wantErr: constants.ErrGuideEditDenied},
 		{name: "rejects malformed id before db", malformedID: true, wantErr: constants.ErrInvalidStepID},
+		{name: "returns step lookup error", stepErr: assert.AnError, wantErr: assert.AnError},
+		{name: "returns guide lookup error", guideErr: assert.AnError, wantErr: assert.AnError},
 		{name: "returns error for deleted guide", guideDeleted: true, wantErr: constants.ErrGuideDeleted},
 		{name: "returns error for missing step", stepErr: constants.ErrStepNotFound, wantErr: constants.ErrStepNotFound},
 		{name: "delegates to service when allowed"},
@@ -79,14 +82,17 @@ func TestStepsUseCase_SummarizeStep(t *testing.T) {
 			expected := &types.SummarizeStepResult{VisionUsed: false, Output: types.StepSummaryOutput{Title: "T", Summary: "S"}}
 			if tc.malformedID {
 				stepID = "not-a-uuid"
-				// No mock expectations are registered: any DB or service call would panic.
 			} else if tc.stepErr != nil {
-				fixture.steps.On("GetByID", mock.Anything, stepID).Return(nil, tc.stepErr).Once()
+				fixture.steps.On("GetByIDWithoutMedia", mock.Anything, stepID).Return(nil, tc.stepErr).Once()
 			} else {
-				fixture.steps.On("GetByID", mock.Anything, stepID).Return(step, nil).Once()
-				fixture.expectEditAccess(guide, tc.authzErr)
-				if tc.wantErr == nil {
-					fixture.steps.On("SummarizeStep", mock.Anything, tests.NewTestActor(), step).Return(expected, nil).Once()
+				fixture.steps.On("GetByIDWithoutMedia", mock.Anything, stepID).Return(step, nil).Once()
+				if tc.guideErr != nil {
+					fixture.guides.On("GetByIDUnfiltered", mock.Anything, guide.ID.String()).Return(nil, tc.guideErr).Once()
+				} else {
+					fixture.expectEditAccess(guide, tc.authzErr)
+					if tc.wantErr == nil {
+						fixture.steps.On("SummarizeStep", mock.Anything, step, guide.Title).Return(expected, nil).Once()
+					}
 				}
 			}
 

@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"log/slog"
 	"net/http"
 
 	authulamodels "github.com/Authula/authula/models"
@@ -11,10 +12,14 @@ import (
 
 type SummarizeStepHandler struct {
 	stepsUseCase interfaces.StepsUseCase
+	logger       *slog.Logger
 }
 
-func NewSummarizeStepHandler(stepsUseCase interfaces.StepsUseCase) *SummarizeStepHandler {
-	return &SummarizeStepHandler{stepsUseCase: stepsUseCase}
+func NewSummarizeStepHandler(stepsUseCase interfaces.StepsUseCase, logger *slog.Logger) *SummarizeStepHandler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &SummarizeStepHandler{stepsUseCase: stepsUseCase, logger: logger}
 }
 
 func (h *SummarizeStepHandler) Handle() http.HandlerFunc {
@@ -27,7 +32,7 @@ func (h *SummarizeStepHandler) Handle() http.HandlerFunc {
 
 		result, err := h.stepsUseCase.SummarizeStep(ctx, actor, stepID)
 		if err != nil {
-			status, message := summarizeError(err)
+			status, message := summarizeError(err, h.logger)
 			reqCtx.SetJSONResponse(status, map[string]any{"message": message})
 			reqCtx.Handled = true
 			return
