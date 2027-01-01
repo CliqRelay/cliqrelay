@@ -188,8 +188,7 @@ const getElementText = (element: Element): string => {
 };
 
 export const isConcealedSelect = (element: Element | null): boolean =>
-  element instanceof HTMLSelectElement &&
-  (element.getAttribute("aria-hidden") === "true" || element.tabIndex === -1);
+  element instanceof HTMLSelectElement && element.getAttribute("aria-hidden") === "true";
 
 export const getCaptureAction = (
   event: Event,

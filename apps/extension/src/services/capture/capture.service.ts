@@ -4,7 +4,11 @@ import { CliqRelayEvents } from "@repo/data-commons";
 
 import type { CaptureEventPayload, CaptureService, CaptureServiceDependencies } from "@/models";
 import { buildKeyCombo } from "@/utils/action-text";
-import { POINTER_CLICK_FALLBACK_DELAY_MS, TYPING_DEBOUNCE_MS } from "@/utils/constants";
+import {
+  POINTER_CLICK_FALLBACK_DELAY_MS,
+  POINTER_CLICK_LATE_CLICK_GUARD_MS,
+  TYPING_DEBOUNCE_MS,
+} from "@/utils/constants";
 import {
   getCaptureAction,
   getEventTargetElement,
@@ -68,12 +72,18 @@ const formatBuffer = (buffer: BufferEntry[]): string => {
 
 type PointerGesture = {
   pointerId: number;
-  isSensitiveTextField: boolean;
+  skipSensitiveField: boolean;
 };
 
 type PendingPointerClickFallback = {
   pointerId: number;
   payload: CaptureEventPayload;
+  target: Element | null;
+  timer: ReturnType<typeof setTimeout> | null;
+};
+
+type LateFallbackClickGuard = {
+  expiresAt: number;
   timer: ReturnType<typeof setTimeout> | null;
 };
 
@@ -135,6 +145,7 @@ export const createCaptureService = ({
   let suppressKeyboardActivationClick = false;
   let pointerGesture: PointerGesture | null = null;
   let pendingPointerClickFallback: PendingPointerClickFallback | null = null;
+  let lateFallbackClickGuard: LateFallbackClickGuard | null = null;
 
   const ensureTypingSession = (): string => {
     typingSessionId ??= createId();
@@ -178,6 +189,13 @@ export const createCaptureService = ({
     }
   };
 
+  const consumeCaptureId = (payload: CaptureEventPayload) => {
+    if (lastPrimedCaptureId) {
+      payload.captureId = lastPrimedCaptureId;
+      lastPrimedCaptureId = null;
+    }
+  };
+
   const clearPendingPointerClickFallback = (pointerId?: number) => {
     if (!pendingPointerClickFallback) {
       return;
@@ -191,9 +209,48 @@ export const createCaptureService = ({
     pendingPointerClickFallback = null;
   };
 
+  const clearLateFallbackClickGuard = () => {
+    const timer = lateFallbackClickGuard?.timer;
+    if (timer !== null && timer !== undefined) {
+      clearTimeout(timer);
+    }
+    lateFallbackClickGuard = null;
+  };
+
+  const armLateFallbackClickGuard = () => {
+    clearLateFallbackClickGuard();
+    const guard: LateFallbackClickGuard = {
+      expiresAt: Date.now() + POINTER_CLICK_LATE_CLICK_GUARD_MS,
+      timer: null,
+    };
+    guard.timer = setTimeout(() => {
+      if (lateFallbackClickGuard === guard) {
+        lateFallbackClickGuard = null;
+      }
+    }, POINTER_CLICK_LATE_CLICK_GUARD_MS);
+    lateFallbackClickGuard = guard;
+  };
+
+  const consumeLateFallbackClickGuard = (event: Event): boolean => {
+    if (!lateFallbackClickGuard) {
+      return false;
+    }
+    if (Date.now() > lateFallbackClickGuard.expiresAt) {
+      clearLateFallbackClickGuard();
+      return false;
+    }
+    if (!(event instanceof MouseEvent) || event.detail === 0) {
+      return false;
+    }
+    clearLateFallbackClickGuard();
+    return true;
+  };
+
   const clearPointerClickFallbackState = () => {
     pointerGesture = null;
     clearPendingPointerClickFallback();
+    clearLateFallbackClickGuard();
+    lastPrimedCaptureId = null;
   };
 
   const handlePointerDown = (event: PointerEvent) => {
@@ -202,9 +259,10 @@ export const createCaptureService = ({
       return;
     }
     clearPendingPointerClickFallback();
-    const sensitive = isSensitiveTextField(event.target as Element | null);
-    pointerGesture = { pointerId: event.pointerId, isSensitiveTextField: sensitive };
-    if (sensitive) {
+    clearLateFallbackClickGuard();
+    const skipSensitiveField = isSensitiveTextField(event.target as Element | null);
+    pointerGesture = { pointerId: event.pointerId, skipSensitiveField };
+    if (skipSensitiveField) {
       lastPrimedCaptureId = null;
       return;
     }
@@ -245,6 +303,9 @@ export const createCaptureService = ({
 
   const handlePointerUp = (event: PointerEvent) => {
     if (event.button !== 0) {
+      if (pointerGesture?.pointerId === event.pointerId) {
+        pointerGesture = null;
+      }
       return;
     }
 
@@ -254,12 +315,13 @@ export const createCaptureService = ({
     }
     pointerGesture = null;
 
-    if (gesture.isSensitiveTextField) {
+    if (gesture.skipSensitiveField) {
       return;
     }
 
     const target = event.target as Element | null;
     if (isSensitiveTextField(target)) {
+      lastPrimedCaptureId = null;
       return;
     }
 
@@ -275,6 +337,7 @@ export const createCaptureService = ({
     const pending: PendingPointerClickFallback = {
       pointerId: event.pointerId,
       payload,
+      target,
       timer: null,
     };
     pending.timer = setTimeout(() => {
@@ -282,26 +345,32 @@ export const createCaptureService = ({
         return;
       }
       pendingPointerClickFallback = null;
-      finishTypingSession();
-      if (lastPrimedCaptureId) {
-        payload.captureId = lastPrimedCaptureId;
+      if (pending.target?.isConnected) {
         lastPrimedCaptureId = null;
+        return;
       }
+      finishTypingSession();
+      consumeCaptureId(payload);
+      armLateFallbackClickGuard();
       send(payload);
     }, POINTER_CLICK_FALLBACK_DELAY_MS);
     pendingPointerClickFallback = pending;
   };
 
   const handlePointerCancel = (event: PointerEvent) => {
-    if (!pointerGesture || pointerGesture.pointerId === event.pointerId) {
+    const gestureMatches = pointerGesture?.pointerId === event.pointerId;
+    const fallbackMatches = pendingPointerClickFallback?.pointerId === event.pointerId;
+    if (gestureMatches) {
       pointerGesture = null;
+    }
+    if (gestureMatches || fallbackMatches) {
+      lastPrimedCaptureId = null;
     }
     clearPendingPointerClickFallback(event.pointerId);
   };
 
   const resetForNavigation = () => {
     clearPointerClickFallbackState();
-    lastPrimedCaptureId = null;
     suppressKeyboardActivationClick = false;
     finishTypingSession();
   };
@@ -354,10 +423,7 @@ export const createCaptureService = ({
           finishTypingSession();
           const payload = buildCaptureEventPayload(event, window.location.href);
           if (payload) {
-            if (lastPrimedCaptureId) {
-              payload.captureId = lastPrimedCaptureId;
-              lastPrimedCaptureId = null;
-            }
+            consumeCaptureId(payload);
             send(payload);
           }
           return;
@@ -388,6 +454,9 @@ export const createCaptureService = ({
       }
 
       if (event.type === "click") {
+        if (consumeLateFallbackClickGuard(event)) {
+          return;
+        }
         clearPendingPointerClickFallback();
         pointerGesture = null;
         const isKeyboardActivation =
@@ -411,9 +480,8 @@ export const createCaptureService = ({
         return;
       }
 
-      if (event.type === "click" && lastPrimedCaptureId) {
-        payload.captureId = lastPrimedCaptureId;
-        lastPrimedCaptureId = null;
+      if (event.type === "click") {
+        consumeCaptureId(payload);
       }
 
       const navigationAnchor = getNavigationAnchor(event, event.target as Element | null);
