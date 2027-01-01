@@ -466,7 +466,7 @@ describe("capture service pointerup click fallback", () => {
     const { payloads, primeScreenshot } = createHarness();
     const button = createButton();
 
-    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerdown", { clientX: 12, clientY: 34 });
     const captureId = primeScreenshot.mock.calls[0]?.[0] as string | undefined;
     expect(captureId).toEqual(expect.any(String));
 
@@ -582,7 +582,7 @@ describe("capture service pointerup click fallback", () => {
   });
 
   test("does not emit a fallback click for a drag whose target stays connected", () => {
-    const { payloads } = createHarness();
+    const { payloads, primeScreenshot } = createHarness();
     const button = createButton();
 
     dispatchPointer(button, "pointerdown");
@@ -595,7 +595,52 @@ describe("capture service pointerup click fallback", () => {
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
     const [click] = payloads().filter((payload) => payload.action === "click");
-    expect(click?.captureId).toBeUndefined();
+    expect(click?.captureId).toBe(primeScreenshot.mock.calls[0]?.[0]);
+  });
+
+  test("keeps the primed capture id for a delayed native click when the target stays connected", () => {
+    const { payloads, primeScreenshot } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { clientX: 10, clientY: 10 });
+    dispatchPointer(button, "pointerup", { clientX: 10, clientY: 10 });
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+
+    expect(button.isConnected).toBe(true);
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const clicks = payloads().filter((payload) => payload.action === "click");
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]?.captureId).toBe(primeScreenshot.mock.calls[0]?.[0]);
+  });
+
+  test("does not emit a fallback click for a dragged gesture whose target disconnects", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { clientX: 0, clientY: 0 });
+    dispatchPointer(button, "pointermove", { clientX: 40, clientY: 0 });
+    dispatchPointer(button, "pointerup", { clientX: 40, clientY: 0 });
+    button.remove();
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+  });
+
+  test("does not emit a fallback click when the pointerup target is not an Element", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    const event = new MouseEvent("pointerup", { bubbles: true, cancelable: true, button: 0 });
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    document.dispatchEvent(event);
+    button.remove();
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
   });
 
   test("does not emit a fallback click when the pointerup pointer id does not match", () => {
@@ -638,6 +683,27 @@ describe("capture service pointerup click fallback", () => {
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
     expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+  });
+
+  test("does not swallow an unrelated click at different coordinates, but swallows the matching late click", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { clientX: 12, clientY: 34 });
+    dispatchPointer(button, "pointerup", { clientX: 12, clientY: 34 });
+    button.remove();
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+
+    document.body.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, detail: 1, clientX: 200, clientY: 200 }),
+    );
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(2);
+
+    document.body.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, detail: 1, clientX: 12, clientY: 34 }),
+    );
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(2);
   });
 
   test("does not swallow a click after the late-click guard window expires", () => {

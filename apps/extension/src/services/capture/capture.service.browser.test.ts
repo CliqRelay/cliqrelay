@@ -55,6 +55,8 @@ describe("capture service pointerup click fallback", () => {
     expect(captureId).toEqual(expect.any(String));
     expect(click?.captureId).toBe(captureId);
     expect(click?.targetElement?.innerText).toContain("Choice A");
+    expect(click?.targetElement?.boundingBox?.width).toBeGreaterThan(0);
+    expect(click?.targetElement?.boundingBox?.height).toBeGreaterThan(0);
     expect(item.isConnected).toBe(false);
 
     await new Promise((resolve) => setTimeout(resolve, 50));
