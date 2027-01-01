@@ -4,7 +4,7 @@ import { CliqRelayEvents } from "@repo/data-commons";
 
 import type { CaptureEventPayload, CaptureService, CaptureServiceDependencies } from "@/models";
 import { buildKeyCombo } from "@/utils/action-text";
-import { TYPING_DEBOUNCE_MS } from "@/utils/constants";
+import { POINTER_CLICK_FALLBACK_DELAY_MS, TYPING_DEBOUNCE_MS } from "@/utils/constants";
 import {
   getCaptureAction,
   getEventTargetElement,
@@ -66,16 +66,23 @@ const formatBuffer = (buffer: BufferEntry[]): string => {
   return parts.join(" ");
 };
 
-export const buildCaptureEventPayload = (
+type PointerGesture = {
+  pointerId: number;
+  isSensitiveTextField: boolean;
+};
+
+type PendingPointerClickFallback = {
+  pointerId: number;
+  payload: CaptureEventPayload;
+  timer: ReturnType<typeof setTimeout> | null;
+};
+
+const buildPayloadWithAction = (
   event: Event,
   url: string,
-  capturedAt = new Date().toISOString(),
-): CaptureEventPayload | null => {
-  const action = getCaptureAction(event, event.target as Element | null);
-  if (!action) {
-    return null;
-  }
-
+  capturedAt: string,
+  action: CaptureEventPayload["action"],
+): CaptureEventPayload => {
   const payload: CaptureEventPayload = {
     action,
     url,
@@ -100,6 +107,19 @@ export const buildCaptureEventPayload = (
   return payload;
 };
 
+export const buildCaptureEventPayload = (
+  event: Event,
+  url: string,
+  capturedAt = new Date().toISOString(),
+): CaptureEventPayload | null => {
+  const action = getCaptureAction(event, event.target as Element | null);
+  if (!action) {
+    return null;
+  }
+
+  return buildPayloadWithAction(event, url, capturedAt, action);
+};
+
 const shouldPrimeKeydown = (event: KeyboardEvent): boolean =>
   event.key === "Enter" || event.ctrlKey || event.altKey || event.metaKey;
 
@@ -113,6 +133,8 @@ export const createCaptureService = ({
   let typingSessionId: string | null = null;
   let lastPrimedCaptureId: string | null = null;
   let suppressKeyboardActivationClick = false;
+  let pointerGesture: PointerGesture | null = null;
+  let pendingPointerClickFallback: PendingPointerClickFallback | null = null;
 
   const ensureTypingSession = (): string => {
     typingSessionId ??= createId();
@@ -156,12 +178,33 @@ export const createCaptureService = ({
     }
   };
 
+  const clearPendingPointerClickFallback = (pointerId?: number) => {
+    if (!pendingPointerClickFallback) {
+      return;
+    }
+    if (pointerId !== undefined && pendingPointerClickFallback.pointerId !== pointerId) {
+      return;
+    }
+    if (pendingPointerClickFallback.timer !== null) {
+      clearTimeout(pendingPointerClickFallback.timer);
+    }
+    pendingPointerClickFallback = null;
+  };
+
+  const clearPointerClickFallbackState = () => {
+    pointerGesture = null;
+    clearPendingPointerClickFallback();
+  };
+
   const handlePointerDown = (event: PointerEvent) => {
     suppressKeyboardActivationClick = false;
     if (event.button !== 0) {
       return;
     }
-    if (isSensitiveTextField(event.target as Element | null)) {
+    clearPendingPointerClickFallback();
+    const sensitive = isSensitiveTextField(event.target as Element | null);
+    pointerGesture = { pointerId: event.pointerId, isSensitiveTextField: sensitive };
+    if (sensitive) {
       lastPrimedCaptureId = null;
       return;
     }
@@ -200,7 +243,64 @@ export const createCaptureService = ({
     endTypingSession();
   };
 
+  const handlePointerUp = (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+
+    const gesture = pointerGesture;
+    if (!gesture || gesture.pointerId !== event.pointerId) {
+      return;
+    }
+    pointerGesture = null;
+
+    if (gesture.isSensitiveTextField) {
+      return;
+    }
+
+    const target = event.target as Element | null;
+    if (isSensitiveTextField(target)) {
+      return;
+    }
+
+    clearPendingPointerClickFallback();
+
+    const payload = buildPayloadWithAction(
+      event,
+      window.location.href,
+      new Date().toISOString(),
+      "click",
+    );
+
+    const pending: PendingPointerClickFallback = {
+      pointerId: event.pointerId,
+      payload,
+      timer: null,
+    };
+    pending.timer = setTimeout(() => {
+      if (pendingPointerClickFallback !== pending) {
+        return;
+      }
+      pendingPointerClickFallback = null;
+      finishTypingSession();
+      if (lastPrimedCaptureId) {
+        payload.captureId = lastPrimedCaptureId;
+        lastPrimedCaptureId = null;
+      }
+      send(payload);
+    }, POINTER_CLICK_FALLBACK_DELAY_MS);
+    pendingPointerClickFallback = pending;
+  };
+
+  const handlePointerCancel = (event: PointerEvent) => {
+    if (!pointerGesture || pointerGesture.pointerId === event.pointerId) {
+      pointerGesture = null;
+    }
+    clearPendingPointerClickFallback(event.pointerId);
+  };
+
   const resetForNavigation = () => {
+    clearPointerClickFallbackState();
     lastPrimedCaptureId = null;
     suppressKeyboardActivationClick = false;
     finishTypingSession();
@@ -288,6 +388,8 @@ export const createCaptureService = ({
       }
 
       if (event.type === "click") {
+        clearPendingPointerClickFallback();
+        pointerGesture = null;
         const isKeyboardActivation =
           event instanceof MouseEvent &&
           event.detail === 0 &&
@@ -337,6 +439,8 @@ export const createCaptureService = ({
       root.addEventListener("change", handleEvent, true);
       root.addEventListener("keydown", handleEvent, true);
       root.addEventListener("pointerdown", handlePointerDown, { capture: true, passive: true });
+      root.addEventListener("pointerup", handlePointerUp, { capture: true, passive: true });
+      root.addEventListener("pointercancel", handlePointerCancel, { capture: true, passive: true });
       view.addEventListener("pagehide", resetForNavigation);
       view.addEventListener("popstate", resetForNavigation);
       view.addEventListener("hashchange", resetForNavigation);
@@ -347,9 +451,12 @@ export const createCaptureService = ({
         root.removeEventListener("change", handleEvent, true);
         root.removeEventListener("keydown", handleEvent, true);
         root.removeEventListener("pointerdown", handlePointerDown, true);
+        root.removeEventListener("pointerup", handlePointerUp, true);
+        root.removeEventListener("pointercancel", handlePointerCancel, true);
         view.removeEventListener("pagehide", resetForNavigation);
         view.removeEventListener("popstate", resetForNavigation);
         view.removeEventListener("hashchange", resetForNavigation);
+        clearPointerClickFallbackState();
         finishTypingSession();
       };
     },

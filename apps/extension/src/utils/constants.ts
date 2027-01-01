@@ -6,6 +6,7 @@ export const WEBP_QUALITY = 0.8;
 export const THUMBNAIL_QUALITY = 0.5;
 export const THUMBNAIL_WIDTH = 20;
 export const TYPING_DEBOUNCE_MS = 500;
+export const POINTER_CLICK_FALLBACK_DELAY_MS = 0;
 export const NAVIGATION_SCREENSHOT_CAP_MS = 5000;
 export const CLIENT_REDIRECT_WINDOW_MS = 1000;
 export const RECORDING_PENDING_START_TTL_MS = 5 * 60 * 1000;
