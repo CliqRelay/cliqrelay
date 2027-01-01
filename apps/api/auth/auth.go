@@ -332,7 +332,7 @@ func InitAuth(envConfig *constants.EnvConfig, authServiceHooks config.AuthServic
 			RequireEmailVerifiedOnInvitation: true,
 			ServiceHooks:                     &authServiceHooks.OrganizationsServiceHooksConfig,
 		}),
-		ratelimitplugin.New(rateLimitPluginConfig()),
+		ratelimitplugin.New(rateLimitPluginConfig(envConfig.AIFeatures)),
 	}
 
 	// Init Authula Instance
@@ -344,21 +344,25 @@ func InitAuth(envConfig *constants.EnvConfig, authServiceHooks config.AuthServic
 	return auth
 }
 
-func rateLimitPluginConfig() ratelimitplugintypes.RateLimitPluginConfig {
-	return ratelimitplugintypes.RateLimitPluginConfig{
-		Enabled:  true,
-		Provider: ratelimitplugintypes.RateLimitProviderRedis,
-		Window:   time.Second,
-		Max:      10,
-		CustomRules: map[string]ratelimitplugintypes.RateLimitRule{
-			"/api/v1/guides/{id}/export": {
-				Window: time.Minute,
-				Max:    10,
-			},
-			"/api/v1/steps/{id}/summarize": {
-				Window: time.Minute,
-				Max:    10,
-			},
+func rateLimitPluginConfig(aiFeatures constants.AIFeatures) ratelimitplugintypes.RateLimitPluginConfig {
+	customRules := map[string]ratelimitplugintypes.RateLimitRule{
+		"/api/v1/guides/{id}/export": {
+			Window: time.Minute,
+			Max:    10,
 		},
+	}
+	if aiFeatures.StepSummarization {
+		customRules["/api/v1/steps/{id}/summarize"] = ratelimitplugintypes.RateLimitRule{
+			Window: time.Minute,
+			Max:    10,
+		}
+	}
+
+	return ratelimitplugintypes.RateLimitPluginConfig{
+		Enabled:     true,
+		Provider:    ratelimitplugintypes.RateLimitProviderRedis,
+		Window:      time.Second,
+		Max:         10,
+		CustomRules: customRules,
 	}
 }

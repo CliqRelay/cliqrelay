@@ -19,7 +19,6 @@ import {
   GetStepByIDResponse,
   ReorderStepsRequest,
   ReorderStepsResponse,
-  SummarizeStepResponse,
   UpdateStepRequest,
   UpdateStepResponse,
 } from "../cliqrelay-api.schemas.zod";
@@ -103,13 +102,3 @@ export const DuplicateStepParams = zod.object({
 export const DuplicateStepBody = DuplicateStepRequest;
 
 export const DuplicateStepResponseSchema = DuplicateStepResponse;
-
-/**
- * Generates and returns an AI title and summary for a step
- * @summary Summarize step
- */
-export const SummarizeStepParams = zod.object({
-  id: zod.string(),
-});
-
-export const SummarizeStepResponseSchema = SummarizeStepResponse;

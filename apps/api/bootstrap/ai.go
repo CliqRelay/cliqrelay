@@ -10,15 +10,16 @@ import (
 )
 
 func buildStepSummarizer(envConfig *constants.EnvConfig, logger *slog.Logger) interfaces.StepSummarizer {
-	cfg := ai.Config{}
-	if envConfig != nil {
-		cfg = ai.Config{
-			BaseURL:        envConfig.OpenAIBaseURL,
-			APIKey:         envConfig.OpenAIAPIKey,
-			Model:          envConfig.OpenAIModel,
-			VisionOverride: envConfig.AIModelSupportsVision,
-			RequestTimeout: envConfig.AIRequestTimeout,
-		}
+	if envConfig == nil || !envConfig.AIFeatures.StepSummarization {
+		return stepsservice.NewStepSummarizer(nil, logger)
+	}
+
+	cfg := ai.Config{
+		BaseURL:        envConfig.OpenAIBaseURL,
+		APIKey:         envConfig.OpenAIAPIKey,
+		Model:          envConfig.OpenAIModel,
+		VisionOverride: envConfig.AIModelSupportsVision,
+		RequestTimeout: envConfig.AIRequestTimeout,
 	}
 
 	engine, err := ai.NewEngine(cfg)

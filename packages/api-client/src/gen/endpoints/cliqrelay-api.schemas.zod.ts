@@ -609,26 +609,6 @@ export const StarGuideResponse = zod.object({
 export type StarGuideResponse = zod.input<typeof StarGuideResponse>;
 export type StarGuideResponseOutput = zod.output<typeof StarGuideResponse>;
 
-export const StepSummaryOutput = zod.object({
-  summary: zod
-    .string()
-    .describe("One or two sentence summary of the step, at most 500 characters."),
-  title: zod
-    .string()
-    .describe("Action-oriented imperative title for the step, at most 120 characters."),
-});
-
-export type StepSummaryOutput = zod.input<typeof StepSummaryOutput>;
-export type StepSummaryOutputOutput = zod.output<typeof StepSummaryOutput>;
-
-export const SummarizeStepResponse = zod.object({
-  output: StepSummaryOutput,
-  visionUsed: zod.boolean(),
-});
-
-export type SummarizeStepResponse = zod.input<typeof SummarizeStepResponse>;
-export type SummarizeStepResponseOutput = zod.output<typeof SummarizeStepResponse>;
-
 export const UnarchiveGuideResponse = zod.object({
   guide: Guide,
 });

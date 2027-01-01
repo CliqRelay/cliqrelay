@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/CliqRelay/cliqrelay/constants"
 )
 
 func routeSegmentsMatch(pattern, path string) bool {
@@ -33,7 +35,7 @@ func TestRateLimitPluginConfig_CustomRulesMatchParameterizedRoutes(t *testing.T)
 	t.Parallel()
 
 	// GIVEN
-	config := rateLimitPluginConfig()
+	config := rateLimitPluginConfig(constants.AIFeatures{StepSummarization: true})
 
 	// THEN the default limits stay tight for every other route
 	assert.Equal(t, time.Second, config.Window)
@@ -79,7 +81,7 @@ func TestRateLimitPluginConfig_CustomRulesMatchParameterizedRoutes(t *testing.T)
 			t.Parallel()
 
 			// GIVEN
-			config := rateLimitPluginConfig()
+			config := rateLimitPluginConfig(constants.AIFeatures{StepSummarization: true})
 			rule, ok := config.CustomRules[tc.pattern]
 
 			// THEN
@@ -96,4 +98,15 @@ func TestRateLimitPluginConfig_CustomRulesMatchParameterizedRoutes(t *testing.T)
 			}
 		})
 	}
+}
+
+func TestRateLimitPluginConfig_DisabledAIExcludesSummarizeRule(t *testing.T) {
+	t.Parallel()
+
+	config := rateLimitPluginConfig(constants.AIFeatures{})
+
+	_, hasSummarize := config.CustomRules["/api/v1/steps/{id}/summarize"]
+	_, hasExport := config.CustomRules["/api/v1/guides/{id}/export"]
+	assert.False(t, hasSummarize)
+	assert.True(t, hasExport)
 }
