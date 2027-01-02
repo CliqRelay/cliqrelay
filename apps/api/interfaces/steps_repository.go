@@ -13,6 +13,7 @@ type StepsRepository interface {
 	GetByID(ctx context.Context, id string) (*models.Step, error)
 	GetByClientID(ctx context.Context, clientStepID string) (*models.Step, error)
 	GetByGuideID(ctx context.Context, guideID string) ([]*models.Step, error)
+	GetNeighbors(ctx context.Context, guideID string, sortOrder string) (*models.Step, *models.Step, error)
 	ListByGuideID(ctx context.Context, params *types.ListStepsParams) (*types.StepsPage, error)
 	Update(ctx context.Context, dto *types.UpdateStepDTO) (*models.Step, error)
 	Delete(ctx context.Context, id string) error

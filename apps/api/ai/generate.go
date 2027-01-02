@@ -210,10 +210,6 @@ func mapModelError(err error) error {
 	return fmt.Errorf("%w: %w", ErrModelFailure, err)
 }
 
-func MapModelError(err error) error {
-	return mapModelError(err)
-}
-
 func (e *Engine) logCall(name, modelID string, duration time.Duration, visionUsed bool, err error) {
 	logger := e.loggerOrDefault()
 	logger.Info("ai generate",

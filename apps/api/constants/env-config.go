@@ -37,6 +37,7 @@ type EnvConfig struct {
 	OpenAIModel           string
 	AIModelSupportsVision *bool
 	AIRequestTimeout      time.Duration
+	AIFeatures            AIFeatures
 }
 
 func LoadEnvConfig() *EnvConfig {
@@ -48,6 +49,12 @@ func LoadEnvConfig() *EnvConfig {
 		if err := godotenv.Load(); err != nil {
 			log.Println("Note: No .env file found, relying on system environment variables.")
 		}
+	}
+
+	aiFeatures, err := ParseAIFeatures(os.Getenv("AI_FEATURES"))
+	if err != nil {
+		log.Printf("Invalid AI_FEATURES, AI features disabled: %v", err)
+		aiFeatures = AIFeatures{}
 	}
 
 	envConfig := &EnvConfig{
@@ -78,6 +85,7 @@ func LoadEnvConfig() *EnvConfig {
 		OpenAIModel:           os.Getenv("OPENAI_MODEL"),
 		AIModelSupportsVision: parseVisionOverride(),
 		AIRequestTimeout:      parseAIRequestTimeout(),
+		AIFeatures:            aiFeatures,
 	}
 
 	return envConfig

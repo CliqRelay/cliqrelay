@@ -44,4 +44,7 @@ var (
 	ErrGuideReadDenied         = errors.New("you do not have permission to view this guide")
 	ErrGuideDeleteDenied       = errors.New("you do not have permission to delete this guide")
 	ErrCannotSetGuideToPrivate = errors.New("only the creator can set a guide to private")
+
+	ErrAISummarizationNotConfigured = errors.New("AI summarization is not configured")
+	ErrAISummarizationFailed        = errors.New("AI summarization failed")
 )

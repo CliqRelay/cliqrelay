@@ -88,6 +88,23 @@ func StepsRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) [
 	}
 }
 
+func StepsAIRoutes(cfg *config.HTTPConfig, stepsUseCase interfaces.StepsUseCase) []authulamodels.Route {
+	if !cfg.AIFeatures.StepSummarization {
+		return nil
+	}
+
+	summarizeHandler := steps.NewSummarizeStepHandler(stepsUseCase, cfg.Logger)
+
+	return []authulamodels.Route{
+		{
+			Method:     "POST",
+			Path:       fmt.Sprintf("%s/steps/{id}/summarize", cfg.BasePath),
+			Middleware: []func(http.Handler) http.Handler{authulamiddleware.RequireActor(authulamodels.ActorUser)},
+			Handler:    summarizeHandler.Handle(),
+		},
+	}
+}
+
 func RegisterStepsOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
 	_ = svc.AddOperation(
 		http.MethodPost,
@@ -177,5 +194,18 @@ func RegisterStepsOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
 		openapi.WithTags("Steps"),
 		openapi.WithRequest(&types.ReorderStepsRequest{}),
 		openapi.WithResponseStatus(http.StatusOK, &types.ReorderStepsResponse{}),
+	)
+}
+
+func RegisterStepsAIOpenAPIDocs(svc openapi.OpenAPIService, basePath string) {
+	_ = svc.AddOperation(
+		http.MethodPost,
+		fmt.Sprintf("%s/steps/{id}/summarize", basePath),
+		openapi.WithOperationID("summarizeStep"),
+		openapi.WithSummary("Summarize step"),
+		openapi.WithDescription("Generates and returns an AI title and summary for a step"),
+		openapi.WithTags("Steps"),
+		openapi.WithRequest(&types.StepID{}),
+		openapi.WithResponseStatus(http.StatusOK, &types.SummarizeStepResponse{}),
 	)
 }

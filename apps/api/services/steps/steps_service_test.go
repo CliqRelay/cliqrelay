@@ -196,6 +196,24 @@ func TestStepsService_GetByID(t *testing.T) {
 	}
 }
 
+func TestStepsService_GetByIDWithoutMedia(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN
+	fixture := newStepsFixture(t)
+	asset := fixture.mediaAsset("1")
+	fixture.step.MediaAssets = []*models.MediaAsset{asset}
+	fixture.expectGetStep(fixture.step, nil)
+
+	// WHEN
+	step, err := fixture.service.GetByIDWithoutMedia(context.Background(), fixture.step.ID.String())
+
+	// THEN
+	require.NoError(t, err)
+	assert.Same(t, fixture.step, step)
+	assert.Nil(t, asset.URL)
+}
+
 func TestStepsService_GetByID_Failure(t *testing.T) {
 	t.Parallel()
 

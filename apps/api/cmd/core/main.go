@@ -27,6 +27,7 @@ func main() {
 		"CliqRelay API - step-by-step visual documentation platform",
 		envConfig.BaseURL,
 		"/api/v1",
+		envConfig.AIFeatures,
 		nil,
 		openapi.WithOpenAPIVersion("3.1.0"),
 		openapi.WithShortSchemaNames(),

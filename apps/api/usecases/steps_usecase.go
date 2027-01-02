@@ -4,6 +4,8 @@ import (
 	"context"
 
 	authulamodels "github.com/Authula/authula/models"
+	"github.com/google/uuid"
+
 	"github.com/CliqRelay/cliqrelay/constants"
 	"github.com/CliqRelay/cliqrelay/interfaces"
 	"github.com/CliqRelay/cliqrelay/models"
@@ -144,6 +146,32 @@ func (uc *StepsUseCase) Reorder(ctx context.Context, actor *authulamodels.Actor,
 	}
 
 	return uc.stepsService.Reorder(ctx, actor, req.GuideID.String(), req.TargetStepID, req.PrevStepID, req.NextStepID)
+}
+
+func (uc *StepsUseCase) SummarizeStep(ctx context.Context, actor *authulamodels.Actor, stepID string) (*types.SummarizeStepResult, error) {
+	if _, err := uuid.Parse(stepID); err != nil {
+		return nil, constants.ErrInvalidStepID
+	}
+
+	step, err := uc.stepsService.GetByIDWithoutMedia(ctx, stepID)
+	if err != nil {
+		return nil, err
+	}
+
+	guide, err := uc.guidesService.GetByIDUnfiltered(ctx, step.GuideID.String())
+	if err != nil {
+		return nil, err
+	}
+
+	if err := uc.authzService.CanEditGuide(ctx, actor, guide.TeamID.String(), guide); err != nil {
+		return nil, err
+	}
+
+	if guide.DeletedAt != nil {
+		return nil, constants.ErrGuideDeleted
+	}
+
+	return uc.stepsService.SummarizeStep(ctx, step, guide.Title)
 }
 
 func (uc *StepsUseCase) Duplicate(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.DuplicateStepRequest) (*models.Step, error) {

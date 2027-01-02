@@ -38,6 +38,14 @@ func (m *MockStepsService) GetByID(ctx context.Context, stepID string) (*models.
 	return args.Get(0).(*models.Step), args.Error(1)
 }
 
+func (m *MockStepsService) GetByIDWithoutMedia(ctx context.Context, stepID string) (*models.Step, error) {
+	args := m.Called(ctx, stepID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.Step), args.Error(1)
+}
+
 func (m *MockStepsService) GetByGuideID(ctx context.Context, guideID string) ([]*models.Step, error) {
 	args := m.Called(ctx, guideID)
 	if args.Get(0) == nil {
@@ -81,4 +89,12 @@ func (m *MockStepsService) Duplicate(ctx context.Context, actor *authulamodels.A
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*models.Step), args.Error(1)
+}
+
+func (m *MockStepsService) SummarizeStep(ctx context.Context, step *models.Step, guideTitle string) (*types.SummarizeStepResult, error) {
+	args := m.Called(ctx, step, guideTitle)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*types.SummarizeStepResult), args.Error(1)
 }

@@ -329,6 +329,42 @@ func (r *BunStepsRepository) GetByGuideID(ctx context.Context, guideID string) (
 	return steps, nil
 }
 
+func (r *BunStepsRepository) GetNeighbors(ctx context.Context, guideID string, sortOrder string) (*models.Step, *models.Step, error) {
+	previous := &models.Step{}
+	err := r.db.NewSelect().
+		Model(previous).
+		Column("id", "sort_order", "action_text", "canvas_content").
+		Where("guide_id = ?", guideID).
+		Where("sort_order < ?", sortOrder).
+		Order("sort_order DESC").
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, nil, err
+		}
+		previous = nil
+	}
+
+	next := &models.Step{}
+	err = r.db.NewSelect().
+		Model(next).
+		Column("id", "sort_order", "action_text", "canvas_content").
+		Where("guide_id = ?", guideID).
+		Where("sort_order > ?", sortOrder).
+		Order("sort_order ASC").
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, nil, err
+		}
+		next = nil
+	}
+
+	return previous, next, nil
+}
+
 func (r *BunStepsRepository) ListByGuideID(ctx context.Context, params *types.ListStepsParams) (*types.StepsPage, error) {
 	steps := make([]*models.Step, 0, params.Limit+1)
 

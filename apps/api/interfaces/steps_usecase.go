@@ -18,4 +18,5 @@ type StepsUseCase interface {
 	Delete(ctx context.Context, actor *authulamodels.Actor, stepID string) error
 	Reorder(ctx context.Context, actor *authulamodels.Actor, req *types.ReorderStepsRequest) ([]*models.Step, error)
 	Duplicate(ctx context.Context, actor *authulamodels.Actor, stepID string, req *types.DuplicateStepRequest) (*models.Step, error)
+	SummarizeStep(ctx context.Context, actor *authulamodels.Actor, stepID string) (*types.SummarizeStepResult, error)
 }

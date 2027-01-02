@@ -80,3 +80,9 @@ the call.
 Each call logs one metadata line: request name, model ID, duration, whether
 vision media was used, and error class. Prompts, media bytes, and API keys
 are never logged.
+
+## Feature flags
+
+AI features are disabled by default. Enable them with `AI_FEATURES`, for
+example `AI_FEATURES={"step_summarization":true}`. The flag gates the route and
+OpenAPI docs. `OPENAI_MODEL` must also be set for summarization calls to work.

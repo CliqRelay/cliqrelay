@@ -11,12 +11,23 @@ import (
 )
 
 func InitRoutes(cfg *config.HTTPConfig, useCases *interfaces.DomainUseCases, services *interfaces.DomainServices, extraRoutes ...[]authulamodels.Route) []authulamodels.Route {
+	routes := buildAppRoutes(cfg, useCases, extraRoutes...)
+
+	for _, route := range routes {
+		cfg.AuthulaInstance.RegisterCustomRoute(route)
+	}
+
+	return routes
+}
+
+func buildAppRoutes(cfg *config.HTTPConfig, useCases *interfaces.DomainUseCases, extraRoutes ...[]authulamodels.Route) []authulamodels.Route {
 	routes := []authulamodels.Route{}
 	routes = append(routes, HealthRoutes(cfg)...)
 	routes = append(routes, OrganizationsRoutes(cfg, useCases.OrganizationsUseCase)...)
 	routes = append(routes, TeamsRoutes(cfg, useCases.TeamsUseCase)...)
 	routes = append(routes, GuidesRoutes(cfg, useCases.GuidesUseCase)...)
 	routes = append(routes, StepsRoutes(cfg, useCases.StepsUseCase)...)
+	routes = append(routes, StepsAIRoutes(cfg, useCases.StepsUseCase)...)
 	routes = append(routes, MediaAssetsRoutes(cfg, useCases.MediaAssetsUseCase, useCases.RedactionsUseCase)...)
 	routes = append(routes, UploadRoutes(cfg, useCases.UploadsUseCase)...)
 
@@ -29,10 +40,6 @@ func InitRoutes(cfg *config.HTTPConfig, useCases *interfaces.DomainUseCases, ser
 		Path:    fmt.Sprintf("%s/openapi.json", cfg.BasePath),
 		Handler: openapi.NewOpenAPISpecHandler(cfg.OpenAPIService),
 	})
-
-	for _, route := range routes {
-		cfg.AuthulaInstance.RegisterCustomRoute(route)
-	}
 
 	return routes
 }

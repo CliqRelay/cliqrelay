@@ -9,12 +9,12 @@ import (
 	"github.com/CliqRelay/cliqrelay/routes"
 )
 
-func GenerateService(title, apiVersion, description, serverURL, basePath string, extraDocs []routes.OpenAPIDocFunc, opts ...openapi.ServiceOption) (openapi.OpenAPIService, error) {
+func GenerateService(title, apiVersion, description, serverURL, basePath string, aiFeatures constants.AIFeatures, extraDocs []routes.OpenAPIDocFunc, opts ...openapi.ServiceOption) (openapi.OpenAPIService, error) {
 	service, err := openapi.NewOpenAPIService(title, apiVersion, description, serverURL, opts...)
 	if err != nil {
 		return nil, err
 	}
-	routes.RegisterAllOpenAPIDocs(service, basePath, extraDocs...)
+	routes.RegisterAllOpenAPIDocs(service, basePath, aiFeatures, extraDocs...)
 	return service, nil
 }
 
@@ -35,6 +35,7 @@ func ExportSpecToFileWithVersion(outputPath, format, openAPIVersion string, extr
 		"CliqRelay API - step-by-step visual documentation platform",
 		envConfig.BaseURL,
 		"/api/v1",
+		envConfig.AIFeatures,
 		extraDocs,
 		openapi.WithOpenAPIVersion(openAPIVersion),
 		openapi.WithShortSchemaNames(),

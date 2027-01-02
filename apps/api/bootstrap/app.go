@@ -58,6 +58,11 @@ func New(opts ...Option) (*Application, error) {
 		return nil, err
 	}
 
+	var aiFeatures constants.AIFeatures
+	if o.envConfig != nil {
+		aiFeatures = o.envConfig.AIFeatures
+	}
+
 	return &Application{
 		EnvConfig: o.envConfig,
 		Authula:   o.authulaInstance,
@@ -65,6 +70,8 @@ func New(opts ...Option) (*Application, error) {
 			AuthulaInstance: o.authulaInstance,
 			OpenAPIService:  o.openAPIService,
 			BasePath:        o.basePath,
+			Logger:          o.infraCfg.Logger,
+			AIFeatures:      aiFeatures,
 		},
 		UseCases:             useCases,
 		Services:             svcs.Domain,

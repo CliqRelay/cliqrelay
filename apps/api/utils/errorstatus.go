@@ -1,14 +1,21 @@
 package utils
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
 	"github.com/CliqRelay/cliqrelay/constants"
 )
 
+const statusClientClosedRequest = 499
+
 func ErrorStatus(err error) int {
 	switch {
+	case errors.Is(err, context.Canceled):
+		return statusClientClosedRequest
+	case errors.Is(err, context.DeadlineExceeded):
+		return http.StatusGatewayTimeout
 	case errors.Is(err, constants.ErrUnauthorized):
 		return http.StatusUnauthorized
 	case errors.Is(err, constants.ErrInvalidGuideID),
@@ -36,8 +43,13 @@ func ErrorStatus(err error) int {
 		errors.Is(err, constants.ErrCannotSetGuideToPrivate),
 		errors.Is(err, constants.ErrOrganizationAccessDenied):
 		return http.StatusForbidden
-	case errors.Is(err, constants.ErrClientIDConflict):
+	case errors.Is(err, constants.ErrClientIDConflict),
+		errors.Is(err, constants.ErrGuideDeleted):
 		return http.StatusConflict
+	case errors.Is(err, constants.ErrAISummarizationNotConfigured):
+		return http.StatusServiceUnavailable
+	case errors.Is(err, constants.ErrAISummarizationFailed):
+		return http.StatusBadGateway
 	default:
 		return http.StatusInternalServerError
 	}
