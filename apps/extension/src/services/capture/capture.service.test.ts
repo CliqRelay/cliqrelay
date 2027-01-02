@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createCaptureService } from "./capture.service";
 import type { CaptureEventPayload } from "@/models";
+import {
+  POINTER_CLICK_FALLBACK_DELAY_MS,
+  POINTER_CLICK_LATE_CLICK_GUARD_MS,
+} from "@/utils/constants";
 
 const createHarness = (
   options: {
@@ -421,5 +425,371 @@ describe("capture service screenshot priming", () => {
     pointerDown();
 
     expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+});
+
+describe("capture service pointerup click fallback", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const dispatchPointer = (
+    target: Element,
+    type: string,
+    init: { button?: number; pointerId?: number; clientX?: number; clientY?: number } = {},
+  ) => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: init.button ?? 0,
+      clientX: init.clientX ?? 0,
+      clientY: init.clientY ?? 0,
+    });
+    Object.defineProperty(event, "pointerId", { value: init.pointerId ?? 1 });
+    target.dispatchEvent(event);
+  };
+
+  const createButton = (text = "Save") => {
+    const button = document.createElement("button");
+    button.textContent = text;
+    document.body.append(button);
+    return button;
+  };
+
+  test("emits one click after the fallback delay when the pointerup target disconnects with no click, with the primed capture id", () => {
+    const { payloads, primeScreenshot } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { clientX: 12, clientY: 34 });
+    const captureId = primeScreenshot.mock.calls[0]?.[0] as string | undefined;
+    expect(captureId).toEqual(expect.any(String));
+
+    dispatchPointer(button, "pointerup", { clientX: 12, clientY: 34 });
+    button.remove();
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+
+    const clicks = payloads().filter((payload) => payload.action === "click");
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]?.captureId).toBe(captureId);
+    expect(clicks[0]?.targetElement).toMatchObject({
+      clickX: 12,
+      clickY: 34,
+      innerText: "Save",
+      tagName: "BUTTON",
+    });
+
+    vi.advanceTimersByTime(1000);
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+  });
+
+  test("emits only the native click when pointerup is followed by click", () => {
+    const { payloads, primeScreenshot } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    vi.advanceTimersByTime(1000);
+
+    const clicks = payloads().filter((payload) => payload.action === "click");
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]?.captureId).toBe(primeScreenshot.mock.calls[0]?.[0]);
+  });
+
+  test("does not emit a fallback click for a secondary button", () => {
+    const { payloads, primeScreenshot } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { button: 2 });
+    dispatchPointer(button, "pointerup", { button: 2 });
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("does not emit a fallback click for a sensitive text field", () => {
+    const { input, payloads, primeScreenshot } = createHarness();
+    input.type = "password";
+
+    dispatchPointer(input, "pointerdown");
+    dispatchPointer(input, "pointerup");
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads()).toHaveLength(0);
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("does not emit a fallback click after pointercancel", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    dispatchPointer(button, "pointercancel");
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+  });
+
+  test("does not emit a fallback click after a navigation reset", () => {
+    for (const eventName of ["popstate", "hashchange", "pagehide"]) {
+      const { payloads, stop } = createHarness();
+      const button = createButton();
+
+      dispatchPointer(button, "pointerdown");
+      dispatchPointer(button, "pointerup");
+      window.dispatchEvent(new Event(eventName));
+      vi.advanceTimersByTime(1000);
+
+      expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+      stop();
+    }
+  });
+
+  test("does not emit a fallback click after stop", () => {
+    const { payloads, stop } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    stop();
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+  });
+
+  test("finishes the typing session when the fallback click fires", () => {
+    const { payloads, type, typingPayloads } = createHarness();
+    const button = createButton();
+
+    type("a");
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    button.remove();
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+    expect(typingPayloads().at(-1)).toMatchObject({ typedText: "a", typingComplete: true });
+  });
+
+  test("does not emit a fallback click for a drag whose target stays connected", () => {
+    const { payloads, primeScreenshot } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup", { clientX: 40, clientY: 40 });
+    vi.advanceTimersByTime(1000);
+
+    expect(button.isConnected).toBe(true);
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const [click] = payloads().filter((payload) => payload.action === "click");
+    expect(click?.captureId).toBe(primeScreenshot.mock.calls[0]?.[0]);
+  });
+
+  test("keeps the primed capture id for a delayed native click when the target stays connected", () => {
+    const { payloads, primeScreenshot } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { clientX: 10, clientY: 10 });
+    dispatchPointer(button, "pointerup", { clientX: 10, clientY: 10 });
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+
+    expect(button.isConnected).toBe(true);
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const clicks = payloads().filter((payload) => payload.action === "click");
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]?.captureId).toBe(primeScreenshot.mock.calls[0]?.[0]);
+  });
+
+  test("does not emit a fallback click for a dragged gesture whose target disconnects", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { clientX: 0, clientY: 0 });
+    dispatchPointer(button, "pointermove", { clientX: 40, clientY: 0 });
+    dispatchPointer(button, "pointerup", { clientX: 40, clientY: 0 });
+    button.remove();
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+  });
+
+  test("does not emit a fallback click when the pointerup target is not an Element", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    const event = new MouseEvent("pointerup", { bubbles: true, cancelable: true, button: 0 });
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    document.dispatchEvent(event);
+    button.remove();
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+  });
+
+  test("does not emit a fallback click when the pointerup pointer id does not match", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { pointerId: 1 });
+    dispatchPointer(button, "pointerup", { pointerId: 2 });
+    button.remove();
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+  });
+
+  test("emits a fallback click without a capture id when shouldPrime is false", () => {
+    const { payloads, primeScreenshot } = createHarness({ shouldPrime: () => false });
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    button.remove();
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+
+    const clicks = payloads().filter((payload) => payload.action === "click");
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]?.captureId).toBeUndefined();
+    expect(primeScreenshot).not.toHaveBeenCalled();
+  });
+
+  test("swallows a late native click arriving shortly after the fallback click", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    button.remove();
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+  });
+
+  test("does not swallow an unrelated click at different coordinates, but swallows the matching late click", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { clientX: 12, clientY: 34 });
+    dispatchPointer(button, "pointerup", { clientX: 12, clientY: 34 });
+    button.remove();
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(1);
+
+    document.body.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, detail: 1, clientX: 200, clientY: 200 }),
+    );
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(2);
+
+    document.body.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, detail: 1, clientX: 12, clientY: 34 }),
+    );
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(2);
+  });
+
+  test("does not swallow a click after the late-click guard window expires", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    button.remove();
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+    vi.advanceTimersByTime(POINTER_CLICK_LATE_CLICK_GUARD_MS + 1);
+
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(2);
+  });
+
+  test("a new pointerdown clears the late-click guard", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointerup");
+    button.remove();
+    vi.advanceTimersByTime(POINTER_CLICK_FALLBACK_DELAY_MS);
+
+    const next = createButton("Next");
+    dispatchPointer(next, "pointerdown");
+    next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(2);
+  });
+
+  test("clears the primed capture id when the primed pointer is cancelled", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(button, "pointercancel");
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const [click] = payloads().filter((payload) => payload.action === "click");
+    expect(click?.captureId).toBeUndefined();
+  });
+
+  test("clears the primed capture id when pointerup lands on a sensitive field", () => {
+    const { input, payloads } = createHarness();
+    input.type = "password";
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown");
+    dispatchPointer(input, "pointerup");
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    const [click] = payloads().filter((payload) => payload.action === "click");
+    expect(click?.captureId).toBeUndefined();
+  });
+
+  test("a secondary-button pointerup clears the gesture so a later primary pointerup emits no fallback", () => {
+    const { payloads } = createHarness();
+    const button = createButton();
+
+    dispatchPointer(button, "pointerdown", { pointerId: 1 });
+    dispatchPointer(button, "pointerup", { button: 2, pointerId: 1 });
+    dispatchPointer(button, "pointerup", { button: 0, pointerId: 1 });
+    button.remove();
+    vi.advanceTimersByTime(1000);
+
+    expect(payloads().filter((payload) => payload.action === "click")).toHaveLength(0);
+  });
+
+  test("ignores change on a concealed native select but captures a visible select", () => {
+    const { payloads } = createHarness();
+    const concealed = document.createElement("select");
+    concealed.setAttribute("aria-hidden", "true");
+    concealed.setAttribute("tabindex", "-1");
+    document.body.append(concealed);
+
+    concealed.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(payloads()).toHaveLength(0);
+
+    const visible = document.createElement("select");
+    document.body.append(visible);
+    visible.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(payloads().filter((payload) => payload.action === "input")).toHaveLength(1);
   });
 });

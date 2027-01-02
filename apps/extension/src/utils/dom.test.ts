@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import {
   getCaptureAction,
   getEventTargetElement,
+  isConcealedSelect,
   isSensitiveField,
   isSensitiveTextField,
 } from "./dom";
@@ -104,6 +105,15 @@ describe("getCaptureAction", () => {
     expect(getCaptureAction(new FocusEvent("blur"), input)).toBeNull();
   });
 
+  test("returns input for a visible native select with tabindex -1", () => {
+    const select = document.createElement("select");
+    select.setAttribute("tabindex", "-1");
+    document.body.append(select);
+
+    expect(isConcealedSelect(select)).toBe(false);
+    expect(getCaptureAction(new Event("change"), select)).toBe("input");
+  });
+
   test("returns null for a blur on a normal input", () => {
     const input = createInput();
 
@@ -115,6 +125,26 @@ describe("getCaptureAction", () => {
     document.body.append(select);
 
     expect(getCaptureAction(new Event("change"), select)).toBe("input");
+    expect(isConcealedSelect(select)).toBe(false);
+  });
+
+  test("returns null for a change on a concealed native select", () => {
+    const select = document.createElement("select");
+    select.setAttribute("aria-hidden", "true");
+    select.setAttribute("tabindex", "-1");
+    document.body.append(select);
+
+    expect(isConcealedSelect(select)).toBe(true);
+    expect(getCaptureAction(new Event("change"), select)).toBeNull();
+  });
+
+  test("returns null for an aria-hidden native select without a tabindex", () => {
+    const select = document.createElement("select");
+    select.setAttribute("aria-hidden", "true");
+    document.body.append(select);
+
+    expect(isConcealedSelect(select)).toBe(true);
+    expect(getCaptureAction(new Event("change"), select)).toBeNull();
   });
 
   test("keeps click and typing classification for normal fields", () => {

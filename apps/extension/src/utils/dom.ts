@@ -187,6 +187,9 @@ const getElementText = (element: Element): string => {
   return results.join("");
 };
 
+export const isConcealedSelect = (element: Element | null): boolean =>
+  element instanceof HTMLSelectElement && element.getAttribute("aria-hidden") === "true";
+
 export const getCaptureAction = (
   event: Event,
   targetElement: Element | null,
@@ -200,7 +203,7 @@ export const getCaptureAction = (
   }
 
   if (event.type === "change" && targetElement instanceof HTMLSelectElement) {
-    return "input";
+    return isConcealedSelect(targetElement) ? null : "input";
   }
 
   if (event.type === "keydown" && event instanceof KeyboardEvent) {
